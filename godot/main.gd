@@ -23,6 +23,7 @@ var speed = 1
 var elapsed = 0.0
 var selected = -1
 var help_open = false
+var reward = 0
 var toast = ""
 var timeout = 0.0
 var pointers = {}
@@ -137,8 +138,11 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
+	if key in ["map0","map1","map2","again","next"] and not b.paused:
+		if level > 0: message("heroHint")
+		elif completed==0: message("hint")
+		if audio: audio.setup(level)
 	if audio:
-		if key in ["map0","map1","map2","again","next"]: audio.setup(level)
 		audio.set_paused(help_open or campaign or b.paused)
 	if purchased:
 		world.update_pad(selected)
@@ -233,11 +237,21 @@ func _input(e):
 	elif e is InputEventScreenTouch:
 		if e.canceled: pointers.erase(e.index)
 		else: pointer(e.index, e.position, e.pressed)
-	elif e is InputEventMouseMotion: motion(-1, e.position)
+	elif e is InputEventMouseMotion:
+		var key = hud.action_at(e.position)
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW if key in ["","block"] else Input.CURSOR_POINTING_HAND)
+		motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if not campaign and e.keycode in [KEY_SPACE, KEY_ESCAPE] and b.state in ["active","ready"]:
-			action("help" if help_open else ("close" if selected >= 0 or aiming else "pause"))
+		if campaign or b.state in ["won","lost"]: return
+		match e.keycode:
+			KEY_SPACE, KEY_ESCAPE:
+				action("help" if help_open else ("close" if selected >= 0 or aiming else "pause"))
+			KEY_ENTER, KEY_KP_ENTER:
+				if not help_open and b.state=="ready" and not b.paused: action("start")
+			KEY_F:
+				if not help_open: action("speed")
+			KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
 
 func _process(delta):
 	if toast != "":
@@ -263,6 +277,7 @@ func advance(delta):
 			elapsed -= Battle.STEP
 		return true
 	if b.state != "active": return false
+	var before = b.gold
 	elapsed += delta * speed
 	while elapsed >= Battle.STEP and b.state == "active":
 		b.tick()
@@ -275,6 +290,8 @@ func advance(delta):
 			completed = maxi(completed,level+1)
 			save()
 			sound("victory")
-		elif b.state == "ready": message("cleared")
+		elif b.state == "ready":
+			reward = b.gold - before
+			message("cleared")
 		else: sound("loss")
 	return true

@@ -25,11 +25,13 @@ func _draw():
 	if game.level>0: hero_marker(b)
 	header(b)
 	wave_bar(b)
-	if game.level>0 and game.selected<0: skills(b)
+	if game.level>0 and game.selected<0 and not b.paused: skills(b)
 	if game.aiming: notice(t("move") if game.toast == "" else t(game.toast))
 	if game.selected >= 0:
 		shop(b,game.selected)
-	if game.toast != "" and not game.aiming: notice(t(game.toast))
+	if game.toast != "" and not game.aiming:
+		var extra = "   +%d"%game.reward if game.toast=="cleared" else ""
+		notice(t(game.toast)+extra)
 	if b.state in ["won","lost"]: outcome(b)
 	if game.help_open: help()
 
@@ -83,8 +85,8 @@ func wave_bar(b):
 			label(Vector2(x+117,top+39),"%s × %d"%[t("unit%d"%k),kinds[k]],20,CREAM,126)
 		x+=61
 	if b.paused and game.selected<0:
-		button("menu",size-Vector2(157,171),Vector2(264,65),t("menu"))
-		button("again",size-Vector2(157,246),Vector2(264,65),t("again"))
+		button("menu",Vector2(size.x/2-38,size.y-63),Vector2(189,77),t("menu"))
+		button("again",Vector2(size.x/2+167,size.y-63),Vector2(189,77),t("again"))
 		button("pause",size-Vector2(156,63),Vector2(266,77),t("resume"),true)
 		hits.unpause = Rect2(size.x-86,18,62,64)
 	elif b.state=="ready" and not b.paused:
@@ -96,12 +98,12 @@ func wave_bar(b):
 
 func markers(b):
 	var world = game.world
-	if game.selected == -1 and b.state == "ready" and b.wave == 1:
+	if not b.paused and game.selected == -1 and b.state == "ready" and b.wave == 1:
 		var positions = [world.project(b.map.village,3.8)]
 		for path in b.map.paths: positions.append(world.project(path[0].lerp(path[1],0.5),1.6))
 		for j in positions.size():
 			var p = positions[j]
-			if p.y<90 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
+			if p.y<76 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
 			p.x = clampf(p.x,95,size.x-95)
 			var w = 96 if j == 0 else 134
 			panel(Rect2(p-Vector2(w/2,20),Vector2(w,40)),false,Color("214645") if j==0 else Color("783529"),7)
@@ -146,7 +148,7 @@ func shop(b,pad):
 			draw_texture_rect(TOWER[k],Rect2(pt-Vector2(49,83),Vector2(98,98)),false)
 			panel(Rect2(pt-Vector2(83,-4),Vector2(166,84)),false,SLATE,7)
 			label(pt+Vector2(0,22),t("tower%d"%k),21,CREAM,149,true)
-			label(pt+Vector2(0,45),t("role%d"%k),15,FADE,149)
+			label(pt+Vector2(0,45),t("role%d"%k),18,FADE,153)
 			coin(pt+Vector2(-23,68),9)
 			label(pt+Vector2(10,67),cost,19,GOLD if b.gold>=cost else Color("ff9782"),65)
 			hits["build%d"%k]=Rect2(pt-Vector2(80,82),Vector2(160,170))
@@ -171,8 +173,8 @@ func shop(b,pad):
 	hits.close = Rect2(center-Vector2(32,32),Vector2(64,64))
 
 func notice(s):
-	panel(Rect2(size.x/2-194,91,388,46),false,INK,7)
-	label(Vector2(size.x/2,114),s,20,GOLD,362)
+	panel(Rect2(size.x/2-216,91,432,46),false,INK,7)
+	label(Vector2(size.x/2,114),s,21,GOLD,407)
 
 func outcome(b):
 	hits.clear()
@@ -197,11 +199,15 @@ func help():
 	hits.clear()
 	var p = size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
-	panel(Rect2(p-Vector2(460,210),Vector2(920,420)))
-	label(p-Vector2(0,155),t("defend"),34,CREAM,750,true)
-	rule(p-Vector2(0,113),218)
-	for i in (4 if game.level>0 else 3): label(p+Vector2(0,-73+i*48),t("tutorial%d"%(i+1)),23,CREAM,841)
-	button("help",p+Vector2(0,146),Vector2(220,65),t("close"),true)
+	var rows = 6 if game.level>0 else 3
+	var h = 118 + 25 * rows
+	panel(Rect2(p-Vector2(491,h),Vector2(982,h*2)))
+	label(p+Vector2(0,49-h),t("defend"),34,CREAM,790,true)
+	rule(p+Vector2(0,91-h),218)
+	for i in rows:
+		var tint = CREAM if i < 3 else GOLD
+		label(p+Vector2(0,126-h+i*50),t("tutorial%d"%(i+1)),24,tint,923)
+	button("help",p+Vector2(0,h-59),Vector2(220,65),t("close"),true)
 
 func hero_marker(b):
 	# A heraldic standard remains legible over both trees and snow.
@@ -280,7 +286,7 @@ func map_select():
 		miniature(p-Vector2(321,36),i)
 		var color = DARK if current else (FADE if locked else CREAM)
 		label(p+Vector2(-190,-15),t("map%d"%i),25,color,423,true,0)
-		label(p+Vector2(-190,18),t("resume") if game.b.paused and current else t("desc%d"%i),18,DARK if current else FADE,418,false,0)
+		label(p+Vector2(-190,18),t("resume") if game.b.paused and current else t("desc%d"%i),20,DARK if current else FADE,418,false,0)
 		var edge = p+Vector2(282,0)
 		if locked:
 			draw_arc(edge-Vector2(0,4),9,PI,TAU,32,FADE,4,true)
