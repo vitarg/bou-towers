@@ -1,29 +1,31 @@
+import { t } from './language.js'
+
 export const towers = {
   archer: {
-    name: 'Лучники', price: 75, upgrade: 85, role: 'Замедление',
-    info: 'Частые попадания замедляют цель на 40% на 1,6 с. Ставьте у поворота перед другими башнями.',
-    bonus: 'Второй лучник. Стрельба вдвое чаще, замедление на 50%.',
+    get name() { return t('Лучники', 'Archers') }, price: 75, upgrade: 85, get role() { return t('Замедление', 'Slow enemies') },
+    get info() { return t('Частые попадания замедляют цель на 40% на 1,6 с. Ставьте у поворота перед другими башнями.', 'Arrows slow enemies by 40% for 1.6 seconds. Build near a bend before your other towers.') },
+    get bonus() { return t('Второй лучник. Стрельба вдвое чаще, замедление на 50%.', 'A second archer doubles the firing rate and slows enemies by 50%.') },
     levels: [{ range: 4.8, damage: 12, delay: .49, slow: .60 }, { range: 5.35, damage: 12, delay: .245, slow: .50 }],
   },
   rifle: {
-    name: 'Стрелки', price: 105, upgrade: 110, role: 'Дальний бой',
-    info: 'Бьют в первую очередь по коннице, затем по гвардии. Пробивают защиту гвардейцев.',
-    bonus: 'Усиленный залп. Выше урон и дальность, быстрее перезарядка.',
+    get name() { return t('Стрелки', 'Riflemen') }, price: 105, upgrade: 110, get role() { return t('Дальний бой', 'Long range') },
+    get info() { return t('Бьют в первую очередь по коннице, затем по гвардии. Пробивают защиту гвардейцев.', 'Target cavalry first, then guards. Shots ignore guard armor.') },
+    get bonus() { return t('Усиленный залп. Выше урон и дальность, быстрее перезарядка.', 'A stronger volley deals more damage, reaches farther and reloads faster.') },
     levels: [{ range: 6.45, damage: 49, delay: 1.65 }, { range: 7.15, damage: 82, delay: 1.4 }],
   },
   cannon: {
-    name: 'Пушка', price: 130, upgrade: 125, role: 'По площади',
-    info: 'Бьёт по скоплениям в радиусе 1,65 м. Особенно полезна, когда отряды идут плотным строем.',
-    bonus: 'Тяжёлые ядра. Больше урон, радиус попадания до 2,1 м.',
+    get name() { return t('Пушка', 'Cannon') }, price: 130, upgrade: 125, get role() { return t('По площади', 'Area damage') },
+    get info() { return t('Бьёт по скоплениям в радиусе 1,65 м. Особенно полезна, когда отряды идут плотным строем.', 'Hits all enemies within 1.65 m of impact. Most effective against tightly packed groups.') },
+    get bonus() { return t('Тяжёлые ядра. Больше урон, радиус попадания до 2,1 м.', 'Heavier cannonballs deal more damage within a wider radius of 2.1 m.') },
     levels: [{ range: 5.2, damage: 40, delay: 2.45, splash: 1.65 }, { range: 5.65, damage: 67, delay: 2.3, splash: 2.1 }],
   },
 }
 
 export const units = {
-  infantry: { name: 'Пехота', hp: 82, speed: 1.25, damage: 1, gold: 3, hint: 'Идёт строем. Пушка накроет сразу несколько солдат.' },
-  guard: { name: 'Гвардия', hp: 156, speed: 1.08, damage: 2, gold: 6, hint: 'Защита снижает урон стрел. Нужны стрелки с ружьями.' },
-  cavalry: { name: 'Конница', hp: 113, speed: 2.18, damage: 2, gold: 5, horse: true, hint: 'Быстро проходит обстрел. Поставьте лучников перед стрелками.' },
-  officer: { name: 'Командир', hp: 500, speed: 1.63, damage: 5, gold: 12, horse: true, hint: 'Ведёт конницу. Замедлите его и усильте стрелков.' },
+  infantry: { get name() { return t('Пехота', 'Infantry') }, hp: 82, speed: 1.25, damage: 1, gold: 3, get hint() { return t('Идёт строем. Пушка накроет сразу несколько солдат.', 'March in formation. A cannon can hit several soldiers at once.') } },
+  guard: { get name() { return t('Гвардия', 'Guards') }, hp: 156, speed: 1.08, damage: 2, gold: 6, get hint() { return t('Защита снижает урон стрел. Нужны стрелки с ружьями.', 'Armor reduces arrow damage. Use riflemen to break through.') } },
+  cavalry: { get name() { return t('Конница', 'Cavalry') }, hp: 113, speed: 2.18, damage: 2, gold: 5, horse: true, get hint() { return t('Быстро проходит обстрел. Поставьте лучников перед стрелками.', 'Fast enough to outrun your defenses. Place archers ahead of riflemen.') } },
+  officer: { get name() { return t('Командир', 'Commander') }, hp: 500, speed: 1.63, damage: 5, gold: 12, horse: true, get hint() { return t('Ведёт конницу. Замедлите его и усильте стрелков.', 'Leads the cavalry. Slow him down and upgrade your riflemen.') } },
 }
 
 // Отряд задаётся маршрутом, временем выхода, числом бойцов и интервалом.
@@ -41,9 +43,9 @@ const ravine = [[13.4,7.15],[9.1,6.85],[4.3,7.62],[1.45,7.22],[-1.25,4.65],[-4.0
 
 export const maps = [
   {
-    name: 'Долина Аргуна', numeral: 'I', year: 1842, hp: 20, coins: 260, bonus: 20,
-    hint: 'На излучине одна башня достаёт сразу до нескольких участков дороги.',
-    village: [13.1,-4.8], paths: [pass], gates: ['Перевал'],
+    get name() { return t('Долина Аргуна', 'Argun Valley') }, numeral: 'I', year: 1842, hp: 20, coins: 260, bonus: 20,
+    get hint() { return t('На излучине одна башня достаёт сразу до нескольких участков дороги.', 'Build on the inside of a bend to cover several stretches of road with one tower.') },
+    village: [13.1,-4.8], paths: [pass], get gates() { return t(['Перевал'], ['Pass']) },
     river: [[-5,-24],[-8,-15],[-11,-10],[-11.8,-6],[-12.6,-1],[-11.75,3],[-11.25,6.5],[-14.1,12],[-12,19],[-6,30]],
     pads: [[-8.95,-2.25],[-3.3,-4.65],[-2.9,2.15],[-8.25,5.35],[3.85,4.8],[4.2,-2.25],[8.15,5.45]],
     waves: [
@@ -55,9 +57,9 @@ export const maps = [
     ],
   },
   {
-    name: 'Два перевала', numeral: 'II', year: 1843, hp: 18, coins: 420, bonus: 21,
-    hint: 'Дороги сходятся у аула. Пушка накроет оба отряда. Оставьте запас на конницу у брода.',
-    village: [12.6,-4.3], paths: [ridge,ford], gates: ['Хребет','Брод'],
+    get name() { return t('Два перевала', 'Twin Passes') }, numeral: 'II', year: 1843, hp: 18, coins: 420, bonus: 21,
+    get hint() { return t('Дороги сходятся у аула. Пушка накроет оба отряда. Оставьте запас на конницу у брода.', 'The roads meet near the village. A cannon can cover both. Save coins for cavalry at the ford.') },
+    village: [12.6,-4.3], paths: [ridge,ford], get gates() { return t(['Хребет','Брод'], ['Ridge','Ford']) },
     river: [[-17,-27],[-15,-16],[-13,-11],[-12,-7],[-11.9,-3],[-10.8,1.5],[-9.8,5],[-10.1,8.5],[-7.8,12],[-5,24]],
     pads: [[-8.95,-.63],[-4.4,-3.25],[-5.7,2.75],[-1.9,3.7],[1,-3.25],[5.35,.1],[3.1,6.5],[8.15,1.15],[13.2,3.55]],
     waves: [
@@ -70,9 +72,9 @@ export const maps = [
     ],
   },
   {
-    name: 'Последний рубеж', numeral: 'III', year: 1844, hp: 16, coins: 510, bonus: 30,
-    hint: 'Обход на треть короче перевала. Замедлите конницу на нижней дороге, а пушку поставьте у верхнего изгиба.',
-    village: [-13.25,-5.5], paths: [longWay,ravine], gates: ['Перевал','Обход'],
+    get name() { return t('Последний рубеж', 'Last Stand') }, numeral: 'III', year: 1844, hp: 16, coins: 510, bonus: 30,
+    get hint() { return t('Обход на треть короче перевала. Замедлите конницу на нижней дороге, а пушку поставьте у верхнего изгиба.', 'The shortcut is a third shorter than the pass. Slow cavalry on the lower road and place a cannon at the upper bend.') },
+    village: [-13.25,-5.5], paths: [longWay,ravine], get gates() { return t(['Перевал','Обход'], ['Pass','Shortcut']) },
     river: [[18,-26],[16,-16],[13.5,-10],[11.9,-6.4],[11.5,-2.3],[12,1],[11.8,4],[10.65,7],[10.9,11.8],[7,21]],
     pads: [[8.95,-3.45],[3.05,-2.3],[4,5.44],[1.3,4.25],[-3.5,-3],[-3.7,.7],[-5.35,6.7],[-7.85,1.75],[-8.84,-4.4],[-12.5,3.5]],
     waves: [

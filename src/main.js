@@ -1,3 +1,4 @@
+import { language, setLanguage, t } from './language.js'
 import './style.css'
 import { Battle, step } from './battle.js'
 import { towers, units, maps } from './campaign.js'
@@ -5,6 +6,10 @@ import { View } from './view.js'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
 import { $, mount, stats, mapTitle, markers, dialog } from './interface.js'
+
+let preferred = navigator.language.startsWith('ru') ? 'ru' : 'en'
+try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
+setLanguage(preferred)
 
 const audio=new GameAudio()
 const view=new View()
@@ -16,7 +21,7 @@ function loadNumber(key) {
 }
 function save(key,n) {
   try {localStorage.setItem('bou:'+key,String(n))}
-  catch {notify('Браузер заблокировал сохранение прогресса',true)}
+  catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
@@ -74,11 +79,11 @@ function onBattle(event,data) {
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21)
   else if(!['spawn','kill'].includes(event)) audio.play(event)
   if(event==='leak') {
-    notify('Прорыв! '+battle.map.gates[data.path]+' · '+units[data.kind].name+'  −'+units[data.kind].damage+' к прочности',true)
+    notify(t('Прорыв! ', 'Breach! ')+battle.map.gates[data.path]+' · '+units[data.kind].name+'  −'+units[data.kind].damage+t(' к прочности', ' village HP'),true)
   }
   if(event==='clear') {
     clear()
-    notify('Волна '+battle.wave+' отбита!  +'+battle.map.bonus+' монет')
+    notify(t('Волна ', 'Wave ')+battle.wave+t(' отбита!  +', ' cleared!  +')+battle.map.bonus+t(' монет', ' coins'))
   }
   if(event==='win' || event==='lose'){
     if(event==='win' && battle.index>=done){
@@ -114,7 +119,7 @@ function deny(message){
 
 function build(pad,kind) {
   if(!battle.build(pad.id,kind)) {
-    deny(battle.paused?'Снимите паузу для строительства':'Недостаточно монет')
+    deny(battle.paused?t('Снимите паузу для строительства', 'Resume to build'):t('Недостаточно монет', 'Not enough coins'))
     return
   }
   clear()
@@ -134,7 +139,7 @@ function choose(kind) {
 
 function pick(pad) {
   if(!pad) {
-    if(ui.kind) deny('Строить можно на круглой площадке с плюсом')
+    if(ui.kind) deny(t('Строить можно на круглой площадке с плюсом', 'Choose a round build site marked with a plus'))
     else {clear();refresh()}
     return
   }
@@ -151,13 +156,19 @@ function pick(pad) {
 
 function upgrade() {
   if(!ui.selected?.tower || ui.selected.tower.level) return
-  if(!battle.upgrade(ui.selected.id)) deny(battle.paused?'Снимите паузу для улучшения':'Недостаточно монет')
+  if(!battle.upgrade(ui.selected.id)) deny(battle.paused?t('Снимите паузу для улучшения', 'Resume to upgrade'):t('Недостаточно монет', 'Not enough coins'))
   ui.showUpgrade=false
   refresh()
 }
 
 function clickAction(id) {
   switch(id) {
+    case 'language':
+      setLanguage(language === 'ru' ? 'en' : 'ru')
+      mountHud()
+      mapTitle(battle)
+      save('language',language)
+      break
     case 'help': modal('help');break
     case 'chapter': modal('campaign');break
     case 'scouts': modal('intel');break
@@ -220,12 +231,6 @@ function controls() {
     if(ui.modal) clickDialog(btn)
     else clickAction(btn.id)
   })
-  for(const key of Object.keys(towers)){
-    $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
-    $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
-  }
-  $('detail').onpointerover=e=>{ui.showUpgrade=!!e.target.closest('#upgrade');dirty=true}
-  $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
   window.addEventListener('contextmenu',e=>{
     e.preventDefault()
     if(!ui.modal){clear();refresh()}
@@ -323,7 +328,18 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
-mount(view)
+const portraits=Object.fromEntries(Object.keys(towers).map(key=>[key,view.portrait(key)]))
+function mountHud() {
+  mount(portraits)
+  for(const key of Object.keys(towers)){
+    $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
+    $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
+  }
+  $('detail').onpointerover=e=>{ui.showUpgrade=!!e.target.closest('#upgrade');dirty=true}
+  $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
+}
+
+mountHud()
 audio.setMuted(ui.muted)
 load(Math.min(done,maps.length-1))
 controls()

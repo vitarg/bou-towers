@@ -1,3 +1,4 @@
+import { t } from './language.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { landscape } from './landscape.js'
@@ -61,7 +62,7 @@ export class View {
   constructor() {
     this.canvas=document.querySelector('#world')
     this.canvas.addEventListener('webglcontextcreationerror',()=>{
-      document.querySelector('#hud').innerHTML='<div id="toast" class="plate">Не удалось запустить 3D. Включите аппаратное ускорение в браузере с поддержкой WebGL 2 и обновите страницу.</div>'
+      document.querySelector('#hud').innerHTML=`<div id="toast" class="plate">${t('Не удалось запустить 3D. Включите аппаратное ускорение в браузере с поддержкой WebGL 2 и обновите страницу.', 'Unable to start 3D. Enable hardware acceleration in a browser with WebGL 2 and reload.')}</div>`
     })
     this.renderer=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
     this.renderer.shadowMap.enabled=true
