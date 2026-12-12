@@ -23,6 +23,12 @@ func t(key):
 	return preload("res://words.gd").TEXT[key][language]
 
 func _ready():
+	var shade = ColorRect.new()
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.material = ShaderMaterial.new()
+	shade.material.shader = preload("res://vignette.gdshader")
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -154,6 +160,7 @@ func _process(delta):
 	if b.state != "active":
 		elapsed = 0
 		selected = -1
+	for event in b.events: world.fx.impact(event)
 	b.events.clear()
 	world.sync()
 	hud.queue_redraw()

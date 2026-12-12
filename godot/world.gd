@@ -1,11 +1,12 @@
 extends Node3D
 
-const Terrain=preload("res://prototype.gd")
+const Terrain=preload("res://terrain.gd")
 const Models=preload("res://models.gd")
 var camera=Camera3D.new()
 var kit=Models.new()
 var fx = preload("res://effects.gd").new()
 var figures={}
+var shadow = CylinderMesh.new()
 var towers={}
 var pads=[]
 var battle
@@ -35,6 +36,13 @@ func adjust_camera():
 func setup(index:int,b):
 	battle=b
 	add_child(fx)
+	shadow.height = 0.006
+	shadow.radial_segments = 10
+	var shade = StandardMaterial3D.new()
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.albedo_color = Color("201a2377")
+	shadow.material = shade
 	var sky=Environment.new()
 	sky.background_mode=Environment.BG_COLOR
 	sky.background_color=Color("#182a30")
@@ -84,11 +92,19 @@ func sync():
 	for e in battle.enemies:
 		alive[e.id]=true
 		if not figures.has(e.id):
-			var model=kit.unit(e.kind)
+			var model=Node3D.new()
 			add_child(model)
+			model.add_child(kit.unit(e.kind))
+			var contact = MeshInstance3D.new()
+			contact.mesh = shadow
+			contact.scale = Vector3(.86,1,1.55 if e.kind==3 else .85)
+			model.add_child(contact)
 			figures[e.id]=model
 		var m=figures[e.id]
-		m.position=ground(e.pos,.05+absf(sin(battle.time*9+e.id))*.09)
+		m.position=ground(e.pos,.076)
+		var step = battle.time * (14 if e.kind in [1,3] else 9) + e.id
+		m.get_child(0).position.y = absf(sin(step))*.095
+		m.get_child(0).rotation.z = cos(step)*.09
 		m.rotation.y=atan2(e.dir.x,e.dir.y)
 	for id in figures.keys():
 		if not alive.has(id):
