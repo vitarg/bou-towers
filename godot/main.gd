@@ -5,17 +5,22 @@ const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 
 var b
+var language = 0
 var world
 var hud = Hud.new()
 var level = 0
 var speed = 1
 var elapsed = 0.0
 var selected = -1
+var help_open = false
 var toast = ""
 var timeout = 0.0
 var pointers = {}
 var origin = Vector2.ZERO
 var dragged = false
+
+func t(key):
+	return preload("res://words.gd").TEXT[key][language]
 
 func _ready():
 	add_child(hud)
@@ -56,7 +61,8 @@ func action(key):
 		"close": pass
 		"start": b.start_wave()
 		"speed": speed = 3 - speed
-		"pause": b.paused = not b.paused
+		"pause", "unpause": b.paused = not b.paused
+		"help": help_open = not help_open
 		"build0", "build1", "build2": purchased = b.build(selected, int(key[-1]))
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
@@ -74,7 +80,7 @@ func tap(point):
 	if key != "":
 		action(key)
 		return
-	if b.state in ["lost", "won"]: return
+	if help_open or b.state in ["lost", "won"]: return
 	var nearest = -1
 	var distance = maxf(48.0, 40.0 * world.zoom)
 	for i in b.map.pads.size():
@@ -132,7 +138,7 @@ func _input(e):
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_SPACE, KEY_ESCAPE] and b.state in ["active","ready"]:
-			action("close" if selected >= 0 else "pause")
+			action("help" if help_open else ("close" if selected >= 0 else "pause"))
 
 func _process(delta):
 	if toast != "":
@@ -140,7 +146,7 @@ func _process(delta):
 		if timeout <= 0:
 			toast = ""
 			hud.queue_redraw()
-	if b.paused or b.state != "active": return
+	if help_open or b.paused or b.state != "active": return
 	elapsed += delta * speed
 	while elapsed >= Battle.STEP and b.state == "active":
 		b.tick()

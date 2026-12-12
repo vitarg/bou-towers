@@ -4,6 +4,7 @@ const Terrain=preload("res://prototype.gd")
 const Models=preload("res://models.gd")
 var camera=Camera3D.new()
 var kit=Models.new()
+var fx = preload("res://effects.gd").new()
 var figures={}
 var towers={}
 var pads=[]
@@ -33,6 +34,7 @@ func adjust_camera():
 
 func setup(index:int,b):
 	battle=b
+	add_child(fx)
 	var sky=Environment.new()
 	sky.background_mode=Environment.BG_COLOR
 	sky.background_color=Color("#182a30")
@@ -70,9 +72,12 @@ func update_pad(i:int):
 		var data=battle.towers[i]
 		var model=kit.tower(data.kind,data.level)
 		model.position=pads[i].position+Vector3.UP*.13
-		model.rotation.y=-.32
+		model.rotation_degrees.y=-26
 		add_child(model)
 		towers[i]=model
+		fx.construct(model,data.kind)
+	else:
+		fx.remove_at(battle.map.pads[i])
 
 func sync():
 	var alive={}
