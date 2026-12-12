@@ -6,6 +6,7 @@
 godot --headless --import
 godot --headless -s tests/battle_test.gd
 godot --headless -s tests/campaign_test.gd
+godot --headless -s tests/locale_test.gd
 godot
 ./build.sh
 python3 -m http.server 3000 --directory ../dist/godot

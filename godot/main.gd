@@ -13,6 +13,9 @@ var aiming = false
 var target = Vector2.ZERO
 var b
 var language = 0
+var muted = false
+var audio
+var fresh = true
 var world
 var hud = Hud.new()
 var level = 0
@@ -44,13 +47,21 @@ func _ready():
 	var prefs = ConfigFile.new()
 	if prefs.load(profile_path) == OK:
 		completed = clampi(int(prefs.get_value("game","completed",0)),0,LEVELS)
+		language = clampi(int(prefs.get_value("game","language",0)),0,2)
+		muted = bool(prefs.get_value("game","muted",false))
 	load_map(mini(completed,LEVELS-1))
+	if DisplayServer.get_name() != "headless":
+		audio = preload("res://audio.gd").new()
+		add_child(audio)
+		audio.set_muted(muted)
 	campaign = true
 
 func save():
 	var prefs = ConfigFile.new()
 	prefs.set_value("game","completed",completed)
-	save_error = prefs.save(profile_path) != OK
+	prefs.set_value("game","language",language)
+	prefs.set_value("game","muted",muted)
+	save_error = prefs.save(profile_path) != OK or (OS.has_feature("web") and not OS.is_userfs_persistent())
 
 func load_map(index):
 	if world:
@@ -72,6 +83,7 @@ func load_map(index):
 	hud.queue_redraw()
 
 func resized():
+	if portrait(): pointers.clear()
 	if world: world.adjust_camera()
 	hud.queue_redraw()
 
@@ -80,26 +92,44 @@ func message(key):
 	timeout = 2.0
 	hud.queue_redraw()
 
+func sound(key, pan=0.0):
+	if audio: audio.play_fx(key,pan)
+
 func action(key):
+	if key == "block": return
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
 		"map0", "map1", "map2":
 			var index = int(key[-1])
 			if index > completed: return
-			load_map(index)
+			if index == level and (fresh or b.paused): campaign = false
+			else: load_map(index)
+			fresh = false
+		"language":
+			language = (language+1)%3
+			save()
+		"sound":
+			muted = not muted
+			if audio: audio.set_muted(muted)
+			save()
 		"menu":
 			campaign = true
 			help_open = false
 		"next":
 			if b.state == "won" and level+1 < LEVELS: load_map(level+1)
 		"again": load_map(level)
-		"boost": b.use_skill(0,b.hero)
+		"boost":
+			if b.use_skill(0,b.hero): sound("skill")
 		"jump":
 			if not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
+				toast = ""
 				aiming = not aiming
 		"close": pass
-		"start": b.start_wave()
+		"start":
+			if b.start_wave():
+				toast = ""
+				sound("wave")
 		"speed": speed = 3 - speed
 		"pause", "unpause": b.paused = not b.paused
 		"help": help_open = not help_open
@@ -107,11 +137,16 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
+	if audio:
+		if key in ["map0","map1","map2","again","next"]: audio.setup(level)
+		audio.set_paused(help_open or campaign or b.paused)
 	if purchased:
 		world.update_pad(selected)
+		sound("build" if key.begins_with("build") else key)
 	elif key.begins_with("build") or key == "upgrade":
 		message("price")
 		return
+	elif key not in ["start","boost"]: sound("click")
 	selected = -1
 	hud.queue_redraw()
 
@@ -121,8 +156,16 @@ func tap(point):
 		action(key)
 		return
 	if campaign or help_open or b.state in ["lost", "won"]: return
+	var spot = world.unproject(point)
+	var outside = absf(spot.x)>16 or absf(spot.y)>8
 	if aiming:
-		if b.use_skill(1,world.unproject(point)): target = b.hero
+		if outside:
+			message("blocked")
+			return
+		if b.use_skill(1,spot):
+			toast = ""
+			target = b.hero
+			sound("skill")
 		aiming = false
 		hud.queue_redraw()
 		return
@@ -137,10 +180,13 @@ func tap(point):
 		if d < distance:
 			distance = d
 			nearest = i
-	if selected < 0 and nearest < 0 and level > 0:
-		target = world.unproject(point).clamp(Vector2(-16,-8),Vector2(16,8))
+	if selected < 0 and nearest < 0 and level > 0 and not outside:
+		target = spot
 		b.move_hero(target)
 	selected = nearest if selected != nearest else -1
+	if selected >= 0:
+		toast = ""
+		sound("click")
 	hud.queue_redraw()
 
 func zoom_at(pos, ratio):
@@ -174,8 +220,12 @@ func motion(id, pos):
 		world.focus += world.unproject(previous) - world.unproject(pos)
 		resized()
 
+func portrait():
+	var size = get_viewport().get_visible_rect().size
+	return size.y > size.x
+
 func _input(e):
-	if not world: return
+	if not world or portrait(): return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_LEFT: pointer(-1, e.position, e.pressed)
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -196,13 +246,16 @@ func _process(delta):
 			toast = ""
 			hud.queue_redraw()
 	if not advance(delta): return
-	for event in b.events: world.fx.impact(event)
+	for event in b.events:
+		world.fx.impact(event)
+		if event.type=="pulse": sound("pulse%d"%event.kind,event.from.x/16.0)
+		else: sound("hit" if event.type=="kill" else "leak",event.pos.x/16.0)
 	b.events.clear()
 	world.sync()
 	hud.queue_redraw()
 
 func advance(delta):
-	if campaign or help_open or b.paused: return false
+	if campaign or help_open or b.paused or portrait(): return false
 	if b.state == "ready" and level > 0 and not b.hero.is_equal_approx(target):
 		elapsed += delta * speed
 		while elapsed >= Battle.STEP:
@@ -221,5 +274,7 @@ func advance(delta):
 		if b.state == "won":
 			completed = maxi(completed,level+1)
 			save()
+			sound("victory")
 		elif b.state == "ready": message("cleared")
+		else: sound("loss")
 	return true

@@ -10,7 +10,13 @@ func t(key):
 
 func _draw():
 	hits.clear()
+	barriers.clear()
 	if not game or not game.b: return
+	if game.portrait():
+		draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
+		panel(Rect2(size/2-Vector2(510,95),Vector2(1020,190)))
+		label(size/2,t("rotate"),52,GOLD,934,true)
+		return
 	var b = game.b
 	if game.campaign:
 		map_select()
@@ -20,7 +26,7 @@ func _draw():
 	header(b)
 	wave_bar(b)
 	if game.level>0 and game.selected<0: skills(b)
-	if game.aiming: notice(t("move"))
+	if game.aiming: notice(t("move") if game.toast == "" else t(game.toast))
 	if game.selected >= 0:
 		shop(b,game.selected)
 	if game.toast != "" and not game.aiming: notice(t(game.toast))
@@ -41,7 +47,9 @@ func header(b):
 	coin(Vector2(cx+38,50),13)
 	label(Vector2(cx+88,50),b.gold,25,CREAM,76)
 	var x = size.x-118
-	panel(Rect2(x-96,18,190,64))
+	panel(Rect2(x-160,18,254,64))
+	draw_sound(Vector2(x-128,50))
+	divider(Vector2(x-96,50))
 	divider(Vector2(x+32,50))
 	divider(Vector2(x-32,50))
 	label(Vector2(x-64,50),"?",28,GOLD,50,true)
@@ -74,12 +82,12 @@ func wave_bar(b):
 			draw_texture_rect(UNITS[k],Rect2(x+4,top+12,51,51),false)
 			label(Vector2(x+117,top+39),"%s × %d"%[t("unit%d"%k),kinds[k]],20,CREAM,126)
 		x+=61
-	if b.paused:
+	if b.paused and game.selected<0:
 		button("menu",size-Vector2(157,171),Vector2(264,65),t("menu"))
 		button("again",size-Vector2(157,246),Vector2(264,65),t("again"))
 		button("pause",size-Vector2(156,63),Vector2(266,77),t("resume"),true)
 		hits.unpause = Rect2(size.x-86,18,62,64)
-	elif b.state=="ready":
+	elif b.state=="ready" and not b.paused:
 		var rect = Rect2(size-Vector2(288,102),Vector2(264,78))
 		panel(rect,true)
 		play_mark(rect.get_center()-Vector2(101,0),DARK)
@@ -112,7 +120,7 @@ func markers(b):
 func shop(b,pad):
 	var world = game.world
 	var p = world.project(b.map.pads[pad])
-	var center = p.clamp(Vector2(210,235),size-Vector2(210,275))
+	var center = p.clamp(Vector2(210,245),size-Vector2(210,311))
 	var placed = b.towers.has(pad)
 	if placed:
 		var tower = b.towers[pad]
@@ -266,13 +274,13 @@ func map_select():
 	for i in game.LEVELS:
 		var p = c+Vector2(0,-52+i*115)
 		var locked = game.completed<i
-		var current = game.completed==i
+		var current = game.level==i if game.b.paused else game.completed==i
 		var rect = Rect2(p-Vector2(338,51),Vector2(676,102))
 		panel(rect,current,SLATE,10)
 		miniature(p-Vector2(321,36),i)
 		var color = DARK if current else (FADE if locked else CREAM)
 		label(p+Vector2(-190,-15),t("map%d"%i),25,color,423,true,0)
-		label(p+Vector2(-190,18),t("desc%d"%i),18,DARK if current else FADE,418,false,0)
+		label(p+Vector2(-190,18),t("resume") if game.b.paused and current else t("desc%d"%i),18,DARK if current else FADE,418,false,0)
 		var edge = p+Vector2(282,0)
 		if locked:
 			draw_arc(edge-Vector2(0,4),9,PI,TAU,32,FADE,4,true)
@@ -282,4 +290,16 @@ func map_select():
 		else:
 			draw_polyline(PackedVector2Array([edge+Vector2(-13,0),edge+Vector2(-4,10),edge+Vector2(14,-12)]),GOLD,5,true)
 		if not locked: hits["map%d"%i] = rect
-	label(c+Vector2(0,264),"%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS],19,FADE,300)
+	button("language",c+Vector2(209,263),Vector2(216,56),t("language"))
+	draw_sound(c+Vector2(-279,263))
+	label(c+Vector2(-193,263),t("sound"),19,CREAM,110)
+	hits.sound = Rect2(c+Vector2(-316,234),Vector2(177,58))
+	label(c+Vector2(-14,264),"%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS],18,FADE,201)
+
+func draw_sound(p):
+	hits.sound = Rect2(p-Vector2(32,32),Vector2(64,64))
+	shape(p,[-15,-5,-9,-5,-1,-12,-1,12,-9,5,-15,5],CREAM)
+	if game.muted:
+		for d in [-5,5]: draw_line(p+Vector2(4,d),p+Vector2(14,-d),Color("ff8970"),3,true)
+	else:
+		for r in [9,15]: draw_arc(p,r,-.72,.72,12,CREAM,2.4,true)

@@ -55,10 +55,19 @@ func run():
 	for index in game.LEVELS:
 		game.action("map%d"%index)
 		check(game.level==index and not game.campaign,"Choose map")
+		var session = game.b
+		game.action("pause")
+		game.action("menu")
+		game.action("language")
+		game.action("map%d"%index)
+		check(game.b == session and game.b.paused, "Paused session survives changing settings")
+		game.action("pause")
 		if index>0:
 			game.action("start")
 			game.action("boost")
 			game.action("jump")
+			game.tap(game.world.project(Vector2(-19,0)))
+			check(game.aiming and game.b.cooldowns[1]==0,"Invalid destination keeps skill available")
 			game.tap(game.world.project(Vector2(2,1)))
 			check(game.b.hero.is_equal_approx(Vector2(2,1)) and game.b.boost>0,"Skill order")
 			game.action("again")

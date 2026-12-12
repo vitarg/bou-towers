@@ -12,11 +12,14 @@ const DARK = Color("36231c")
 const SOFT = Color("08131677")
 const RED = Color("a13c2a")
 var hits = {}
+var barriers = []
 
 func action_at(point):
 	if hits.has("close") and hits.close.has_point(point): return "close"
 	for id in hits.keys():
 		if hits[id].has_point(point): return id
+	for rect in barriers:
+		if rect.has_point(point): return "block"
 	return ""
 
 func label(p, value, px=20, tint=CREAM, width=220, serif=false, align=HORIZONTAL_ALIGNMENT_CENTER):
@@ -47,6 +50,7 @@ func cut(rect, d, fill, border, thick=1.5):
 		draw_polyline(poly,border,thick,true)
 
 func panel(rect, hot=false, fill=SLATE, corner=10):
+	barriers.append(rect)
 	var shadow = rect.grow(2)
 	shadow.position.y += 4
 	cut(shadow, corner+2, SOFT, INK, 0)
