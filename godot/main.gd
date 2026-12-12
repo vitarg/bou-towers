@@ -4,7 +4,7 @@ const Battle = preload("res://battle.gd")
 const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 
-const LEVELS = 2
+const LEVELS = 3
 var profile_path = "user://campaign.cfg"
 var completed = 0
 var save_error = false
@@ -84,7 +84,7 @@ func action(key):
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
-		"map0", "map1":
+		"map0", "map1", "map2":
 			var index = int(key[-1])
 			if index > completed: return
 			load_map(index)

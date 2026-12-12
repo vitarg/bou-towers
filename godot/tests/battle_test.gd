@@ -8,6 +8,7 @@ const GORGE_A := [[2,0],[5,1],[0,0],[2],[5],[1,2],[5],[2]]
 const GORGE_B := [[0,1],[7,2],[4,1],[1,1],[7],[4],[6,1],[0]]
 
 const FOREST := [[8,0],[5,1],[7,2],[8],[5],[7],[5],[7],[8],[2,1],[2]]
+const PASS := [[4,1],[10,2],[5,1],[4],[10],[5],[4],[10],[5],[2,1],[2],[2],[8,1],[8],[8],[7,1]]
 
 var _failed := false
 
@@ -18,6 +19,8 @@ func _initialize() -> void:
 	_play(0, GORGE_B)
 	_hero_skills()
 	_play(1, FOREST, Vector2(7, 3))
+	_defeat(2)
+	_play(2, PASS, Vector2(-7.3, 3.8))
 	if not _failed:
 		print("Battle checks passed")
 	quit(1 if _failed else 0)

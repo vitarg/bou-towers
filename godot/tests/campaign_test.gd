@@ -2,8 +2,8 @@ extends SceneTree
 # Exercise the controller and real profile file without spending a frame per tick.
 const Plans = preload("res://tests/battle_test.gd")
 const Scene = preload("res://main.tscn")
-const ORDERS = [Plans.GORGE_A, Plans.FOREST]
-const GOALS = [Vector2.ZERO, Vector2(7,3)]
+const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS]
+const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8)]
 var path = "user://test-%d.cfg" % OS.get_process_id()
 var game
 var failed = false

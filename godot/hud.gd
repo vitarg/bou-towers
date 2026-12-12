@@ -19,7 +19,7 @@ func _draw():
 	if game.level>0: hero_marker(b)
 	header(b)
 	wave_bar(b)
-	if game.level>0: skills(b)
+	if game.level>0 and game.selected<0: skills(b)
 	if game.aiming: notice(t("move"))
 	if game.selected >= 0:
 		shop(b,game.selected)
@@ -102,6 +102,9 @@ func markers(b):
 	for e in b.enemies:
 		if e.hp == e.max_hp and e.kind<4: continue
 		var point = world.project(e.pos,2.4 if e.kind>2 else 1.65)
+		if e.kind==4:
+			panel(Rect2(point-Vector2(56,35),Vector2(112,29)),false,Color("773428"),6)
+			label(point-Vector2(0,21),t("unit4"),16,CREAM,100)
 		var width = 68 if e.kind==4 else 29
 		draw_rect(Rect2(point-Vector2(width/2+1,3),Vector2(width+2,7)),INK)
 		draw_rect(Rect2(point-Vector2(width/2,2),Vector2(width*float(e.hp)/e.max_hp,5)),Color("70dcdb") if e.slow>0 else Color("ee6543"))
@@ -171,7 +174,7 @@ func outcome(b):
 	banner(p-Vector2(0,147))
 	var win = b.state=="won"
 	var next = win and game.level+1 < game.LEVELS
-	label(p-Vector2(0,66),t("victory" if win else "lost"),38,CREAM,490,true)
+	label(p-Vector2(0,66),t(("victory" if next else "final") if win else "lost"),38,CREAM,490,true)
 	label(p-Vector2(0,12),t("map%d"%game.level),24,GOLD,490)
 	var summary = "%s %d / %d" % [t("wave"),b.wave,b.wave_count]
 	if win:
@@ -212,7 +215,7 @@ func hero_marker(b):
 	gem(p-Vector2(0,59),5)
 
 func skills(b):
-	var c = Vector2(size.x/2+27,size.y-63)
+	var c = Vector2(size.x/2+47,size.y-63)
 	for j in 2:
 		var p = c+Vector2(-93+186*j,0)
 		var key = "boost" if j==0 else "jump"
