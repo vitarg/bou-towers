@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Instances } from '../src/instances.js'
+import { createUnit } from '../src/units.js'
+
+test('Группировка сохраняет позу, цвет попадания и все части каждого бойца', () => {
+  const scene = new Instances()
+  const models = ['infantry','infantry','guard','cavalry','officer'].map((kind,i) => {
+    const model = createUnit(kind,i)
+    model.root.position.set(i,0,i+1)
+    model.root.rotation.y = i
+    model.animate(1,1,i===1 ? 1 : 0)
+    scene.collect(model)
+    return model
+  })
+  scene.flush()
+
+  const parts = models.flatMap(m => m.meshes)
+  assert.ok(scene.children.length < parts.length)
+  assert.equal(scene.children.reduce((sum,m) => sum+m.count,0), parts.length)
+  for (const mesh of scene.children) {
+    const group = parts.filter(p => p.geometry===mesh.geometry && p.material===mesh.material)
+    assert.equal(mesh.count,group.length)
+    assert.ok(mesh.castShadow && mesh.receiveShadow && mesh.visible)
+    const expected = new Float32Array(group.flatMap(p => p.matrixWorld.elements))
+    assert.deepEqual(mesh.instanceMatrix.array.subarray(0,expected.length),expected)
+  }
+  assert.ok(scene.children.some(m => m.material.emissiveIntensity>0))
+  scene.collect(models[0])
+  scene.flush()
+  assert.ok(scene.children.every(m => !m.visible || m.material.emissiveIntensity===0))
+  scene.flush()
+  assert.ok(scene.children.every(m => !m.visible && !m.count))
+})
+
+test('Большая волна расширяет буферы и повторно использует их после перезапуска', () => {
+  const scene = new Instances()
+  const model = createUnit('infantry')
+  scene.collect(model)
+  scene.flush()
+  let disposed = 0
+  const initial = scene.children.length
+  for (const mesh of scene.children) mesh.addEventListener('dispose',() => disposed++)
+  for (let i=0; i<48; i++) scene.collect(model)
+  scene.flush()
+  assert.equal(disposed,initial)
+  const expanded = [...scene.children]
+  assert.equal(expanded.reduce((n,m) => n+m.count,0),48*model.meshes.length)
+  scene.flush()
+  scene.collect(model)
+  scene.flush()
+  assert.deepEqual(scene.children,expanded)
+})

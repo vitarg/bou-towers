@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { landscape } from './landscape.js'
 import { createTower } from './towers.js'
 import { createUnit } from './units.js'
+import { Instances } from './instances.js'
 import { units } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
@@ -25,25 +26,25 @@ function light(scene) {
 
 function foundations(pads) {
   const parts=[]
-  function part(geometry,hex,x,y,z) {
+  function part(geometry,hex,y) {
     const g=geometry.index ? geometry.toNonIndexed() : geometry
-    g.translate(x,y,z)
+    g.translate(0,y,0)
     const color=new T.Color(hex), colors=[]
     for(let i=0;i<g.attributes.position.count;i++) colors.push(color.r,color.g,color.b)
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     parts.push(g)
   }
-  for(const {x,z} of pads){
-    part(new T.CylinderGeometry(1.13,1.24,.15,18),0x6a563e,x,.065,z)
-    for(let i=0;i<16;i++){
-      const section=new T.CylinderGeometry(1.14,1.2,.19,2,1,false,i*PI/8,.367)
-      part(section,[0xc8b48c,0xdbc69d,0xc1ab82,0xdfc79c,0xb7a381][i%5],x,.14,z)
-    }
-    part(new T.CylinderGeometry(.931,.98,.12,32),0x8c704d,x,.184,z)
-    part(new T.CylinderGeometry(.864,.89,.13,32),0xa5895d,x,.19,z)
+  part(new T.CylinderGeometry(1.13,1.24,.15,18),0x6a563e,.065)
+  for(let i=0;i<16;i++){
+    const section=new T.CylinderGeometry(1.14,1.2,.19,2,1,false,i*PI/8,.367)
+    part(section,[0xc8b48c,0xdbc69d,0xc1ab82,0xdfc79c,0xb7a381][i%5],.14)
   }
+  part(new T.CylinderGeometry(.931,.98,.12,32),0x8c704d,.184)
+  part(new T.CylinderGeometry(.864,.89,.13,32),0xa5895d,.19)
   const geo=mergeGeometries(parts)
-  const obj=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true}))
+  const obj=new T.InstancedMesh(geo,new T.MeshStandardMaterial({vertexColors:true}),pads.length)
+  const matrix=new T.Matrix4()
+  for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,0,z))
   obj.castShadow=obj.receiveShadow=true
   return obj
 }
@@ -80,38 +81,53 @@ export class View {
     this.center=new T.Vector3()
     this.zoom=1
     this.ctx=document.querySelector('#effects').getContext('2d')
-    this.resize()
+    this.actors=new T.Group()
+    this.instances=new Instances()
+    this.scene.add(this.actors,this.instances)
+    this.models=new Map()
   }
 
   // Render the actual models for the three miniature portraits on the build bar.
-  portrait(kind) {
+  portraits(kinds) {
     const scene=new T.Scene()
     const sun=light(scene)
     sun.castShadow=false
-    const model=createTower(kind)
-    model.animate(0,.1,0)
-    scene.add(model.root)
     const cam=new T.OrthographicCamera(-2.2,2.2,3.3,-3.3,.01,50)
     cam.position.set(-4,5.25,10)
     cam.lookAt(0,2.85,0)
-    this.renderer.setPixelRatio(1)
     this.renderer.setSize(180,270,false)
-    this.renderer.render(scene,cam)
-    return this.canvas.toDataURL()
+    const images={}
+    for(const kind of kinds) {
+      const model=createTower(kind)
+      model.animate(0,.1,0)
+      scene.add(model.root)
+      this.renderer.render(scene,cam)
+      const image=document.createElement('canvas')
+      image.width=this.canvas.width
+      image.height=this.canvas.height
+      image.getContext('2d').drawImage(this.canvas,0,0)
+      images[kind]=image
+      scene.remove(model.root)
+    }
+    return images
   }
 
   load(battle) {
-    if(this.land) {
-      this.scene.remove(this.land.scene,this.actors)
-      disposeScenery(this.land.scene)
+    // A restart only replaces gameplay state. The seeded terrain is identical.
+    if(this.b?.map!==battle.map) {
+      if(this.land) {
+        this.scene.remove(this.land.scene)
+        disposeScenery(this.land.scene)
+      }
+      this.land=landscape(battle)
+      this.land.scene.add(foundations(battle.pads))
+      this.scene.add(this.land.scene)
     }
     this.b=battle
     this.renderer.shadowMap.needsUpdate=true
-    this.land=landscape(battle)
-    this.land.scene.add(foundations(battle.pads))
-    this.actors=new T.Group()
-    this.scene.add(this.land.scene,this.actors)
-    this.models=new Map()
+    this.actors.clear()
+    this.models.clear()
+    this.lastTime=null
     this.buildings=[]
     this.fx=[]
     this.reset()
@@ -124,11 +140,16 @@ export class View {
   }
 
   resize(){
+    const dpr=min(devicePixelRatio,1.75,Math.sqrt(3340000/(innerWidth*innerHeight)))
+    if(this.w===innerWidth && this.h===innerHeight && dpr===this.renderer.getPixelRatio()){
+      this.move()
+      return
+    }
     this.w=innerWidth
     this.h=innerHeight
-    const dpr=min(devicePixelRatio,1.75,Math.sqrt(3340000/(this.w*this.h)))
-    this.renderer.setPixelRatio(dpr)
-    this.renderer.setSize(this.w,this.h)
+    this.renderer.setDrawingBufferSize(this.w,this.h,dpr)
+    this.canvas.style.width=this.w+'px'
+    this.canvas.style.height=this.h+'px'
     this.ctx.canvas.width=this.w*dpr
     this.ctx.canvas.height=this.h*dpr
     this.ctx.canvas.style.width=this.w+'px'
@@ -140,6 +161,7 @@ export class View {
   }
 
   move(){
+    this.markersDirty=true
     const distance=40.5*max(1,1.575/this.camera.aspect)/this.zoom
     const angle=(46-min(this.zoom-1,2.5)*5)*PI/180
     const limitX=min(18,1.35+(this.zoom-1)*17)
@@ -198,17 +220,23 @@ export class View {
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
       model.root.scale.setScalar(1.09)
-      this.actors.add(model.root)
       this.models.set(data,model)
     }
     if(['build','upgrade','sell'].includes(name)) {
+      this.lastTime=null
       this.renderer.shadowMap.needsUpdate=true
       const prev=this.buildings[data.id]
       if(prev) this.actors.remove(prev.root)
       if(data.tower){
         const model=createTower(data.tower.kind,data.tower.level===1,data.id)
         model.root.position.set(data.x,.259,data.z)
-        this.actors.add(model.root)
+        // The bowstring reverses scale during recoil. InstancedMesh cannot
+        // render mirrored transforms, so keep archers on the regular path.
+        if(data.tower.kind==='archer') this.actors.add(model.root)
+        else {
+          model.meshes=[]
+          model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
+        }
         this.buildings[data.id]=model
       } else this.buildings[data.id]=null
       this.fx.push({type:'dust',...data,y:.3,t:b.time})
@@ -231,8 +259,33 @@ export class View {
     }
   }
 
+  animate(){
+    const {b}=this
+    this.land.stream(b.time)
+    if(this.models.size) this.renderer.shadowMap.needsUpdate=true
+    for(const pad of b.pads) {
+      const t=pad.tower
+      if(!t) continue
+      const model=this.buildings[pad.id]
+      model.animate(b.time,t.yaw,max(0,1-(b.time-t.lastShot)/.45),t.shots)
+      if(model.meshes) this.instances.collect(model)
+    }
+    for(const [e,m] of this.models) {
+      const death=m.fell===undefined ? 0 : (b.time-m.fell)/.68
+      if(death>=1) {
+        this.models.delete(e)
+        continue
+      }
+      m.root.position.set(e.x,this.land.groundY(e.x,e.z)-max(0,death-.65),e.z)
+      m.root.rotation.y=e.yaw
+      m.animate(b.time,units[e.kind].speed*e.slow,max(0,1-(b.time-e.hit)/.19),min(1,death*1.52))
+      this.instances.collect(m)
+    }
+    this.instances.flush()
+    this.lastTime=b.time
+  }
+
   render(coverage){
-    const {b,ctx}=this
     this.area.visible=!!coverage
     if(coverage){
       const {pad,range,valid}=coverage
@@ -240,24 +293,8 @@ export class View {
       this.area.scale.setScalar(range)
       this.area.material.color.set(valid?0x82ffcf:0xff8b67)
     }
-    this.land.stream(b.time)
-    if(this.models.size) this.renderer.shadowMap.needsUpdate=true
-    for(const pad of b.pads) {
-      const t=pad.tower
-      if(t) this.buildings[pad.id].animate(b.time,t.yaw,max(0,1-(b.time-t.lastShot)/.45),t.shots)
-    }
-    for(const [e,m] of this.models) {
-      const death=m.fell===undefined ? 0 : (b.time-m.fell)/.68
-      if(death>=1) {
-        this.actors.remove(m.root)
-        this.models.delete(e)
-        continue
-      }
-      m.root.position.set(e.x,this.land.groundY(e.x,e.z)-max(0,death-.65),e.z)
-      m.root.rotation.y=e.yaw
-      m.animate(b.time,units[e.kind].speed*e.slow,max(0,1-(b.time-e.hit)/.19),min(1,death*1.52))
-    }
+    if(this.lastTime!==this.b.time) this.animate()
     this.renderer.render(this.scene,this.camera)
-    ctx.clearRect(0,0,this.w,this.h)
+    this.ctx.clearRect(0,0,this.w,this.h)
   }
 }

@@ -9,20 +9,52 @@ const blend = (a,b,t)=>a+(b-a)*t
 const ramp = (low,high,t)=>clamp((t-low)/(high-low))
 const tint = (color,k=1)=>new T.Color(color).multiplyScalar(k)
 
-function random(seed) {
-  return () => {
-    seed = Math.imul(1664525, seed) + 1013904223 >>> 0
-    return seed / 4294967296
+const nextSeed=seed=>(Math.imul(1664525,seed)+1013904223)>>>0
+
+function noiseTexture(ctx,seed) {
+  // Keep the 2.36 million random steps local, then continue the map's sequence.
+  const noise=ctx.createImageData(1536,1536)
+  const data=noise.data
+  for(let i=0; i<data.length; i+=4) {
+    seed=nextSeed(seed)
+    data[i]=213+42*(seed/4294967296)
+    data[i+1]=data[i+2]=data[i]
+    data[i+3]=255
   }
+  ctx.putImageData(noise,0,0)
+  return seed
 }
 
 // Static scenery is baked into a few meshes with flat normals and per-vertex shading.
 class Layer {
-  positions = []
-  colors = []
+  constructor(textured=false) {
+    this.positions=new Float32Array(2048*9)
+    this.colors=new Float32Array(this.positions.length)
+    this.uv=textured?new Float32Array(2048*6):null
+    this.offset=0
+  }
+  vertex(p,c) {
+    const i=this.offset
+    this.positions[i]=p[0]
+    this.positions[i+1]=p[1]
+    this.positions[i+2]=p[2]
+    c.toArray(this.colors,i)
+    if(this.uv){
+      const j=i/3*2
+      this.uv[j]=p[0]/52+.5
+      this.uv[j+1]=.5-p[2]/52
+    }
+    this.offset+=3
+  }
   tri(a,b,c,ac,bc=ac,cc=ac) {
-    this.positions.push(...a,...b,...c)
-    this.colors.push(ac.r,ac.g,ac.b,bc.r,bc.g,bc.b,cc.r,cc.g,cc.b)
+    if(this.offset===this.positions.length){
+      this.positions=grow(this.positions)
+      this.colors=grow(this.colors)
+      if(this.uv) this.uv=grow(this.uv)
+    }
+    this.vertex(a,ac)
+    this.vertex(b,bc)
+    this.vertex(c,cc)
   }
   quad(a,b,c,d,color) {
     this.tri(a,b,d,color)
@@ -39,22 +71,43 @@ class Layer {
       this.quad(a[i],a[j],b[j],b[i],color)
     }
   }
+  flatNormals() {
+    // Non-indexed faces share one normal across all three vertices.
+    // Match Three.js's Float32 rounding before normalizing the cross product.
+    const normals=new Float32Array(this.offset)
+    const p=this.positions
+    for(let i=0;i<this.offset;i+=9) {
+      const ax=p[i]-p[i+3], ay=p[i+1]-p[i+4], az=p[i+2]-p[i+5]
+      const cx=p[i+6]-p[i+3], cy=p[i+7]-p[i+4], cz=p[i+8]-p[i+5]
+      const x=Math.fround(cy*az-cz*ay)
+      const y=Math.fround(cz*ax-cx*az)
+      const z=Math.fround(cx*ay-cy*ax)
+      const scale=1/(sqrt(x*x+y*y+z*z)||1)
+      normals[i]=normals[i+3]=normals[i+6]=x*scale
+      normals[i+1]=normals[i+4]=normals[i+7]=y*scale
+      normals[i+2]=normals[i+5]=normals[i+8]=z*scale
+    }
+    return normals
+  }
   mesh(parent, material, cast=true) {
     const g = new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3))
-    g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
-    if (material.map) {
-      const uv = []
-      for(let i=0;i<this.positions.length;i+=3) uv.push(this.positions[i]/52+.5,.5-this.positions[i+2]/52)
-      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-    }
-    g.computeVertexNormals()
+    g.setAttribute('position',new T.BufferAttribute(this.positions.slice(0,this.offset),3))
+    g.setAttribute('color',new T.BufferAttribute(this.colors.slice(0,this.offset),3))
+    if(this.uv) g.setAttribute('uv',new T.BufferAttribute(this.uv.slice(0,this.offset/3*2),2))
+    g.setAttribute('normal',new T.BufferAttribute(this.flatNormals(),3))
+    this.positions=this.colors=this.uv=null
     const obj = new T.Mesh(g,material)
     obj.receiveShadow = true
     obj.castShadow = cast
     parent.add(obj)
     return obj
   }
+}
+
+function grow(buffer){
+  const next=new Float32Array(buffer.length*2)
+  next.set(buffer)
+  return next
 }
 
 function trackDistance(roads) {
@@ -77,18 +130,20 @@ function trackDistance(roads) {
 export function landscape(battle) {
   const {map, pads, roads, index}=battle
   const scene=new T.Group()
-  const rnd=random(1024+index*39), range=(a,b)=>blend(a,b,rnd())
   const [vx,vz]=map.village
-  const river=route(map.river)
+  // The river flows monotonically along Z. Start at the nearest grid cell
+  // instead of searching hundreds of samples for every foam streak.
+  const river=route(map.river).samples
+  const cells=16, first=floor(river[0].z*cells), segments=[]
+  for(let k=first,i=0;k<=river.at(-1).z*cells;k++){
+    while(i+2<river.length && river[i+1].z*cells<=k)i++
+    segments.push(i)
+  }
   const rx=z=>{
-    const a=river.samples
-    let l=0,r=a.length-1
-    while(r-l>1) {
-      const m=(l+r)>>1
-      if(a[m].z>z) r=m
-      else l=m
-    }
-    return blend(a[l].x,a[r].x,clamp((z-a[l].z)/(a[r].z-a[l].z)))
+    let i=segments[clamp(floor(z*cells)-first,0,segments.length-1)]
+    while(i+2<river.length && river[i+1].z<=z)i++
+    const a=river[i], b=river[i+1]
+    return blend(a.x,b.x,clamp((z-a.z)/(b.z-a.z)))
   }
   const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
   const bank=(x,z)=>abs(x-rx(z))-width(z)
@@ -99,10 +154,8 @@ export function landscape(battle) {
     for(const p of pads) d=min(d,(x-p.x)**2+(z-p.z)**2)
     return sqrt(d)
   }
-  const height=(x,z)=>{
-    const trail=roadDistance(x,z)
+  const height=(x,z,b=bank(x,z),trail=roadDistance(x,z))=>{
     const open=clamp(min((trail-1.08)*.64,(padDist(x,z)-1.21)*.72,vd(x,z)*.8))
-    const b=bank(x,z)
     const riverBed=-1.52*clamp((.55-b)/1.07)
     const crags = .58+.25*sin(x*1.63+z*.55)+.15*cos(z*1.35-x*.45)+.1*sin(x*3.1+z*.35)
     const back=-z-8.4+.68*sin(x*.72)+.87*sin(x*.35+index)
@@ -116,17 +169,13 @@ export function landscape(battle) {
     return riverBed + open * (turf+cliff)*ramp(.15,2.4,b)
   }
 
-  const ground=new Layer(), details=new Layer(), water=new Layer(), trees=new Layer()
+  const ground=new Layer(true), details=new Layer(), water=new Layer(), trees=new Layer()
   const surface=document.createElement('canvas')
   surface.width=surface.height=1536
   const ctx=surface.getContext('2d')
-  const noise=ctx.createImageData(1536,1536)
-  for(let i=0; i<noise.data.length; i+=4) {
-    const light=range(213,255)
-    noise.data[i]=noise.data[i+1]=noise.data[i+2]=light
-    noise.data[i+3]=255
-  }
-  ctx.putImageData(noise,0,0)
+  let seed=noiseTexture(ctx,1024+index*39)
+  const rnd=()=>(seed=nextSeed(seed))/4294967296
+  const range=(a,b)=>blend(a,b,rnd())
   ctx.scale(1536/52,1536/52)
   ctx.translate(26,26)
   function ao(x,z,r,a) {
@@ -139,19 +188,21 @@ export function landscape(battle) {
   }
   ao(vx,vz,5,.88)
   for(const pad of pads) ao(pad.x,pad.z,1.96,.79)
-  const green=['#a0bd58','#acb556','#c6b356'][index]
-  const soil=['#518044','#517848','#727d42'][index]
+  const green=tint(['#a0bd58','#acb556','#c6b356'][index])
+  const soil=tint(['#518044','#517848','#727d42'][index])
+  const sand=tint('#dac272'), bankColor=tint('#474f51'), snowColor=tint('#f1f8ff')
+  const shade=tint('#5b6b74'), sun=tint('#959185'), stone=new T.Color()
   const vertex=(x,z)=>{
-    const y=height(x,z)
     const b=bank(x,z), d=roadDistance(x,z)
+    const y=height(x,z,b,d)
     const n=.4+.2*cos(x*1.1+z*.83)+.18*sin(z*1.2-x*.77)+.12*sin(x*3.2+z)+range(-.17,.17)
-    const meadow=tint(soil).lerp(tint(green),clamp(n+.32))
-    meadow.lerp(tint('#dac272'),clamp(1.32-d*.53+n*.36)*.76)
-    const rock=tint('#5b6b74').lerp(tint('#959185'),clamp(n+.1))
-    meadow.lerp(rock,clamp(max(ramp(.92,1.9,y),ramp(.86,.06,b))))
-    meadow.lerp(tint('#474f51'),ramp(.3,-.6,b)*.72)
+    const meadow=soil.clone().lerp(green,clamp(n+.32))
+    meadow.lerp(sand,clamp(1.32-d*.53+n*.36)*.76)
+    stone.copy(shade).lerp(sun,clamp(n+.1))
+    meadow.lerp(stone,clamp(max(ramp(.92,1.9,y),ramp(.86,.06,b))))
+    meadow.lerp(bankColor,ramp(.3,-.6,b)*.72)
     const snow = ramp(2.42,3.32,y + (index===1?1.13:0) + .48*sin(x*1.84+z)+.36*cos(x*2.4+z*.55)+range(-.5,.5))*ramp(-6,-11,z)
-    meadow.lerp(tint('#f1f8ff'),snow)
+    meadow.lerp(snowColor,snow)
     return {p:[x,y,z],c:meadow.multiplyScalar(range(.95,1.055))}
   }
   let prev=[]
@@ -210,10 +261,14 @@ export function landscape(battle) {
   foamGeo.rotateX(-PI/2)
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
   const flake=new T.Object3D()
+  foam.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const streaks=Array.from({length:foam.count},()=>[range(-.95,.95),range(-19,15),range(.055,.48)])
   foam.frustumCulled=false
   scene.add(foam)
+  let streamTime
   function stream(t) {
+    if(t===streamTime) return
+    streamTime=t
     for(let i=0;i<streaks.length;i++) {
       const [u,base,len]=streaks[i]
       const z=((base+19+t*1.55)%34)-19
@@ -263,7 +318,7 @@ export function landscape(battle) {
     const x=range(-25,25),z=range(-16,16), b=bank(x,z)
     const road=roadDistance(x,z)
     if(road<1.6 || padDist(x,z)<1.9 || vd(x,z)<.34 || b<.62) continue
-    const y=height(x,z)
+    const y=height(x,z,b,road)
     if(y>2.65 || z< -12) continue
     const grove=clamp((abs(x)-11)*.19+max(-z-5.3,z-6)*.3+sin(x*1.25+z*.7)*.36)
     if(rnd()>grove*grove*.92+.012) continue
@@ -300,7 +355,7 @@ export function landscape(battle) {
   }
 
   // Strips are joined into the same road mesh, including the shoulders and wagon ruts.
-  const road=new Layer()
+  const road=new Layer(true)
   roads.forEach((path,k)=>{
     let last, bridge=false
     const end=path.length

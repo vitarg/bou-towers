@@ -27,7 +27,7 @@ let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, drag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
-let pointer=null, dirty=true
+let pointer=null, dirty=true, statsDirty=false
 
 function notify(text,bad=false) {
   clearTimeout(toastTimer)
@@ -40,6 +40,7 @@ function notify(text,bad=false) {
 
 function refresh() {
   dirty=true
+  statsDirty=false
   stats(battle,ui)
 }
 
@@ -47,7 +48,7 @@ function modal(name) {
   if(!name && battle.ended) name='end'
   ui.modal=name
   ui.inspect=null
-  ui.hover=null
+  setHover(null)
   drag=null
   keys.clear()
   $('toast').hidden=true
@@ -57,7 +58,8 @@ function modal(name) {
 }
 
 function clear() {
-  ui.selected=ui.hover=ui.inspect=ui.kind=null
+  setHover(null)
+  ui.selected=ui.inspect=ui.kind=null
   ui.showUpgrade=false
 }
 
@@ -94,7 +96,9 @@ function onBattle(event,data) {
     clear()
     modal('end')
   }
-  if(['leak','kill','clear','wave'].includes(event)) refresh()
+  // Several enemies can fall in one tick. Update the HUD once after the simulation.
+  if(event==='leak' || event==='kill') statsDirty=true
+  if(event==='clear' || event==='wave') refresh()
 }
 
 function pause() {
@@ -210,9 +214,15 @@ function clickDialog(btn) {
   }
 }
 
+function setHover(hover){
+  if(hover===ui.hover) return
+  ui.hover=hover
+  dirty=true
+  canvas.classList.toggle('hot',!!hover)
+}
+
 function updatePointer(){
-  ui.hover=pointer&&!drag ? view.pick(...pointer):null
-  canvas.classList.toggle('hot',!!ui.hover)
+  setHover(pointer&&!drag ? view.pick(...pointer):null)
 }
 
 function controls() {
@@ -246,14 +256,14 @@ function controls() {
       const x=e.clientX-drag.x, y=e.clientY-drag.y
       if(drag.moved||Math.hypot(x,y)>4){
         view.pan(x,y)
+        dirty=true
         drag={x:e.clientX,y:e.clientY,moved:true}
         canvas.classList.add('dragging')
       }
     }
     updatePointer()
-    dirty=true
   })
-  canvas.onpointerleave=()=>{pointer=null;ui.hover=null;dirty=true}
+  canvas.onpointerleave=()=>{pointer=null;updatePointer()}
   canvas.onpointerup=e=>{
     if(drag && !drag.moved && e.button===0) pick(view.pick(e.clientX,e.clientY))
     drag=null
@@ -305,7 +315,7 @@ function frame(now) {
     const down=(a,b)=>Number(keys.has(a)||keys.has(b))
     const dx=down('KeyA','ArrowLeft')-down('KeyD','ArrowRight')
     const dy=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')
-    const rate=Math.min(.05,delta)*view.h*.8
+    const rate=Math.max(0,Math.min(.05,delta))*view.h*.8
     view.pan(dx*rate,dy*rate)
     updatePointer()
     dirty=true
@@ -318,19 +328,27 @@ function frame(now) {
       audio.setBattle(battle.enemies.length-n,n)
       nextAudio=battle.time+.25
     }
-    dirty=true
+    // At 1× a 120 Hz display sees the same simulation step twice. Only the
+    // ambient animations can skip a step. Input and camera changes draw immediately.
+    const ambient=battle.state==='ready' && !view.models.size && !view.fx.length
+    if(battle.time!==view.lastTime && (!ambient || battle.time-view.lastTime>step*1.5)) dirty=true
   }
+  if(statsDirty) refresh()
   if(dirty) {
     draw(view,ui)
-    markers(view)
+    if(view.markersDirty) {
+      markers(view)
+      view.markersDirty=false
+    }
     dirty=false
   }
   requestAnimationFrame(frame)
 }
 
-const portraits=Object.fromEntries(Object.keys(towers).map(key=>[key,view.portrait(key)]))
+const portraits=view.portraits(Object.keys(towers))
 function mountHud() {
   mount(portraits)
+  view.markersDirty=true
   for(const key of Object.keys(towers)){
     $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
     $(key).onpointerleave=()=>{ui.inspect=null;refresh()}

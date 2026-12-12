@@ -10,14 +10,22 @@ export function route(points) {
   spline.arcLengthDivisions = 600
   const length = spline.getLength()
   const samples = spline.getSpacedPoints(Math.ceil(length*12))
+  const directions = samples.slice(1).map((b,i)=>{
+    const a = samples[i]
+    const yaw = Math.atan2(b.x-a.x,b.z-a.z)
+    return {yaw, cos:Math.cos(yaw), sin:Math.sin(yaw)}
+  })
   return {
     length, samples,
-    at(s, offset=0) {
+    at(s, offset=0, out={}) {
       const t = Math.min(1, Math.max(0, s/length)) * (samples.length - 1)
       const i = Math.min(samples.length - 2, Math.floor(t))
       const a = samples[i], b = samples[i+1]
-      const yaw = Math.atan2(b.x-a.x,b.z-a.z)
-      return { x:a.x+(b.x-a.x)*(t-i)+offset*Math.cos(yaw), z:a.z+(b.z-a.z)*(t-i)-offset*Math.sin(yaw), yaw }
+      const {yaw,cos,sin} = directions[i]
+      out.x = a.x+(b.x-a.x)*(t-i)+offset*cos
+      out.z = a.z+(b.z-a.z)*(t-i)-offset*sin
+      out.yaw = yaw
+      return out
     },
   }
 }
@@ -117,7 +125,8 @@ export class Battle {
     const {range, damage, delay, splash, slow} = towers[t.kind].levels[t.level]
     let best = -Infinity, target
     for (const e of this.enemies) {
-      if (e.hp <= e.reserved || dist(pad,e) > range) continue
+      if (e.hp <= e.reserved || Math.abs(pad.x-e.x) > range || Math.abs(pad.z-e.z) > range) continue
+      if (dist(pad,e) > range) continue
       // Самый близкий к воротам по времени, с приоритетом по типу цели.
       let score = -(this.roads[e.path].length - e.progress) / units[e.kind].speed
       if (t.kind === 'rifle') score += units[e.kind].horse ? 150 : e.kind === 'guard' ? 70 : 0
@@ -172,7 +181,7 @@ export class Battle {
       if (e.until <= this.time) e.slow=1
       e.progress += units[e.kind].speed * dt * e.slow
       const road = this.roads[e.path]
-      Object.assign(e,road.at(e.progress,e.offset))
+      road.at(e.progress,e.offset,e)
       if (e.progress >= road.length) {
         e.hp = 0
         this.hp = Math.max(0, this.hp-units[e.kind].damage)
@@ -182,12 +191,14 @@ export class Battle {
         if (!this.hp) { this.state='lost'; this.emit('lose',e); return }
       }
     }
-    this.shots = this.shots.filter(shot=>{
-      if (this.time < shot.time + shot.flight) return true
-      this.impact(shot)
-      return false
-    })
-    this.enemies = this.enemies.filter(e=>e.hp>0)
+    if (this.shots.length) {
+      this.shots = this.shots.filter(shot=>{
+        if (this.time < shot.time + shot.flight) return true
+        this.impact(shot)
+        return false
+      })
+    }
+    if (this.enemies.some(e=>e.hp<=0)) this.enemies = this.enemies.filter(e=>e.hp>0)
     for (const pad of this.pads) if (pad.tower) this.attack(pad,dt)
     if (!this.queue.length && !this.enemies.length && !this.shots.length) {
       this.gold += this.map.bonus

@@ -156,9 +156,14 @@ function battleFx(view) {
       disc(c,...p,4*scale,'#27282d')
     }
   }
+  let live=0
   for(const fx of view.fx) {
     const age=t-fx.t
-    if(age>1) continue
+    // Drop effects as soon as the last visible layer fades.
+    if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
+    if(fx.type==='impact' && age>=.22) continue
+    if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
+    view.fx[live++]=fx
     const [x,y]=view.screen(fx.x,fx.y,fx.z)
     c.save()
     if(fx.type==='text'){
@@ -204,7 +209,7 @@ function battleFx(view) {
     }
     c.restore()
   }
-  view.fx=view.fx.filter(f=>t-f.t<=1)
+  view.fx.length=live
   for(const e of b.enemies){
     if(e.hp<=0) continue
     const [x,y]=view.screen(e.x,units[e.kind].horse?2.29:1.63,e.z)

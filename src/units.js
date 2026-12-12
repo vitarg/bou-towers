@@ -332,7 +332,7 @@ export function createUnit(kind, seed = 0) {
   }
   animate(0,0);
   lastTime = undefined;
-  return {root, animate};
+  return {root, meshes, animate};
 }
 
 export function createDefender(kind, seed = 0) {

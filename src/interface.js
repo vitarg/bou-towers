@@ -37,7 +37,7 @@ export function mount(portraits) {
       <div id="guide" hidden></div>
       <aside class="plate" id="detail" hidden></aside>
       ${kinds.map((kind,k)=>`<button class="tower plate ${kind}" id="${kind}" data-kind="${kind}">
-        <div class="portrait"><img src="${portraits[kind]}" draggable="false" alt=""></div>
+        <div class="portrait" aria-hidden="true"></div>
         <div class="description"><h2>${towers[kind].name}</h2><span>${towers[kind].role}</span>${coins(towers[kind].price)}</div>
         <kbd>${k+1}</kbd>
       </button>`).join('')}
@@ -48,6 +48,7 @@ export function mount(portraits) {
     </section>
     <div id="veil" hidden><div id="modal" class="plate" role="dialog" aria-modal="true"></div></div>
   `
+  for(const kind of kinds) $(kind).querySelector('.portrait').append(portraits[kind])
 }
 
 export function mapTitle({map,index}) {
@@ -145,10 +146,14 @@ export function stats(b,s){
   $('sound').title=s.muted?t('Включить звук · M','Unmute · M'):t('Выключить звук · M','Mute · M')
   $('sound').setAttribute('aria-label',$('sound').title)
   write('sound',i(s.muted?'muted':'sound'))
-  const routes=preview(map,b.wave)
-  const rows=routes.map((r,j)=>`<span class="scout">${i('swords')}<strong>${map.gates[j]}</strong>
-    ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
-  write('scouts',`<div>${rows}</div>${i('info')}`)
+  const scouts=$('scouts')
+  const waveKey=b.index+'-'+b.wave
+  if(scouts.dataset.wave!==waveKey) {
+    const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${i('swords')}<strong>${map.gates[j]}</strong>
+      ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
+    scouts.innerHTML=`<div>${rows}</div>${i('info')}`
+    scouts.dataset.wave=waveKey
+  }
   const active=b.state==='active'
   $('start').classList.toggle('running',active&&!b.paused)
   $('start').disabled=b.ended

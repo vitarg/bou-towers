@@ -1,6 +1,30 @@
-@import "@fontsource-variable/manrope";
-@import "@fontsource/pt-serif/cyrillic-700.css";
-@import "@fontsource/pt-serif/latin-700.css";
+/* play.html embeds every declared font, including unused subsets and fallbacks. */
+@font-face {
+  font-family:'Manrope Variable';
+  font-weight:200 800;
+  font-display:swap;
+  src:url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family:'Manrope Variable';
+  font-weight:200 800;
+  font-display:swap;
+  src:url('@fontsource-variable/manrope/files/manrope-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range:U+0400-04FF,U+2116;
+}
+@font-face {
+  font-family:'PT Serif';
+  font-weight:700;
+  font-display:swap;
+  src:url('@fontsource/pt-serif/files/pt-serif-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family:'PT Serif';
+  font-weight:700;
+  font-display:swap;
+  src:url('@fontsource/pt-serif/files/pt-serif-cyrillic-700-normal.woff2') format('woff2');
+  unicode-range:U+0400-04FF,U+2116;
+}
 :root {
   color-scheme: dark;
   --gold: #efc682;
@@ -132,12 +156,12 @@ nav button:hover,#zoom button:hover,#scouts:hover {background:#f5d89416}
   content:"";position:absolute;left:11%;bottom:5%;width:88%;height:14%;
   background:radial-gradient(ellipse,#091511,transparent 65%);
 }
-.portrait img {
+.portrait canvas {
   position:absolute;height:106%;width:auto;bottom:-4%;pointer-events:none;
   filter:drop-shadow(1px 2px 2px #07120fc9) saturate(1.07) brightness(1.08);
 }
-.archer img {height:118%;bottom:-6%}
-.cannon img {height:134%;bottom:-9%}
+.archer canvas {height:118%;bottom:-6%}
+.cannon canvas {height:134%;bottom:-9%}
 .tower kbd {position:absolute;right:.51rem;top:.46rem;color:#cbb993;font-size:.75rem;line-height:1.22rem;width:1.26rem;text-align:center}
 kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;border-radius:4px;background:#16201a63}
 .description {flex:1}
@@ -149,7 +173,7 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
 .tower:hover {transform:translateY(-4px)}
 .tower.chosen {outline:2px solid #ffd979;outline-offset:1px;filter:brightness(1.18);transform:translateY(-6px)}
 .tower.poor .coins {color:#ff937b}
-.tower.poor img {filter:brightness(.8) saturate(.35)}
+.tower.poor canvas {filter:brightness(.8) saturate(.35)}
 #guide {
   position:absolute;bottom:calc(100% + 13px);left:0;padding:.6rem 1.05rem;
   color:#fff1cf;background:#0f2324e8;border:1px solid #ded39878;
