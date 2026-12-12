@@ -1,0 +1,330 @@
+import './style.css'
+import { Battle, step } from './battle.js'
+import { towers, units, maps } from './campaign.js'
+import { View } from './view.js'
+import { GameAudio } from './audio.js'
+import { draw } from './effects.js'
+import { $, mount, stats, mapTitle, markers, dialog } from './interface.js'
+
+const audio=new GameAudio()
+const view=new View()
+const canvas=view.canvas
+
+function loadNumber(key) {
+  try {return Number(localStorage.getItem('bou:'+key))||0}
+  catch {return 0}
+}
+function save(key,n) {
+  try {localStorage.setItem('bou:'+key,String(n))}
+  catch {notify('Браузер заблокировал сохранение прогресса',true)}
+}
+let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
+const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
+const keys=new Set()
+let battle, drag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
+let pointer=null, dirty=true
+
+function notify(text,bad=false) {
+  clearTimeout(toastTimer)
+  const el=$('toast')
+  el.textContent=text
+  el.classList.toggle('danger',bad)
+  el.hidden=false
+  toastTimer=setTimeout(()=>{el.hidden=true},2600)
+}
+
+function refresh() {
+  dirty=true
+  stats(battle,ui)
+}
+
+function modal(name) {
+  if(!name && battle.ended) name='end'
+  ui.modal=name
+  ui.inspect=null
+  ui.hover=null
+  drag=null
+  keys.clear()
+  $('toast').hidden=true
+  audio.setPaused(!!name||battle.paused)
+  dialog(battle,ui,done)
+  refresh()
+}
+
+function clear() {
+  ui.selected=ui.hover=ui.inspect=ui.kind=null
+  ui.showUpgrade=false
+}
+
+function load(index) {
+  clear()
+  ui.speed=1
+  battle=new Battle(index,onBattle)
+  view.load(battle)
+  mapTitle(battle)
+  modal(null)
+  audio.setBattle(0,0)
+  nextAudio=elapsed=0
+  lastFrame=performance.now()
+}
+
+function onBattle(event,data) {
+  view.event(event,data)
+  if(event==='fire') audio.play(data.tower.kind,data.pad.x/21)
+  else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21)
+  else if(!['spawn','kill'].includes(event)) audio.play(event)
+  if(event==='leak') {
+    notify('Прорыв! '+battle.map.gates[data.path]+' · '+units[data.kind].name+'  −'+units[data.kind].damage+' к прочности',true)
+  }
+  if(event==='clear') {
+    clear()
+    notify('Волна '+battle.wave+' отбита!  +'+battle.map.bonus+' монет')
+  }
+  if(event==='win' || event==='lose'){
+    if(event==='win' && battle.index>=done){
+      done=battle.index+1
+      save('done',done)
+    }
+    audio.setBattle(0,0)
+    clear()
+    modal('end')
+  }
+  if(['leak','kill','clear','wave'].includes(event)) refresh()
+}
+
+function pause() {
+  if(battle.ended) return
+  battle.paused=!battle.paused
+  audio.setPaused(battle.paused)
+  audio.play('click')
+  refresh()
+}
+
+function start() {
+  if(battle.paused || battle.state==='active') {pause();return}
+  clear()
+  $('toast').hidden=true
+  battle.start()
+}
+
+function deny(message){
+  audio.play('deny')
+  notify(message,true)
+}
+
+function build(pad,kind) {
+  if(!battle.build(pad.id,kind)) {
+    deny(battle.paused?'Снимите паузу для строительства':'Недостаточно монет')
+    return
+  }
+  clear()
+  refresh()
+}
+
+function choose(kind) {
+  if(ui.selected && !ui.selected.tower) {
+    build(ui.selected,kind)
+    return
+  }
+  ui.selected=null
+  ui.kind=ui.kind===kind ? null : kind
+  audio.play('click')
+  refresh()
+}
+
+function pick(pad) {
+  if(!pad) {
+    if(ui.kind) deny('Строить можно на круглой площадке с плюсом')
+    else {clear();refresh()}
+    return
+  }
+  if(ui.kind && !pad.tower) {
+    build(pad,ui.kind)
+    return
+  }
+  ui.selected=ui.selected===pad ? null : pad
+  ui.kind=null
+  ui.inspect=null
+  audio.play('click')
+  refresh()
+}
+
+function upgrade() {
+  if(!ui.selected?.tower || ui.selected.tower.level) return
+  if(!battle.upgrade(ui.selected.id)) deny(battle.paused?'Снимите паузу для улучшения':'Недостаточно монет')
+  ui.showUpgrade=false
+  refresh()
+}
+
+function clickAction(id) {
+  switch(id) {
+    case 'help': modal('help');break
+    case 'chapter': modal('campaign');break
+    case 'scouts': modal('intel');break
+    case 'pause': pause();break
+    case 'start': start();break
+    case 'speed': ui.speed=ui.speed===1?2:1;break
+    case 'sound':
+      ui.muted=!ui.muted
+      audio.setMuted(ui.muted)
+      save('muted',Number(ui.muted))
+      break
+    case 'in': view.zoomBy(1.25);break
+    case 'out': view.zoomBy(.8);break
+    case 'fit': view.reset();break
+    case 'archer': case 'rifle': case 'cannon': choose(id);return
+    case 'upgrade': upgrade();return
+    case 'sell': if(battle.sell(ui.selected.id)) clear();break
+    case 'cancel': clear();break
+  }
+  audio.play('click')
+  refresh()
+}
+
+function clickDialog(btn) {
+  audio.play('click')
+  if(btn.dataset.map!==undefined){
+    const target=Number(btn.dataset.map)
+    if(target>done) return
+    if(battle.ended || (!battle.wave && battle.state==='ready' && !battle.pads.some(p=>p.tower))) load(target)
+    else {ui.next=target;modal('confirm')}
+    return
+  }
+  switch(btn.dataset.act){
+    case 'next':load(battle.index+1);break
+    case 'retry':load(battle.index);break
+    case 'campaign':modal('campaign');break
+    case 'switch':load(ui.next);break
+    default:modal(null)
+  }
+}
+
+function updatePointer(){
+  ui.hover=pointer&&!drag ? view.pick(...pointer):null
+  canvas.classList.toggle('hot',!!ui.hover)
+}
+
+function controls() {
+  const unlock=()=>audio.unlock()
+  window.addEventListener('pointerdown',unlock,true)
+  window.addEventListener('keydown',unlock,true)
+  window.addEventListener('resize',()=>{view.resize();dirty=true})
+  $('hud').addEventListener('click',e=>{
+    const btn=e.target.closest('button')
+    if(!btn) {
+      if(e.target===$('veil')) modal(null)
+      return
+    }
+    if(btn.disabled) return
+    btn.blur()
+    if(ui.modal) clickDialog(btn)
+    else clickAction(btn.id)
+  })
+  for(const key of Object.keys(towers)){
+    $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
+    $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
+  }
+  $('detail').onpointerover=e=>{ui.showUpgrade=!!e.target.closest('#upgrade');dirty=true}
+  $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
+  window.addEventListener('contextmenu',e=>{
+    e.preventDefault()
+    if(!ui.modal){clear();refresh()}
+  })
+  canvas.addEventListener('pointerdown',e=>{
+    if(ui.modal || e.button===2) return
+    drag={x:e.clientX,y:e.clientY,moved:false}
+    canvas.setPointerCapture(e.pointerId)
+  })
+  canvas.addEventListener('pointermove',e=>{
+    pointer=[e.clientX,e.clientY]
+    if(drag){
+      const x=e.clientX-drag.x, y=e.clientY-drag.y
+      if(drag.moved||Math.hypot(x,y)>4){
+        view.pan(x,y)
+        drag={x:e.clientX,y:e.clientY,moved:true}
+        canvas.classList.add('dragging')
+      }
+    }
+    updatePointer()
+    dirty=true
+  })
+  canvas.onpointerleave=()=>{pointer=null;ui.hover=null;dirty=true}
+  canvas.onpointerup=e=>{
+    if(drag && !drag.moved && e.button===0) pick(view.pick(e.clientX,e.clientY))
+    drag=null
+    canvas.classList.remove('dragging')
+    updatePointer()
+    dirty=true
+  }
+  canvas.onpointercancel=()=>{drag=null;canvas.classList.remove('dragging')}
+  canvas.addEventListener('wheel',e=>{
+    if(ui.modal) return
+    e.preventDefault()
+    const delta=e.deltaMode?e.deltaY*22:e.deltaY
+    view.zoomBy(Math.exp(-Math.max(-160,Math.min(160,delta))*.0018),e.clientX,e.clientY)
+    updatePointer()
+    dirty=true
+  },{passive:false})
+
+  window.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey) return
+    const code=e.code
+    if(ui.modal) {
+      if(code==='Escape') modal(null)
+      return
+    }
+    if(code.startsWith('Arrow') || ['KeyW','KeyS','KeyA','KeyD'].includes(code)) {
+      keys.add(code)
+      e.preventDefault()
+      return
+    }
+    const key={Space:'start',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
+    if(key) {
+      e.preventDefault()
+      if(!e.repeat) clickAction(key)
+    }
+  })
+  window.addEventListener('keyup',e=>keys.delete(e.code))
+  window.addEventListener('blur',()=>{keys.clear();drag=null})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
+    lastFrame=performance.now()
+    audio.setMuted(document.hidden||ui.muted)
+  })
+}
+
+function frame(now) {
+  const delta=Math.min(.5,(now-lastFrame)/1000)
+  lastFrame=now
+  if(keys.size && !ui.modal){
+    const down=(a,b)=>Number(keys.has(a)||keys.has(b))
+    const dx=down('KeyA','ArrowLeft')-down('KeyD','ArrowRight')
+    const dy=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')
+    const rate=Math.min(.05,delta)*view.h*.8
+    view.pan(dx*rate,dy*rate)
+    updatePointer()
+    dirty=true
+  }
+  if(!battle.paused && !battle.ended && !ui.modal) {
+    elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
+    while(elapsed>=step) { battle.tick();elapsed-=step }
+    if(battle.time>=nextAudio){
+      const n=battle.enemies.filter(e=>units[e.kind].horse).length
+      audio.setBattle(battle.enemies.length-n,n)
+      nextAudio=battle.time+.25
+    }
+    dirty=true
+  }
+  if(dirty) {
+    draw(view,ui)
+    markers(view)
+    dirty=false
+  }
+  requestAnimationFrame(frame)
+}
+
+mount(view)
+audio.setMuted(ui.muted)
+load(Math.min(done,maps.length-1))
+controls()
+requestAnimationFrame(frame)

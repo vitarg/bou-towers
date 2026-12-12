@@ -1,0 +1,382 @@
+import * as T from 'three'
+import { route, dist } from './battle.js'
+import { createVillage } from './village.js'
+
+const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
+const tau = PI * 2
+const clamp = (x, a=0, b=1)=>max(a,min(b,x))
+const blend = (a,b,t)=>a+(b-a)*t
+const ramp = (low,high,t)=>clamp((t-low)/(high-low))
+const tint = (color,k=1)=>new T.Color(color).multiplyScalar(k)
+
+function random(seed) {
+  return () => {
+    seed = Math.imul(1664525, seed) + 1013904223 >>> 0
+    return seed / 4294967296
+  }
+}
+
+// Static scenery is baked into a few meshes with flat normals and per-vertex shading.
+class Layer {
+  positions = []
+  colors = []
+  tri(a,b,c,ac,bc=ac,cc=ac) {
+    this.positions.push(...a,...b,...c)
+    this.colors.push(ac.r,ac.g,ac.b,bc.r,bc.g,bc.b,cc.r,cc.g,cc.b)
+  }
+  quad(a,b,c,d,color) {
+    this.tri(a,b,d,color)
+    this.tri(b,c,d,color)
+  }
+  box(x,y,z,w,h,d,angle,color) {
+    const s=sin(angle), c=cos(angle)
+    const p=(u,v,l)=>[x+u*w*c+l*d*s,y+v*h,z-u*w*s+l*d*c]
+    const ring=v=>[p(-.5,v,-.5),p(-.5,v,.5),p(.5,v,.5),p(.5,v,-.5)]
+    const a=ring(-.5), b=ring(.5)
+    this.quad(...b,color)
+    for (let i=0;i<4;i++) {
+      const j=(i+1)%4
+      this.quad(a[i],a[j],b[j],b[i],color)
+    }
+  }
+  mesh(parent, material, cast=true) {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
+    if (material.map) {
+      const uv = []
+      for(let i=0;i<this.positions.length;i+=3) uv.push(this.positions[i]/52+.5,.5-this.positions[i+2]/52)
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    }
+    g.computeVertexNormals()
+    const obj = new T.Mesh(g,material)
+    obj.receiveShadow = true
+    obj.castShadow = cast
+    parent.add(obj)
+    return obj
+  }
+}
+
+function trackDistance(roads) {
+  const size=60, grid=Array.from({ length:size*size },()=>[])
+  for (const {samples} of roads) {
+    for(let i=0;i<samples.length;i+=3) {
+      const p=samples[i]
+      for(let x=floor(p.x)+25;x<=floor(p.x)+35;x++)
+        for(let z=floor(p.z)+25;z<=floor(p.z)+35;z++) grid[x+z*size].push(p)
+    }
+  }
+  return (x,z)=>{
+    let d=25
+    const points=grid[floor(x)+30+(floor(z)+30)*size]
+    if(points) for(const p of points) d=min(d,(p.x-x)**2+(p.z-z)**2)
+    return sqrt(d)
+  }
+}
+
+export function landscape(battle) {
+  const {map, pads, roads, index}=battle
+  const scene=new T.Group()
+  const rnd=random(1024+index*39), range=(a,b)=>blend(a,b,rnd())
+  const [vx,vz]=map.village
+  const river=route(map.river)
+  const rx=z=>{
+    const a=river.samples
+    let l=0,r=a.length-1
+    while(r-l>1) {
+      const m=(l+r)>>1
+      if(a[m].z>z) r=m
+      else l=m
+    }
+    return blend(a[l].x,a[r].x,clamp((z-a[l].z)/(a[r].z-a[l].z)))
+  }
+  const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
+  const bank=(x,z)=>abs(x-rx(z))-width(z)
+  const roadDistance=trackDistance(roads)
+  const vd=(x,z)=>max(abs(x-vx)-3.25,abs(z-vz)-2.85)
+  const padDist=(x,z)=>{
+    let d=100
+    for(const p of pads) d=min(d,(x-p.x)**2+(z-p.z)**2)
+    return sqrt(d)
+  }
+  const height=(x,z)=>{
+    const trail=roadDistance(x,z)
+    const open=clamp(min((trail-1.08)*.64,(padDist(x,z)-1.21)*.72,vd(x,z)*.8))
+    const b=bank(x,z)
+    const riverBed=-1.52*clamp((.55-b)/1.07)
+    const crags = .58+.25*sin(x*1.63+z*.55)+.15*cos(z*1.35-x*.45)+.1*sin(x*3.1+z*.35)
+    const back=-z-8.4+.68*sin(x*.72)+.87*sin(x*.35+index)
+    const peak=3.1+1.9*sin(x*.8+index)+.9*cos(x*1.6)+.52*cos(x*3.1)
+    const ridge=min(back*(.73+crags*.5),peak+1.5-abs(z+13.1)*.92)
+    const far=-z-16.7+1.28*sin(x*.96+z*.55)
+    const rim=max(abs(x)-16+.9*sin(z),(z-9.6+cos(x*.64))*.49)
+    const cliff=max(0,ridge,far*1.2,rim*(.93+crags*.6))
+    const ridges=.5+.24*sin(x*.67+z*.34)+.18*cos(z*.97-x*.42)+.085*cos(x*2+z*2.35)
+    const turf=(.26+ridges**2*.88)*ramp(1.05,3.8,trail)
+    return riverBed + open * (turf+cliff)*ramp(.15,2.4,b)
+  }
+
+  const ground=new Layer(), details=new Layer(), water=new Layer(), trees=new Layer()
+  const surface=document.createElement('canvas')
+  surface.width=surface.height=1536
+  const ctx=surface.getContext('2d')
+  const noise=ctx.createImageData(1536,1536)
+  for(let i=0; i<noise.data.length; i+=4) {
+    const light=range(213,255)
+    noise.data[i]=noise.data[i+1]=noise.data[i+2]=light
+    noise.data[i+3]=255
+  }
+  ctx.putImageData(noise,0,0)
+  ctx.scale(1536/52,1536/52)
+  ctx.translate(26,26)
+  function ao(x,z,r,a) {
+    const g=ctx.createRadialGradient(x,z,0,x,z,r)
+    g.addColorStop(0,'rgba(23,38,46,'+a+')')
+    g.addColorStop(.52,'rgba(36,49,56,'+a*.48+')')
+    g.addColorStop(1,'rgba(28,53,60,0)')
+    ctx.fillStyle=g
+    ctx.fillRect(x-r,z-r,r*2,r*2)
+  }
+  ao(vx,vz,5,.88)
+  for(const pad of pads) ao(pad.x,pad.z,1.96,.79)
+  const green=['#a0bd58','#acb556','#c6b356'][index]
+  const soil=['#518044','#517848','#727d42'][index]
+  const vertex=(x,z)=>{
+    const y=height(x,z)
+    const b=bank(x,z), d=roadDistance(x,z)
+    const n=.4+.2*cos(x*1.1+z*.83)+.18*sin(z*1.2-x*.77)+.12*sin(x*3.2+z)+range(-.17,.17)
+    const meadow=tint(soil).lerp(tint(green),clamp(n+.32))
+    meadow.lerp(tint('#dac272'),clamp(1.32-d*.53+n*.36)*.76)
+    const rock=tint('#5b6b74').lerp(tint('#959185'),clamp(n+.1))
+    meadow.lerp(rock,clamp(max(ramp(.92,1.9,y),ramp(.86,.06,b))))
+    meadow.lerp(tint('#474f51'),ramp(.3,-.6,b)*.72)
+    const snow = ramp(2.42,3.32,y + (index===1?1.13:0) + .48*sin(x*1.84+z)+.36*cos(x*2.4+z*.55)+range(-.5,.5))*ramp(-6,-11,z)
+    meadow.lerp(tint('#f1f8ff'),snow)
+    return {p:[x,y,z],c:meadow.multiplyScalar(range(.95,1.055))}
+  }
+  let prev=[]
+  const stride=.34
+  for(let z=-27;z<=23;z+=stride) {
+    const row=[]
+    for(let x=-32,i=0;x<=32;x+=stride,i++) {
+      const v=vertex(x+range(-.135,.135),z+range(-.135,.135))
+      row.push(v)
+      if(!prev.length || !i) continue
+      const a=prev[i-1],b=row[i-1],c=prev[i]
+      ground.tri(a.p,b.p,c.p,a.c,b.c,c.c)
+      ground.tri(b.p,v.p,c.p,b.c,v.c,c.c)
+    }
+    prev=row
+  }
+
+  function rock(x,y,z,size,hue,layer=details) {
+    const n=5+floor(rnd()*3), r=range(.72,1.05)*size, h=range(.58,1.28)*size
+    const rot=rnd()*tau
+    const base=[],top=[]
+    for(let i=0;i<n;i++) {
+      const a=rot+i*tau/n, k=range(.75,1.13)
+      const u=sin(a)*r*k, v=cos(a)*size*.87*k
+      base.push([x+u,y-.16*size,z+v])
+      top.push([x+u*.72,y+h*range(.52,.9),z+v*.65])
+    }
+    for(let i=0;i<n;i++) {
+      const j=(i+1)%n
+      layer.quad(base[i],base[j],top[j],top[i],hue)
+      layer.tri(top[i],top[j],[x+.09*r,y+h,z],hue)
+    }
+  }
+
+  // A rippled stream and bank stones follow an independent winding spline.
+  const waterY=-.69
+  prev=[]
+  for(let z=-26;z<22;z+=.42) {
+    const row=[]
+    for(let i=0;i<=10;i++) {
+      const t=i/5-1
+      const p=[rx(z)+t*(width(z)+.38),waterY+range(-.025,.025),z+range(-.075,.075)]
+      row.push(p)
+      if(i && prev.length) {
+        const c=tint('#278b9e').lerp(tint('#7ce2d2'),clamp(abs(t)*.77+range(-.26,.19)))
+        water.quad(prev[i-1],row[i-1],p,prev[i],c)
+      }
+    }
+    prev=row
+    for(const side of [-1,1]) {
+      const x=rx(z)+side*(width(z)+range(-.24,.45))
+      rock(x,height(x,z)-.11,z,range(.18,.67),tint('#858987',range(.7,1.25)))
+    }
+  }
+  const foamGeo=new T.PlaneGeometry(1,1)
+  foamGeo.rotateX(-PI/2)
+  const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
+  const flake=new T.Object3D()
+  const streaks=Array.from({length:foam.count},()=>[range(-.95,.95),range(-19,15),range(.055,.48)])
+  foam.frustumCulled=false
+  scene.add(foam)
+  function stream(t) {
+    for(let i=0;i<streaks.length;i++) {
+      const [u,base,len]=streaks[i]
+      const z=((base+19+t*1.55)%34)-19
+      flake.position.set(rx(z)+u*(width(z)-.12),waterY+.036,z)
+      flake.rotation.y=Math.atan((rx(z+.1)-rx(z-.1))*5)
+      flake.scale.set(.036+.013*sin(t*4+i),1,len*(1+.35*cos(z*6+i)))
+      flake.updateMatrix()
+      foam.setMatrixAt(i,flake.matrix)
+    }
+    foam.instanceMatrix.needsUpdate=true
+  }
+
+  function pine(x,y,z,h) {
+    const hue=tint(['#2c694c','#3d7450','#28574b','#42784c','#476e3f'][floor(rnd()*5)],range(.76,1.19))
+    const r=h*range(.155,.218)
+    trees.box(x,y+.22*h,z,r*.26,h*.62,r*.26,0,tint('#62422e'))
+    const n=7
+    for(let l=0;l<4;l++) {
+      const a=l*1.25, start=y+(.19+l*.168)*h
+      const width=r*(1-.175*l)
+      const ring=[]
+      for(let j=0;j<n;j++){
+        const angle=a+j*tau/n,w=width*range(.84,1.14)
+        ring.push([x+sin(angle)*w,start+h*range(-.045,.04),z+cos(angle)*w])
+      }
+      const top=[x+.06*r,min(y+h,start+.39*h),z]
+      const lit=hue.clone().lerp(tint('#83a747'),l*.052)
+      for(let j=0;j<n;j++) {
+        const left=ring[j],right=ring[(j+1)%n]
+        trees.tri(left,right,top,hue,hue,lit)
+        trees.tri(right,left,[x,start+.035*h,z],hue)
+      }
+    }
+  }
+
+  function tree(x,y,z,h) {
+    trees.box(x,y+h*.24,z,h*.09,h*.66,h*.085,.25,tint('#61432b'))
+    const leaf=tint(index===2 ? '#cf822d':'#92ab3e').lerp(tint('#ecb542'),rnd()*.85)
+    for(let i=0;i<5;i++){
+      const a=i*2.4
+      rock(x+cos(a)*h*.165,y+h*(.38+i*.066),z+sin(a)*h*.17,h*.235,leaf.clone().multiplyScalar(range(.7,1.2)),trees)
+    }
+  }
+
+  const points=[]
+  for(let i=0;i<8500;i++){
+    const x=range(-25,25),z=range(-16,16), b=bank(x,z)
+    const road=roadDistance(x,z)
+    if(road<1.6 || padDist(x,z)<1.9 || vd(x,z)<.34 || b<.62) continue
+    const y=height(x,z)
+    if(y>2.65 || z< -12) continue
+    const grove=clamp((abs(x)-11)*.19+max(-z-5.3,z-6)*.3+sin(x*1.25+z*.7)*.36)
+    if(rnd()>grove*grove*.92+.012) continue
+    const h=range(1.48,3.55)*(1-.46*ramp(1.2,3.7,y))*(.62+.38*grove)
+    if(road<1.6+h*.54 && roadDistance(x,z-h*.63)<road) continue
+    if(points.some(p=>dist(p,{x,z})<.162*(p.h+h))) continue
+    if(pads.some(p=>abs(p.x-x)<1.33 && z>p.z && z-p.z<1.12*h+.9)) continue
+    points.push({x,z,h})
+    ao(x,z,.54*h,.77)
+    if(rnd()<.13) tree(x,y-.05,z,h*.84)
+    else pine(x,y-.1,z,h)
+  }
+  for(let i=0;i<880;i++){
+    const x=range(-24,24),z=range(-14,14)
+    if(roadDistance(x,z)<1.25 || padDist(x,z)<1.43 || vd(x,z)<0 || bank(x,z)<.2) continue
+    const y=height(x,z)
+    const s=range(.09,.26)+Math.pow(rnd(),3)*min(.97,y*.45+.19)
+    if(y>2.13) continue
+    rock(x,y-.34*s,z,s,tint('#969582', range(.68,1.35)))
+    ao(x,z,s*1.65,.61)
+  }
+
+  for(let i=0;i<5200;i++) {
+    const x=range(-21,21),z=range(-12,12)
+    if(roadDistance(x,z)<1.08 || padDist(x,z)<1.18 || vd(x,z)<-.1 || bank(x,z)<.3) continue
+    const y=height(x,z)
+    if(y>1.8) continue
+    const tint1=tint(rnd()<.5?'#788e37':'#b0be50',range(.74,1.2))
+    for(let j=-1;j<2;j++) {
+      const a=x+j*.052,h=range(.094,.23)
+      details.tri([a-.046,y-.025,z],[a+.044,y-.025,z],[a+j*.081,y+h,z-.04],tint1)
+      if(rnd()<.058) details.tri([a-.04,y+h,z],[a+.04,y+h,z],[a,y+h+.09,z-.04],tint(rnd()<.6?'#fff5ce':'#f9b031'))
+    }
+  }
+
+  // Strips are joined into the same road mesh, including the shoulders and wagon ruts.
+  const road=new Layer()
+  roads.forEach((path,k)=>{
+    let last, bridge=false
+    const end=path.length
+    const n=Math.ceil((end+8)*3.65)
+    const first=path.at(0)
+    for(let i=0;i<=n;i++) {
+      const s=(end+8)*i/n-8
+      const {x,z,yaw}=s<0?{x:first.x+s*sin(first.yaw),z:first.z+s*cos(first.yaw),yaw:first.yaw}:path.at(s)
+      const deck=bank(x,z)<.67
+      const sx=cos(yaw),sz=-sin(yaw)
+      const u=range(-.06,.06)
+      const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
+      const p=offsets.map(w=>[x+sx*w,.026+k*.006+min(1,s/end)*.002,z+sz*w])
+      if(deck) {
+        const wood=tint('#955d32',range(.75,1.22))
+        details.box(x,.06,z,2.15,.18,.258,yaw,wood)
+        for(const m of [-1,1]) {
+          const ax=x+m*sx,az=z+m*sz
+          details.box(ax,-.11,az,.195,.23,.38,yaw,tint('#563721'))
+          details.box(ax,.42,az,.088,.091,.33,yaw,tint('#855633'))
+          if(i%4===0 || !bridge) {
+            details.box(ax,.06,az,.16,1.12,.16,yaw,tint('#59361f'))
+            details.box(ax,.55,az,.173,.07,.17,yaw,tint('#b7975a'))
+          }
+        }
+      } else {
+        if(last && !bridge) {
+          for(let j=0;j<7;j++){
+            const color=tint(['#b2a25f','#ce9e61','#cf9d60','#e0b779','#ce995a','#d5a467','#ada05d'][j],range(.94,1.05))
+            road.quad(last[j],last[j+1],p[j+1],p[j],color)
+          }
+        }
+        for(let j=0;j<5;j++) {
+          const m=range(-1.07,1.07)
+          const r=range(.018,.075)*(abs(m)>.77 ? 1.65 : .69)
+          rock(x+m*sx,.027,z+m*sz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
+        }
+      }
+      last=p
+      bridge=deck
+    }
+  })
+
+  // Rustic split rail fences alongside the mountain tracks.
+  for(const path of roads) for(let d=3.5;d<path.length-3;d+=range(5,9)) {
+    const side=rnd()<.5 ? 1.33 : -1.33
+    let prev=null
+    for(let i=0;i<5;i++) {
+      const p=path.at(d+i*.66,side)
+      const {x,z}=p
+      if(bank(x,z)<.7||padDist(x,z)<1.58||vd(x,z)<0||roadDistance(x,z)<1) break
+      const y=height(x,z)
+      details.box(x,y+.19,z,.095,.46,.095,p.yaw,tint('#73512d'))
+      if(prev) {
+        const l=dist(p,prev),a=Math.atan2(x-prev.x,z-prev.z)
+        for(const h of [.14,.31]) details.box((x+prev.x)/2,(y+prev.y)/2+h,(z+prev.z)/2,.072,.061,l+.02,a,tint('#91653b'))
+      }
+      prev={x,y,z}
+    }
+  }
+
+  const texture=new T.CanvasTexture(surface)
+  texture.colorSpace=T.SRGBColorSpace
+  texture.anisotropy=4
+  const settings={vertexColors:true,side:T.DoubleSide}
+  const landMat=new T.MeshLambertMaterial({...settings,map:texture})
+  const solid=new T.MeshLambertMaterial(settings)
+  ground.mesh(scene,landMat,false)
+  road.mesh(scene,landMat,false)
+  trees.mesh(scene,solid)
+  details.mesh(scene,solid)
+  water.mesh(scene,new T.MeshPhongMaterial({...settings,shininess:30,specular:0x538891}),false)
+  const village=createVillage(2+index)
+  village.root.scale.x=Math.sign(vx)
+  village.root.position.set(vx,0,vz)
+  scene.add(village.root)
+  const chimneys=village.chimneys.map(p=>p.clone().multiply(village.root.scale).add(village.root.position))
+  return {scene, stream, chimneys, groundY:(x,z)=>bank(x,z)<.67?.15:.04}
+}

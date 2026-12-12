@@ -1,0 +1,430 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const tau = Math.PI * 2;
+const ivory = 0xffecc4, gold = 0xf3b84e, red = 0xd13826, ink = 0x1b1b22;
+const boot = 0x30222a, leather = 0x683722, skin = 0xc88558, hair = 0x38211d;
+const steel = 0xc8d7dc, wood = 0x975029;
+const up = new THREE.Vector3(0, 1, 0);
+const parts = new Map();
+const uniforms = Array.from({length: 7}, (_, i) =>
+  new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88,
+    emissive: 0xff7443, emissiveIntensity: i * 0.24}));
+
+// Each articulated part is baked once, including all its fabric and metal details.
+class Part {
+  shapes = [];
+
+  add(shape, color, position, tilt, stretch) {
+    const g = shape.index ? shape.toNonIndexed() : shape;
+    if (stretch) g.scale(...stretch);
+    if (tilt?.isQuaternion) g.applyQuaternion(tilt);
+    else if (tilt) g.rotateX(tilt[0]).rotateY(tilt[1]).rotateZ(tilt[2]);
+    g.translate(...position);
+    const rgb = new THREE.Color(color);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.shapes.push(g);
+  }
+
+  box(c, at, size, tilt) {
+    this.add(new THREE.BoxGeometry(...size), c, at, tilt);
+  }
+
+  oval(c, at, size, tilt) {
+    this.add(new THREE.DodecahedronGeometry(1), c, at, tilt, size);
+  }
+
+  taper(c, at, bottom, top, height, depth = 1, sides = 8, tilt) {
+    this.add(new THREE.CylinderGeometry(top, bottom, height, sides), c, at, tilt, [1,1,depth]);
+  }
+
+  link(c, a, b, r, end = r, sides = 6) {
+    const axis = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+    const g = new THREE.CylinderGeometry(end, r, axis.length(), sides);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(up, axis.normalize());
+    this.add(g, c, a.map((v, i) => (v + b[i]) / 2), rotation);
+  }
+
+  bake() {
+    const g = mergeGeometries(this.shapes);
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+function group(parent, x = 0, y = 0, z = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent?.add(g);
+  return g;
+}
+
+function part(parent, key, position, sculpt) {
+  if (!parts.has(key)) {
+    const model = new Part();
+    sculpt(model);
+    parts.set(key, model.bake());
+  }
+  const mesh = new THREE.Mesh(parts.get(key), uniforms[0]);
+  mesh.name = key;
+  mesh.position.set(...position);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// Origin at the neck, +Z forwards. Caps and beards change the silhouette in profile.
+function head(p, kind) {
+  const local = ['archer', 'rifle', 'cannon'].includes(kind);
+  const guard = kind === 'guard', officer = kind === 'officer';
+  const beard = local || guard;
+  p.taper(skin, [0,.084,.013], .087,.111,.168,.96);
+  p.oval(hair, [0,.091,-.05], [.11,.106,.08]);
+  p.box(0xe4a370, [0,.081,.116], [.035,.045,.033]);
+  for (const s of [-1,1]) {
+    p.box(ink,[s*.046,.105,.106],[.029,.015,.013]);
+    p.box(hair,[s*.042,.125,.103],[.053,.011,.014],[0,s*.25,s*.11]);
+    p.oval(skin, [s*.103,.069,.004], [.019,.031,.023]);
+    p.box(hair, [s*.032,.049,.112], [.079,.021,.022], [0,0,-s*.2]);
+  }
+  if (beard) p.taper(hair, [0,.011,.04], .066,.102,.099,.89);
+  if (local) {
+    const fur = kind === 'cannon' ? 0xc6ae83 : kind === 'archer' ? 0x43332a : ink;
+    p.taper(fur,[0,.212,-.008],.131,.139,.141,1,11);
+    p.taper(fur,[0,.291,-.008],.139,.105,.031,1,11);
+    for (let i = 0; i < 10; i++) {
+      p.oval(fur,[.113*Math.sin(i*tau/10),.178,.113*Math.cos(i*tau/10)-.008],[.033,.048,.033]);
+    }
+    return;
+  }
+  p.taper(ink,[0,.14,.08],.107,.11,.016,.79,10,[.12,0,0]);
+  p.taper(ink,[0,.222,0],.122,.15,.181,.94,10);
+  p.taper(officer ? gold : red,[0,.3,0],.15,.152,.025,.94,10);
+  p.taper(kind === 'cavalry' ? red : ink,[0,.315,0],.146,.146,.008,.94,10);
+  p.box(gold,[0,.214,.131],[.06,.062,.015],[.15,0,Math.PI/4]);
+  p.link(gold,[-.11,.217,.063],[0,.163,.126],.009);
+  p.link(gold,[.11,.217,.063],[0,.163,.126],.009);
+  if (guard || officer) {
+    const plume = guard ? red : ivory;
+    p.link(plume,[0,.304,.101],[0,.452,.03],.031,.057);
+    p.oval(plume,[0,.456,.012],[.064,.075,.078]);
+  } else p.oval(red,[0,.341,.085],[.044,.045,.044]);
+}
+
+function tunic(p, kind) {
+  const guard = kind === 'guard', officer = kind === 'officer';
+  const riding = kind === 'cavalry' || officer;
+  const coat = riding ? 0x22447b : 0x194336;
+  p.taper(coat,[0,.142,0],.121,.173,.284,.7);
+  p.taper(coat,[0,-.013,0],.173,.133,.154,.83);
+  p.taper(red,[0,.298,0],.114,.1,.047,.89);
+  p.taper(riding ? red : ivory,[0,.061,0],.14,.14,.042,.82);
+  p.box(gold,[0,.06,.113],[.065,.044,.019]);
+  for (const s of [-1,1]) {
+    p.oval(guard || riding ? gold : red, [s*.152,.278,0],[.082,.04,.092]);
+    if (riding) {
+      for (let i = 0; i < 4; i++) {
+        p.link(gold,[0,.112+i*.04,.113],[s*(.083+i*.01),.132+i*.04,.082],.008);
+      }
+    } else {
+      p.link(ivory, [s*.126,.293,.074],[-s*.089,.075,.1], .026,.026,4);
+    }
+  }
+  if (!riding) {
+    p.box(leather, [0,.179,-.147],[.286,.239,.107]);
+    p.link(guard ? 0xd0b790 : 0x938678,[-.177,.306,-.153],[.177,.306,-.153],.072,.072,9);
+    for (const s of [-1,1]) p.box(boot, [s*.095,.221,-.173],[.03,.286,.104]);
+    p.box(boot, [-.134,.024,.044],[.1,.084,.09]);
+  }
+  return coat;
+}
+
+// Two-link inverse kinematics lets feet stay on the ground through the stance.
+function stride(upper, lower, a, b, down, forward, sign) {
+  const cos = THREE.MathUtils.clamp((down*down + forward*forward - a*a - b*b)/(2*a*b), -1, 1);
+  const angle = sign * Math.acos(cos);
+  upper.rotation.x = -Math.atan2(forward, down) - Math.atan2(b*Math.sin(angle), a + b*cos);
+  lower.rotation.x = angle;
+}
+
+function infantry(parent, kind) {
+  const guard = kind === 'guard';
+  if (guard) parent.scale.set(1.13,1.055,1.13);
+  const body = part(parent,kind,[0,.41,0],p => {
+    const coat = tunic(p,kind);
+    p.link(coat,[.163,.257,0],[.198,.099,-.003],.066,.052);
+    p.link(coat,[.198,.099,-.003],[.195,.172,.143],.052,.043);
+    p.link(red,[.195,.15,.108],[.195,.172,.145],.048);
+    p.oval(skin,[.196,.177,.163],[.043,.051,.041]);
+    p.link(wood,[.214,-.068,.235],[.2,.594,.031],.045,.019);
+    p.link(ink,[.201,.127,.148],[.196,.738,-.032],.019,.015);
+    p.link(steel,[.196,.723,-.029],[.196,.917,-.083],.018,.001,4);
+  });
+  const cap = part(body,kind+'-head',[0,.311,.007], p => head(p,kind));
+  const arm = part(body,'infantry-arm',[-.17,.239,0],p => {
+    p.link(0x194336,[0,.018,0],[-.036,-.151,0],.062,.056);
+    p.link(0x194336,[-.036,-.151,0],[-.03,-.264,.062],.054,.045);
+    p.link(red,[-.03,-.247,.054],[-.03,-.281,.073],.049);
+    p.oval(skin,[-.03,-.291,.08],[.046,.058,.044]);
+  });
+  const legs = [-1,1].map(s => {
+    const thigh = part(parent,'infantry-thigh',[s*.079,.4,0],p => {
+      p.taper(ivory,[0,-.088,0],.059,.078,.231,1.07);
+    });
+    const calf = part(thigh,'infantry-calf',[0,-.187,0],p => {
+      p.taper(boot,[0,-.086,0],.046,.066,.192,1.16);
+      p.taper(ink,[0,-.025,0],.067,.069,.035,1.15);
+    });
+    const foot = part(calf,'infantry-foot',[0,-.173,0],p => {
+      p.box(ink,[0,0,.028],[.101,.064,.173]);
+    });
+    return {s, thigh, calf, foot};
+  });
+  return (phase, movement, hit, death) => {
+    const wave = Math.sin(phase);
+    const y = .39 - .048*wave*wave*movement - .12*death;
+    body.position.y = y;
+    body.rotation.set(.115*movement - hit*.28, wave*.12, wave*.042 + death*.35);
+    cap.rotation.y = Math.sin(phase*.5)*.11;
+    arm.rotation.x = wave*.68*movement + death*1.4;
+    for (const {s, thigh, calf, foot} of legs) {
+      thigh.position.y = y;
+      const swing = Math.max(0,s*Math.cos(phase))*movement;
+      const z = s * (.138*wave + .04*wave**3) * movement;
+      stride(thigh,calf,.187,.173,y-.032-.095*swing,z,1);
+      foot.rotation.x = .27*swing - thigh.rotation.x - calf.rotation.x;
+    }
+  };
+}
+
+function cavalry(parent, kind) {
+  const officer = kind === 'officer';
+  const coat = officer ? 0xede2c9 : 0x934626;
+  const mane = officer ? 0x968673 : 0x311f20;
+  const legsColor = officer ? 0xa59c8a : 0x452628;
+  const horse = part(parent,kind+'-horse',[0,.72,0], p => {
+    p.oval(coat,[0,.02,0],[.277,.296,.711]);
+    p.oval(coat,[0,.018,-.376],[.279,.316,.329]);
+    p.oval(coat,[0,0,.371],[.256,.309,.32]);
+    p.taper(leather,[0,.01,0],.299,.291,.082,.97,10,[Math.PI/2,0,0]);
+    p.oval(red,[0,.231,-.059],[.299,.107,.391]);
+    p.oval(boot,[0,.281,-.045],[.244,.094,.324]);
+    for (const s of [-1,1]) {
+      p.box(red,[s*.25,.135,-.061],[.046,.316,.422],[0,0,s*.188]);
+      p.box(gold,[s*.279,-.009,-.061],[.047,.042,.422],[0,0,s*.188]);
+      p.link(leather,[s*.185,.269,.347],[s*.199,-.07,.536],.026);
+      p.link(leather,[s*.199,-.07,.536],[0,-.076,.646],.027);
+    }
+    p.oval(gold,[0,-.076,.65],[.061,.063,.029]);
+    p.link(leather,[-.216,.304,-.325],[.216,.304,-.325],.086);
+  });
+  const neck = part(horse,kind+'-neck',[0,.071,.392],p => {
+    p.link(coat,[0,-.068,0],[0,.474,.235],.223,.127,10);
+    p.link(mane,[0,.081,-.171],[0,.534,.159],.083,.059);
+    p.oval(coat,[0,.468,.316],[.155,.167,.196],[-.26,0,0]);
+    p.link(coat,[0,.511,.333],[0,.288,.615],.132,.089,8);
+    p.oval(legsColor,[0,.286,.606],[.102,.088,.103]);
+    p.link(ivory,[0,.567,.414],[0,.34,.657],.036,.016);
+    p.link(leather,[0,.389,.484],[0,.354,.531],.109,.106,9);
+    p.link(mane,[0,.606,.217],[0,.582,.416],.059,.024);
+    for (const s of [-1,1]) {
+      p.link(coat,[s*.075,.558,.295],[s*.102,.726,.321],.057,.008,5);
+      p.oval(ink,[s*.132,.477,.388],[.029,.03,.033]);
+      p.oval(ink,[s*.066,.302,.665],[.019,.016,.028]);
+      p.link(boot,[s*.141,.543,.251],[s*.098,.332,.509],.017);
+      p.oval(gold,[s*.113,.351,.497],[.026,.028,.026]);
+      p.link(boot,[s*.116,.35,.497],[s*.158,.395,-.191],.009);
+    }
+  });
+  const tail = part(horse,kind+'-tail',[0,.149,-.615],p => {
+    p.link(mane,[0,0,0],[0,-.142,-.225],.043,.089);
+    p.link(mane,[0,-.142,-.225],[0,-.336,-.521],.089,.049);
+    p.link(mane,[0,-.336,-.521],[0,-.329,-.71],.054,.003);
+  });
+  const legs = [];
+  for (const front of [true,false]) {
+    for (const side of [-1,1]) {
+      const upper = part(parent, kind+(front ? '-shoulder' : '-haunch'),[side*.136,.701,front ? .39 : -.39], p => {
+        p.oval(coat,[0,-.082,0],[.136,front ? .201 : .226,front ? .129 : .169]);
+        p.link(coat,[0,-.128,0],[0,-.334,0],.097,.051);
+        p.oval(legsColor,[0,-.332,0],[.061,.066,.059]);
+      });
+      const lower = part(upper,kind+'-shin',[0,-.332,0],p => {
+        p.link(legsColor,[0,0,0],[0,-.243,0],.051,.034);
+        p.link(ivory,[0,-.221,0],[0,-.309,.019],.039,.044);
+        p.taper(boot,[0,-.321,.032],.064,.049,.067,1.3,7,[-.15,0,0]);
+      });
+      legs.push({front,side,upper,lower});
+    }
+  }
+  const rider = part(horse,kind+'-rider',[0,.321,-.044],p => {
+    const color = tunic(p,kind);
+    p.link(color,[-.173,.257,0],[-.224,.111,.066],.063,.055);
+    p.link(color,[-.224,.111,.066],[-.123,.133,.274],.052,.044);
+    p.oval(skin,[-.123,.133,.274],[.05,.045,.052]);
+    for (const s of [-1,1]) {
+      p.link(0x29354b,[s*.094,0,.017],[s*.261,-.183,.147],.089,.069);
+      p.link(red,[s*.152,.017,.024],[s*.306,-.179,.166],.013);
+      p.link(boot,[s*.261,-.172,.147],[s*.306,-.402,.051],.069,.046);
+      p.box(ink,[s*.306,-.409,.093],[.103,.066,.162]);
+      p.box(gold,[s*.306,-.447,.122],[.123,.019,.036]);
+    }
+  });
+  const cap = part(rider,kind+'-head',[0,.313,0],p => head(p,kind));
+  const sword = part(rider,'sabre-arm',[.164,.242,0],p => {
+    p.link(0x22447b,[0,0,0],[.109,-.14,.093],.067,.053);
+    p.link(0x22447b,[.109,-.14,.093],[.125,-.077,.269],.053,.046);
+    p.link(red,[.122,-.096,.217],[.125,-.077,.269],.051);
+    p.oval(skin,[.126,-.063,.292],[.044,.049,.048]);
+    p.link(gold,[.12,.017,.251],[.138,-.008,.399],.018);
+    p.link(steel,[.13,0,.32],[.144,.386,.464],.029,.02,4);
+    p.link(steel,[.144,.386,.464],[.15,.571,.493],.02,.002,4);
+  });
+  const cape = officer && part(rider,'commander-cape',[0,.269,-.095],p => {
+    p.taper(red,[0,-.304,0],.335,.181,.613,.183,8);
+    p.taper(gold,[0,-.592,0],.337,.331,.031,.189,8);
+    p.link(red,[-.124,0,0],[.124,0,0],.062);
+  });
+  return (phase, movement, hit, death) => {
+    const nod = Math.sin(phase), bounce = .041*nod*movement - .22*death;
+    horse.position.y = .72 + bounce;
+    neck.rotation.x = .106*nod*movement - .26*hit + .57*death;
+    tail.rotation.set(-.35+.19*nod,.36*Math.cos(phase*.5),0);
+    rider.position.y = .328 + .031*Math.cos(phase)*movement + death*.094;
+    rider.rotation.set(.16*movement-.127*nod-hit*.35+death*.74,.063*Math.cos(phase),0);
+    cap.rotation.x = .046*nod;
+    sword.rotation.x = .46 + .25*Math.sin(phase+.85) + .43*hit;
+    if (cape) cape.rotation.x = 1.17+.12*Math.sin(phase-.61);
+    for (const {front,side,upper,lower} of legs) {
+      // Stagger the pairs so the hind legs push off before the forelegs land.
+      const t = (phase/tau + (front ? .48 : 0) + (side < 0 ? .127 : 0)) % 1;
+      const reach = .381*movement*Math.cos(t*tau);
+      const lift = .224*movement*Math.max(0,-Math.sin(t*tau));
+      upper.position.y = .697 + bounce;
+      stride(upper,lower,.332,.321,upper.position.y-.039-lift,reach+(front ? .026 : -.023),front ? 1 : -1);
+    }
+  };
+}
+
+export function createUnit(kind, seed = 0) {
+  const mounted = kind === 'officer' || kind === 'cavalry';
+  const root = group(), body = group(root);
+  const move = mounted ? cavalry(body, kind) : infantry(body, kind);
+  const meshes = [];
+  root.traverse(m => { if (m.isMesh) meshes.push(m); });
+  let phase = (seed * 2.4) % tau, lastTime, lastColor = 0;
+  function animate(time, speed, hit = 0, death = 0) {
+    const dt = lastTime === undefined ? 0 : Math.max(0,time-lastTime);
+    lastTime = time;
+    phase = (phase + dt * tau * speed / (mounted ? 2.39 : .782)) % tau;
+    const amount = Math.min(1, speed / (mounted ? 1.25 : .69)) * (1 - death);
+    move(phase, amount, hit, death);
+    body.rotation.z = (seed % 2 ? 1 : -1) * (death * 1.56 + hit * .087);
+    body.position.y = death * (mounted ? .239 : .142);
+    const color = Math.round(hit * 6);
+    if (color !== lastColor) {
+      for (const mesh of meshes) mesh.material = uniforms[color];
+      lastColor = color;
+    }
+  }
+  animate(0,0);
+  lastTime = undefined;
+  return {root, animate};
+}
+
+export function createDefender(kind, seed = 0) {
+  const archer = kind === 'archer', gunner = kind === 'cannon';
+  const accent = archer ? 0x149586 : gunner ? 0xe7a138 : 0xad2633;
+  const coat = archer ? 0x195149 : gunner ? 0x6a4832 : 0x4a3036;
+  const root = group();
+  part(root,'defender-legs',[0,0,0], p => {
+    for (const s of [-1,1]) {
+      p.link(ink,[s*.072,.398,0],[s*.121,.175,-s*.107],.091,.055);
+      p.link(boot,[s*.12,.216,-s*.082],[s*.126,.048,-s*.097],.067,.048);
+      p.box(ink,[s*.129,.038,.03-s*.097],[.105,.075,.174],[0,s*.24,0]);
+    }
+  });
+  const soldier = part(root, kind+'-defender',[0,.382,0],p => {
+    p.taper(coat,[0,-.041,0],.204,.126,.214,.79,10);
+    p.taper(coat,[0,.173,0],.118,.179,.261,.675);
+    p.taper(accent,[0,.313,0],.117,.106,.066,.91);
+    p.taper(accent,[0,.05,0],.145,.136,.071,.824);
+    p.taper(boot,[0,.048,0],.149,.141,.032,.842);
+    p.box(gold,[0,.048,.125],[.046,.029,.012]);
+    p.link(ink,[-.068,.085,.112],[-.182,-.164,.131],.027,.013,5);
+    p.link(ivory,[-.067,.096,.112],[-.084,.055,.116],.016);
+    for (const s of [-1,1]) {
+      p.link(accent,[0,.084,.111],[s*.063,.297,.107],.013);
+      for (let i=0; i<5; i++) {
+        const x = s*(.052+i*.018), z = .122 - i*.009;
+        p.link(ivory,[x,.183,z-.009],[x,.25,z],.007);
+        p.oval(gold,[x,.25,z],[.009,.013,.01]);
+      }
+    }
+    if (archer) {
+      p.link(leather,[-.127,.053,-.129],[.211,.368,-.106],.063,.078);
+      for (let i=0;i<4;i++) {
+        const x = .327+.019*i, y = .538-.032*i;
+        p.link(wood,[.184,.338,-.105],[x,y,-.106],.009);
+        p.oval(ivory,[x,y,-.108],[.023,.056,.013],[0,0,-.737]);
+      }
+    }
+  });
+  const cap = part(soldier,kind+'-head',[0,.321,.023],p => head(p,kind));
+  const arms = part(soldier,kind+'-arms',[0,.276,0],p => {
+    if (gunner) {
+      for (const s of [-1,1]) {
+        p.link(coat,[s*.16,0,0],[s*.212,-.148,.057],.063,.055);
+        p.link(accent,[s*.212,-.148,.057],[s*.17,-.135,.24],.056,.042);
+        p.oval(skin,[s*.17,-.135,.254],[.045,.047,.049]);
+      }
+    } else {
+      p.link(coat,[-.15,0,0],[-.092,.028,.231],.064,.047);
+      p.link(accent,[-.092,.028,.231],[.066,.093,.438],.053,.039);
+      p.oval(skin,[.066,.093,.439],[.046,.048,.051]);
+    }
+    if (archer) {
+      p.link(coat,[.166,0,0],[.302,.067,-.09],.063,.053);
+      for (const s of [-1,1]) {
+        p.link(wood,[.075,.122,.486],[.075,.122+s*.299,.435],.02,.016);
+        p.link(wood,[.075,.122+s*.299,.435],[.075,.122+s*.515,.245],.016,.009);
+        p.link(gold,[.075,.122+s*.458,.296],[.075,.122+s*.515,.245],.013,.011);
+      }
+    } else if (!gunner) {
+      p.link(coat,[.158,0,0],[.247,-.058,.01],.064,.053);
+      p.link(accent,[.247,-.058,.01],[.127,.096,.249],.051,.039);
+      p.oval(skin,[.127,.096,.249],[.048,.053,.049]);
+      p.link(wood,[.155,.077,.022],[.107,.11,.527],.049,.021);
+      p.link(ink,[.111,.131,.224],[.105,.122,.91],.026,.018);
+      p.link(gold,[.109,.121,.484],[.109,.121,.517],.031);
+    }
+  });
+  const string = archer && part(arms,'bowstring',[.075,.122,.245],p => {
+    for (const s of [-1,1]) p.link(ivory,[0,s*.515,0],[0,0,-.239],.004);
+  });
+  const draw = archer && part(arms,'archer-draw',[.302,.067,-.09],p => {
+    p.link(accent,[0,0,0],[-.213,.054,.096],.053,.038);
+    p.oval(skin,[-.211,.055,.096],[.046,.049,.043]);
+  });
+  const arrow = archer && part(arms,'arrow',[.075,.122,0],p => {
+    p.link(wood,[0,0,0],[0,0,.574],.008);
+    p.link(steel,[0,0,.563],[0,0,.621],.018,.001,4);
+  });
+  const muzzle = group(arms,archer ? .075 : .105,.122,archer ? .49 : .91);
+  function animate(time, recoil = 0) {
+    const breath = Math.sin(time*2.7 + seed*4);
+    soldier.rotation.x = .015*breath - recoil*(gunner ? .28 : .13);
+    cap.rotation.y = .036*breath + (archer ? .151 : 0);
+    arms.rotation.x = recoil*(gunner ? -1.11 : archer ? -.06 : -.19);
+    if (archer) {
+      string.scale.z = 1 - 1.86*recoil**3;
+      draw.rotation.y = .59*recoil;
+      arrow.visible = recoil < .26;
+    }
+  }
+  animate(0);
+  return {root, animate, muzzle};
+}
