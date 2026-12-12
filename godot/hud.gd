@@ -12,12 +12,18 @@ func _draw():
 	hits.clear()
 	if not game or not game.b: return
 	var b = game.b
+	if game.campaign:
+		map_select()
+		return
 	markers(b)
+	if game.level>0: hero_marker(b)
 	header(b)
 	wave_bar(b)
+	if game.level>0: skills(b)
+	if game.aiming: notice(t("move"))
 	if game.selected >= 0:
 		shop(b,game.selected)
-	if game.toast != "": notice(t(game.toast))
+	if game.toast != "" and not game.aiming: notice(t(game.toast))
 	if b.state in ["won","lost"]: outcome(b)
 	if game.help_open: help()
 
@@ -69,6 +75,8 @@ func wave_bar(b):
 			label(Vector2(x+117,top+39),"%s × %d"%[t("unit%d"%k),kinds[k]],20,CREAM,126)
 		x+=61
 	if b.paused:
+		button("menu",size-Vector2(157,171),Vector2(264,65),t("menu"))
+		button("again",size-Vector2(157,246),Vector2(264,65),t("again"))
 		button("pause",size-Vector2(156,63),Vector2(266,77),t("resume"),true)
 		hits.unpause = Rect2(size.x-86,18,62,64)
 	elif b.state=="ready":
@@ -161,9 +169,18 @@ func outcome(b):
 	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
 	panel(Rect2(p-Vector2(275,168),Vector2(550,336)))
 	banner(p-Vector2(0,147))
-	label(p-Vector2(0,58),t("victory" if b.state=="won" else "lost"),40,CREAM,490,true)
-	label(p,t("map%d"%game.level),25,GOLD,490)
-	button("again",p+Vector2(0,95),Vector2(225,67),t("again"),true)
+	var win = b.state=="won"
+	var next = win and game.level+1 < game.LEVELS
+	label(p-Vector2(0,66),t("victory" if win else "lost"),38,CREAM,490,true)
+	label(p-Vector2(0,12),t("map%d"%game.level),24,GOLD,490)
+	var summary = "%s %d / %d" % [t("wave"),b.wave,b.wave_count]
+	if win:
+		summary = t("unlocked")+" · "+t("hero") if game.level==0 else t("saved")
+		if game.save_error: summary = t("nosave")
+	label(p+Vector2(0,34),summary,20,CREAM,492)
+	button("menu",p+Vector2(-120,105),Vector2(216,67),t("menu"))
+	var key = "next" if next else "again"
+	button(key,p+Vector2(120,105),Vector2(216,67),t(key),true)
 
 func help():
 	hits.clear()
@@ -172,5 +189,94 @@ func help():
 	panel(Rect2(p-Vector2(460,210),Vector2(920,420)))
 	label(p-Vector2(0,155),t("defend"),34,CREAM,750,true)
 	rule(p-Vector2(0,113),218)
-	for i in 3: label(p+Vector2(0,-70+i*56),t("tutorial%d"%(i+1)),23,CREAM,841)
+	for i in (4 if game.level>0 else 3): label(p+Vector2(0,-73+i*48),t("tutorial%d"%(i+1)),23,CREAM,841)
 	button("help",p+Vector2(0,146),Vector2(220,65),t("close"),true)
+
+func hero_marker(b):
+	# A heraldic standard remains legible over both trees and snow.
+	var p = game.world.project(b.hero,0.2)
+	var mark = Color("7df4ab") if b.boost<=0 else GOLD
+	if not game.target.is_equal_approx(b.hero):
+		var dest = game.world.project(game.target)
+		draw_dashed_line(p,dest,mark,3,7,true,true)
+		draw_arc(dest,13,0,TAU,32,INK,5,true)
+		draw_arc(dest,13,0,TAU,32,mark,3,true)
+	draw_circle(p,19,Color("082f2db3"))
+	draw_arc(p,18,0,TAU,48,mark,3,true)
+	draw_line(p,p-Vector2(0,58),INK,6,true)
+	draw_line(p,p-Vector2(0,58),GOLD,3,true)
+	shape(p,[0,-55,35,-55,27,-42,35,-29,0,-29],GOLD)
+	shape(p,[2,-53,31,-53,24,-42,31,-31,2,-31],Color("08705c"))
+	gem(p+Vector2(13,-42),7,mark)
+	gem(p+Vector2(13,-42),3,SLATE)
+	gem(p-Vector2(0,59),5)
+
+func skills(b):
+	var c = Vector2(size.x/2+27,size.y-63)
+	for j in 2:
+		var p = c+Vector2(-93+186*j,0)
+		var key = "boost" if j==0 else "jump"
+		var ready = b.state=="active" and b.cooldowns[j]<=0 and not b.paused
+		var rect = Rect2(p-Vector2(88,39),Vector2(176,78))
+		var lit = (j==1 and game.aiming) or (j==0 and b.boost>0)
+		panel(rect,false,Color("106656") if lit else SLATE)
+		label(p-Vector2(0,17),t(key),18,CREAM if ready or lit else FADE,158)
+		if b.cooldowns[j]>0:
+			label(p+Vector2(0,11),ceili(b.cooldowns[j]),18,GOLD,100)
+			var part = 1.0-b.cooldowns[j]/b.COOLDOWN[j]
+			draw_rect(Rect2(rect.position+Vector2(12,65),Vector2(152*part,4)),GOLD)
+		elif j==0:
+			for i in [-1,0,1]:
+				shape(p+Vector2(i*12,13),[-6,-10,0,-10,7,0,0,10,-6,10,1,0],GOLD if ready else FADE)
+		else:
+			var color = GOLD if ready else FADE
+			shape(p+Vector2(0,13),[-20,10,-5,-12,1,-4,7,-10,21,10],color)
+			shape(p+Vector2(0,13),[-12,10,-4,0,0,6,6,-3,14,10],SLATE)
+		hits[key]=rect
+
+func miniature(p,i):
+	var colors = [
+		[Color("84c8ce"),Color("60757b"),Color("7eae42"),Color("205447")],
+		[Color("feb669"),Color("965846"),Color("dc722a"),Color("76392c")],
+		[Color("9fb9dc"),Color("617799"),Color("d4e5f3"),Color("365276")]][i]
+	cut(Rect2(p,Vector2(111,72)),6,colors[0],BRASS,1)
+	draw_circle(p+Vector2(83,18),10,Color("ffeaaf"),true,-1,true)
+	shape(p,[0,45,20,20,33,32,54,9,91,43,103,30,111,39,111,61,0,61],colors[1])
+	shape(p,[40,24,54,9,69,23,56,19,50,24,49,20],CREAM)
+	shape(p,[0,42,18,37,48,53,92,42,111,49,111,66,106,72,5,72,0,66],colors[2])
+	for j in [16,28,92]:
+		var h = 22 if j==28 else 32
+		shape(p+Vector2(j,61),[-9,0,-5,-10,-8,-10,0,-h,8,-10,5,-10,9,0],colors[3])
+	shape(p,[56,59,60,35,72,35,76,59],Color("ffe0ac"))
+	shape(p,[57,35,66,25,75,35],RED)
+	shape(p,[63,59,63,51,66,48,69,51,69,59],colors[3])
+
+func map_select():
+	var c = size/2
+	draw_rect(Rect2(Vector2.ZERO,size),Color("03192193"))
+	panel(Rect2(c-Vector2(373,306),Vector2(746,612)),false,INK,18)
+	banner(c-Vector2(0,302))
+	label(c-Vector2(0,210),t("game"),46,CREAM,656,true)
+	rule(c-Vector2(217,150),171)
+	rule(c+Vector2(217,-150),171)
+	label(c-Vector2(0,150),t("choose"),21,GOLD,250)
+	for i in game.LEVELS:
+		var p = c+Vector2(0,-52+i*115)
+		var locked = game.completed<i
+		var current = game.completed==i
+		var rect = Rect2(p-Vector2(338,51),Vector2(676,102))
+		panel(rect,current,SLATE,10)
+		miniature(p-Vector2(321,36),i)
+		var color = DARK if current else (FADE if locked else CREAM)
+		label(p+Vector2(-190,-15),t("map%d"%i),25,color,423,true,0)
+		label(p+Vector2(-190,18),t("desc%d"%i),18,DARK if current else FADE,418,false,0)
+		var edge = p+Vector2(282,0)
+		if locked:
+			draw_arc(edge-Vector2(0,4),9,PI,TAU,32,FADE,4,true)
+			cut(Rect2(edge-Vector2(14,5),Vector2(28,22)),4,FADE,INK,1)
+			gem(edge+Vector2(0,5),4,SLATE)
+		elif current: play_mark(edge,DARK)
+		else:
+			draw_polyline(PackedVector2Array([edge+Vector2(-13,0),edge+Vector2(-4,10),edge+Vector2(14,-12)]),GOLD,5,true)
+		if not locked: hits["map%d"%i] = rect
+	label(c+Vector2(0,264),"%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS],19,FADE,300)

@@ -11,6 +11,7 @@ const COST := [[80, 100, 120], [100, 120, 140], [120, 140, 160]]
 const RANGE := [[4.7, 5.1, 5.5], [6.4, 6.9, 7.4], [4.9, 5.3, 5.7]]
 const POWER := [[11, 18, 27], [42, 75, 110], [29, 49, 74]]
 const PERIOD := [[30, 25, 21], [88, 75, 62], [104, 93, 82]] # ticks
+# Unit kinds in preview and spawn tables: walker, runner, heavy, mounted, boss.
 const SPEED := [1.65, 2.85, 1.23, 2.38, 1.1]
 const HEALTH := [72, 53, 162, 119, 1900]
 const LEAK := [1, 1, 2, 2, 8]
@@ -25,6 +26,16 @@ const SUMMER := [
 	[[3,0,0,6,2], [0,0,12,10,1.2], [2,0,14,5,2.6], [1,0,25,7,1.3], [3,0,33,6,1.9]],
 	[[2,0,0,7,2], [1,0,2,9,1], [3,0,14,9,1.5], [0,0,21,10,1.1], [2,0,30,7,2.2], [1,0,33,8,1.2]],
 	[[0,0,0,12,1], [2,0,0,7,2.2], [3,0,10,10,1.5], [1,0,16,14,1], [2,0,24,9,2], [0,0,30,12,1.1], [3,0,33,9,1.5]],
+]
+
+const AUTUMN := [
+	[[0,0,0,8,1.8], [1,1,7,5,1.5], [0,1,15,7,1.8], [2,0,19,4,2.4], [3,1,30,6,1.9]],
+	[[2,0,0,5,2.5], [1,1,3,7,1.3], [0,1,14,9,1.4], [3,0,16,6,1.8], [2,1,29,5,2.6], [1,0,30,7,1.5]],
+	[[0,1,0,10,1.2], [3,0,1,7,1.7], [2,1,13,6,2.1], [1,0,13,11,1.25], [2,0,27,6,2.4], [3,1,28,8,1.8]],
+	[[3,1,0,8,1.6], [2,0,0,7,2], [0,0,14,13,1.1], [0,1,14,13,1.1], [3,0,28,8,1.8], [1,1,27,12,1.3]],
+	[[2,1,0,7,2.2], [2,0,0,8,2], [3,1,13,9,1.6], [0,0,16,11,1.1], [1,0,27,14,1.15], [2,1,26,8,2.3]],
+	[[0,0,0,15,1], [3,1,0,9,1.6], [1,1,13,12,1.2], [2,0,9,12,2], [3,0,19,11,1.6], [2,1,26,9,2.2], [1,0,35,10,1.1]],
+	[[2,0,0,11,2], [2,1,0,10,2], [1,0,5,12,1.15], [0,1,6,14,1], [3,0,18,14,1.7], [0,0,21,15,1.05], [3,1,22,14,1.6], [1,1,34,11,1]],
 ]
 
 var map: Dictionary
@@ -57,10 +68,13 @@ var _hero_wait := 0
 func _init(index: int) -> void:
 	_stage = index
 	map = Maps.get_map(index)
-	gold = [260, 340, 380][index]
+	gold = [260, 360, 480][index]
 	max_hp = [20, 18, 16][index]
 	hp = max_hp
-	_waves = SUMMER
+	_waves = [SUMMER, AUTUMN][index]
+	if _stage > 0:
+		hero = Vector2(9.8, 2.3) if _stage == 1 else Vector2(-10.1, 2.0)
+		_hero_goal = hero
 	wave_count = _waves.size()
 	for path: PackedVector2Array in map.paths:
 		var length := 0.0
@@ -86,9 +100,11 @@ func _playing() -> bool:
 func build(pad: int, kind: int) -> bool:
 	if not _playing() or pad < 0 or pad >= map.pads.size() or towers.has(pad):
 		return false
-	if kind < 0 or kind >= COST.size() or cost(kind, 1) > gold:
+	if kind < 0 or kind >= COST.size():
 		return false
 	var price := cost(kind, 1)
+	if price > gold:
+		return false
 	gold -= price
 	towers[pad] = {"kind": kind, "level": 1, "spent": price, "wait": 0}
 	return true
@@ -138,7 +154,8 @@ func start_wave() -> bool:
 
 func _spawn(entry: Dictionary) -> void:
 	var path: PackedVector2Array = map.paths[entry.route]
-	var health := roundi(HEALTH[entry.kind] * (1.0 + _stage * 0.12 + (wave - 1) * 0.12))
+	var scale := 1.0 + _stage * 0.08 + (wave - 1) * (0.12 - 0.01 * _stage)
+	var health := roundi(HEALTH[entry.kind] * scale)
 	enemies.append({
 		"id": wave * 1000 + _next_spawn, "kind": entry.kind,
 		"route": entry.route, "segment": 1, "remaining": _lengths[entry.route],
@@ -150,7 +167,7 @@ func _advance(enemy: Dictionary) -> bool:
 	var path: PackedVector2Array = map.paths[enemy.route]
 	var distance: float = SPEED[enemy.kind] * STEP
 	if enemy.slow > 0.0:
-		enemy.slow = maxf(0.0, enemy.slow - STEP)
+		enemy.slow = _decay(enemy.slow)
 		distance *= enemy.pace
 	enemy.remaining -= distance
 	while enemy.segment < path.size():
@@ -166,6 +183,7 @@ func _advance(enemy: Dictionary) -> bool:
 			enemy.dir = endpoint.direction_to(path[enemy.segment])
 	return true
 
+# Prioritize the shortest distance left to the village across both paths.
 func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 	var reach := 4.0 if kind == HERO else radius(kind, level)
 	var target: Dictionary = {}
@@ -197,14 +215,46 @@ func _tower_actions() -> void:
 		if tower.wait == 0 and _pulse(map.pads[pad], tower.kind, tower.level):
 			tower.wait = PERIOD[tower.kind][tower.level - 1]
 
-func move_hero(_pos: Vector2) -> bool:
-	return false
+func move_hero(pos: Vector2) -> bool:
+	if _stage == 0 or not _playing() or not pos.is_finite():
+		return false
+	_hero_goal = pos.clamp(Vector2(-16, -8), Vector2(16, 8))
+	return true
 
-func use_skill(_i: int, _pos: Vector2) -> bool:
-	return false
+func use_skill(i: int, pos: Vector2) -> bool:
+	if _stage == 0 or state != "active" or paused:
+		return false
+	if i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0:
+		return false
+	if i == 0:
+		boost = BOOST_TIME
+	else:
+		if not move_hero(pos):
+			return false
+		hero = _hero_goal
+	cooldowns[i] = COOLDOWN[i]
+	return true
+
+# Timers follow battle time, so pauses and time spent shopping between waves
+# cannot shorten cooldowns. Clamp the final step to avoid floating-point residue.
+static func _decay(seconds: float) -> float:
+	return 0.0 if seconds <= STEP + 1.0e-8 else seconds - STEP
+
+func _hero_action() -> void:
+	for i in cooldowns.size():
+		cooldowns[i] = _decay(cooldowns[i])
+	_hero_wait = maxi(_hero_wait - (2 if boost > 0.0 else 1), 0)
+	if _hero_wait == 0 and _pulse(hero, HERO, 1):
+		_hero_wait = 32
+	boost = _decay(boost)
 
 func tick() -> void:
-	if paused or state != "active":
+	if paused or not _playing():
+		return
+	if _stage > 0:
+		var speed := 10.4 if state == "active" and boost > 0.0 else 5.2
+		hero = hero.move_toward(_hero_goal, speed * STEP)
+	if state != "active":
 		return
 	while _next_spawn < _spawn_queue.size() and _spawn_queue[_next_spawn].tick <= _wave_tick:
 		_spawn(_spawn_queue[_next_spawn])
@@ -213,6 +263,8 @@ func tick() -> void:
 	_total_ticks += 1
 	time = _total_ticks * STEP
 	_tower_actions()
+	if _stage > 0:
+		_hero_action()
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
 		if enemy.hp <= 0:
@@ -227,7 +279,7 @@ func tick() -> void:
 				state = "lost"
 				return
 	if enemies.is_empty() and _next_spawn == _spawn_queue.size():
-		gold += 100 + 12 * wave + 20 * _stage
+		gold += 100 + (12 + 2 * _stage) * wave + 28 * _stage
 		if wave == wave_count:
 			state = "won"
 		else:

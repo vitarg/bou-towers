@@ -7,6 +7,8 @@ const Battle = preload("res://battle.gd")
 const GORGE_A := [[2,0],[5,1],[0,0],[2],[5],[1,2],[5],[2]]
 const GORGE_B := [[0,1],[7,2],[4,1],[1,1],[7],[4],[6,1],[0]]
 
+const FOREST := [[8,0],[5,1],[7,2],[8],[5],[7],[5],[7],[8],[2,1],[2]]
+
 var _failed := false
 
 func _initialize() -> void:
@@ -14,6 +16,8 @@ func _initialize() -> void:
 	_defeat(0)
 	_play(0, GORGE_A)
 	_play(0, GORGE_B)
+	_hero_skills()
+	_play(1, FOREST, Vector2(7, 3))
 	if not _failed:
 		print("Battle checks passed")
 	quit(1 if _failed else 0)
@@ -52,12 +56,79 @@ func _shop_and_pause() -> void:
 	b.tick()
 	_check(b.state == "ready" and b.gold == gold + partial, "No automatic start or double reward")
 
-func _finish_wave(b: Battle) -> void:
+func _finish_wave(b: Battle, assist := false) -> void:
 	var limit := b.time + 120.0
+	var final_wave := b.wave == b.wave_count
+	var expected := 0
+	var expected_bosses: int = b.preview()[4]
+	for count in b.preview():
+		expected += count
+	var before := b.kills
+	var leaks := 0
+	var bosses := {}
 	while b.state == "active" and b.time < limit:
+		if assist and b.cooldowns[0] == 0.0:
+			b.use_skill(0, b.hero)
 		b.tick()
+		for event in b.events:
+			if event.type == "leak":
+				leaks += 1
+		if final_wave:
+			for enemy in b.enemies:
+				if enemy.kind == 4:
+					bosses[enemy.id] = true
 		b.events.clear()
 	_check(b.state != "active", "Wave timeout")
+	if b.state != "lost":
+		_check(b.kills - before + leaks == expected, "Wave preview matches actual count")
+		_check(bosses.size() == expected_bosses,
+				"Boss reached play only on the last wave of the campaign")
+
+func _hero_skills() -> void:
+	var first := Battle.new(0)
+	first.start_wave()
+	_check(not first.move_hero(Vector2.ZERO) and not first.use_skill(0, Vector2.ZERO)
+			and not first.use_skill(1, Vector2.ZERO), "Hero locked on first map")
+	var b := Battle.new(1)
+	var initial := b.gold
+	_check(b.build(0, 0) and b.upgrade(0) and b.upgrade(0) and not b.upgrade(0), "Level cap")
+	_check(b.sell(0) and b.gold == initial, "Both upgrades refunded")
+	var unboosted := Battle.new(1)
+	var start := b.hero
+	var goal := start + Vector2.LEFT * 3.0
+	_check(b.move_hero(goal) and unboosted.move_hero(goal), "Choose destination")
+	b.start_wave()
+	unboosted.start_wave()
+	_check(b.use_skill(0, start) and b.cooldowns[1] == 0.0, "Boost only")
+	b.tick()
+	unboosted.tick()
+	_check(b.hero.distance_to(start) > 1.9 * unboosted.hero.distance_to(start),
+			"Boost doubles movement speed")
+	var jump: Vector2 = b.map.paths[0][0]
+	var remaining: float = b.cooldowns[0]
+	_check(b.use_skill(1, jump) and b.hero == jump and b.cooldowns[0] == remaining,
+			"Teleport immediately after boost")
+	_check(unboosted.use_skill(1, jump) and unboosted.cooldowns[0] == 0.0,
+			"Teleport only")
+	_check(not b.use_skill(0, jump) and not b.use_skill(1, goal), "Independent lockouts")
+	b.paused = true
+	for i in 60:
+		b.tick()
+	_check(b.hero == jump and b.cooldowns[0] == remaining and b.cooldowns[1] == Battle.COOLDOWN[1],
+			"Pause freezes cooldowns")
+	b.paused = false
+	for i in 80:
+		b.tick()
+		unboosted.tick()
+	_check(b.kills == 1 and unboosted.kills == 0, "Boost accelerates automatic actions")
+	_check(b.hero == jump, "Teleport clears previous destination")
+	for i in 880:
+		b.tick()
+	_check(b.boost == 0.0 and b.cooldowns[0] > 0.0 and b.use_skill(1, goal),
+			"Teleport recovers independently")
+	for i in 480:
+		b.tick()
+	_check(b.cooldowns[1] > 0.0 and b.use_skill(0, goal), "Boost recovers independently")
 
 func _defeat(index: int) -> void:
 	var b := Battle.new(index)
@@ -74,7 +145,7 @@ func _defeat(index: int) -> void:
 	_check(b.state == "ready" and b.wave == 1 and b.time == 0 and b.gold == fresh.gold
 			and b.hp == fresh.hp and b.towers.is_empty() and b.enemies.is_empty(), "Restart")
 
-func _play(index: int, plan: Array) -> void:
+func _play(index: int, plan: Array, goal := Vector2.ZERO) -> void:
 	var b := Battle.new(index)
 	var purchase := 0
 	var last_wave := 0
@@ -90,7 +161,9 @@ func _play(index: int, plan: Array) -> void:
 			purchase += 1
 		if not b.start_wave():
 			break
-		_finish_wave(b)
+		if index > 0:
+			b.move_hero(goal)
+		_finish_wave(b, index > 0)
 	print("Level %d, pads %s, %s in %.1f s, HP %d/%d, kills %d" % [
 		index + 1, b.towers.keys(), b.state, b.time, b.hp, b.max_hp, b.kills])
 	_check(purchase == plan.size(), "All planned purchases made")
@@ -98,4 +171,4 @@ func _play(index: int, plan: Array) -> void:
 			and b.enemies.is_empty(), "Victory after surviving last wave")
 	_check(bosses == (1 if index == 2 else 0), "Boss appears once on the final map")
 	_check(b.time >= 300.0 and b.time <= 600.0, "Level duration at normal speed")
-	_check(not b.start_wave() and not b.sell(0), "Victory is final")
+	_check(not b.start_wave() and not b.sell(plan[0][0]), "Victory is final")

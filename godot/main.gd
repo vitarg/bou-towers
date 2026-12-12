@@ -4,6 +4,13 @@ const Battle = preload("res://battle.gd")
 const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 
+const LEVELS = 2
+var profile_path = "user://campaign.cfg"
+var completed = 0
+var save_error = false
+var campaign = true
+var aiming = false
+var target = Vector2.ZERO
 var b
 var language = 0
 var world
@@ -34,17 +41,30 @@ func _ready():
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.game = self
 	get_viewport().size_changed.connect(resized)
-	load_map(0)
+	var prefs = ConfigFile.new()
+	if prefs.load(profile_path) == OK:
+		completed = clampi(int(prefs.get_value("game","completed",0)),0,LEVELS)
+	load_map(mini(completed,LEVELS-1))
+	campaign = true
+
+func save():
+	var prefs = ConfigFile.new()
+	prefs.set_value("game","completed",completed)
+	save_error = prefs.save(profile_path) != OK
 
 func load_map(index):
 	if world:
 		remove_child(world)
 		world.queue_free()
+	campaign = false
+	help_open = false
+	aiming = false
 	level = index
 	b = Battle.new(index)
 	world = World.new()
 	add_child(world)
 	world.setup(index, b)
+	target = b.hero
 	speed = 1
 	elapsed = 0.0
 	selected = -1
@@ -62,8 +82,22 @@ func message(key):
 
 func action(key):
 	var purchased = false
+	if key != "jump": aiming = false
 	match key:
+		"map0", "map1":
+			var index = int(key[-1])
+			if index > completed: return
+			load_map(index)
+		"menu":
+			campaign = true
+			help_open = false
+		"next":
+			if b.state == "won" and level+1 < LEVELS: load_map(level+1)
 		"again": load_map(level)
+		"boost": b.use_skill(0,b.hero)
+		"jump":
+			if not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
+				aiming = not aiming
 		"close": pass
 		"start": b.start_wave()
 		"speed": speed = 3 - speed
@@ -86,7 +120,12 @@ func tap(point):
 	if key != "":
 		action(key)
 		return
-	if help_open or b.state in ["lost", "won"]: return
+	if campaign or help_open or b.state in ["lost", "won"]: return
+	if aiming:
+		if b.use_skill(1,world.unproject(point)): target = b.hero
+		aiming = false
+		hud.queue_redraw()
+		return
 	var nearest = -1
 	var distance = maxf(48.0, 40.0 * world.zoom)
 	for i in b.map.pads.size():
@@ -98,10 +137,14 @@ func tap(point):
 		if d < distance:
 			distance = d
 			nearest = i
+	if selected < 0 and nearest < 0 and level > 0:
+		target = world.unproject(point).clamp(Vector2(-16,-8),Vector2(16,8))
+		b.move_hero(target)
 	selected = nearest if selected != nearest else -1
 	hud.queue_redraw()
 
 func zoom_at(pos, ratio):
+	if campaign or help_open: return
 	var before = world.unproject(pos)
 	world.zoom = clampf(world.zoom * ratio, 1.0, 2.6)
 	world.adjust_camera()
@@ -119,7 +162,7 @@ func pointer(id, pos, down):
 		if not dragged and origin.distance_to(pos) < 10: tap(pos)
 
 func motion(id, pos):
-	if not pointers.has(id): return
+	if campaign or help_open or not pointers.has(id): return
 	var previous = pointers[id]
 	pointers[id] = pos
 	if not dragged and origin.distance_to(pos) < 10: return
@@ -143,8 +186,8 @@ func _input(e):
 	elif e is InputEventMouseMotion: motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode in [KEY_SPACE, KEY_ESCAPE] and b.state in ["active","ready"]:
-			action("help" if help_open else ("close" if selected >= 0 else "pause"))
+		if not campaign and e.keycode in [KEY_SPACE, KEY_ESCAPE] and b.state in ["active","ready"]:
+			action("help" if help_open else ("close" if selected >= 0 or aiming else "pause"))
 
 func _process(delta):
 	if toast != "":
@@ -152,7 +195,21 @@ func _process(delta):
 		if timeout <= 0:
 			toast = ""
 			hud.queue_redraw()
-	if help_open or b.paused or b.state != "active": return
+	if not advance(delta): return
+	for event in b.events: world.fx.impact(event)
+	b.events.clear()
+	world.sync()
+	hud.queue_redraw()
+
+func advance(delta):
+	if campaign or help_open or b.paused: return false
+	if b.state == "ready" and level > 0 and not b.hero.is_equal_approx(target):
+		elapsed += delta * speed
+		while elapsed >= Battle.STEP:
+			b.tick()
+			elapsed -= Battle.STEP
+		return true
+	if b.state != "active": return false
 	elapsed += delta * speed
 	while elapsed >= Battle.STEP and b.state == "active":
 		b.tick()
@@ -160,7 +217,9 @@ func _process(delta):
 	if b.state != "active":
 		elapsed = 0
 		selected = -1
-	for event in b.events: world.fx.impact(event)
-	b.events.clear()
-	world.sync()
-	hud.queue_redraw()
+		aiming = false
+		if b.state == "won":
+			completed = maxi(completed,level+1)
+			save()
+		elif b.state == "ready": message("cleared")
+	return true
