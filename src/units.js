@@ -76,20 +76,14 @@ function part(parent, key, position, sculpt) {
   return mesh;
 }
 
-// Origin at the neck, +Z forwards. Caps and beards change the silhouette in profile.
+// Origin at the neck, +Z forwards. Keep faces blank across all units.
 function head(p, kind) {
   const local = ['archer', 'rifle', 'cannon'].includes(kind);
   const guard = kind === 'guard', officer = kind === 'officer';
   const beard = local || guard;
   p.taper(skin, [0,.084,.013], .087,.111,.168,.96);
   p.oval(hair, [0,.091,-.05], [.11,.106,.08]);
-  p.box(0xe4a370, [0,.081,.116], [.035,.045,.033]);
-  for (const s of [-1,1]) {
-    p.box(ink,[s*.046,.105,.106],[.029,.015,.013]);
-    p.box(hair,[s*.042,.125,.103],[.053,.011,.014],[0,s*.25,s*.11]);
-    p.oval(skin, [s*.103,.069,.004], [.019,.031,.023]);
-    p.box(hair, [s*.032,.049,.112], [.079,.021,.022], [0,0,-s*.2]);
-  }
+  for (const s of [-1,1]) p.oval(skin, [s*.103,.069,.004], [.019,.031,.023]);
   if (beard) p.taper(hair, [0,.011,.04], .066,.102,.099,.89);
   if (local) {
     const fur = kind === 'cannon' ? 0xc6ae83 : kind === 'archer' ? 0x43332a : ink;
@@ -225,15 +219,10 @@ function cavalry(parent, kind) {
     p.link(coat,[0,-.068,0],[0,.474,.235],.223,.127,10);
     p.link(mane,[0,.081,-.171],[0,.534,.159],.083,.059);
     p.oval(coat,[0,.468,.316],[.155,.167,.196],[-.26,0,0]);
-    p.link(coat,[0,.511,.333],[0,.288,.615],.132,.089,8);
-    p.oval(legsColor,[0,.286,.606],[.102,.088,.103]);
-    p.link(ivory,[0,.567,.414],[0,.34,.657],.036,.016);
-    p.link(leather,[0,.389,.484],[0,.354,.531],.109,.106,9);
+    p.link(coat,[0,.511,.333],[0,.269,.641],.132,.089,8);
     p.link(mane,[0,.606,.217],[0,.582,.416],.059,.024);
     for (const s of [-1,1]) {
       p.link(coat,[s*.075,.558,.295],[s*.102,.726,.321],.057,.008,5);
-      p.oval(ink,[s*.132,.477,.388],[.029,.03,.033]);
-      p.oval(ink,[s*.066,.302,.665],[.019,.016,.028]);
       p.link(boot,[s*.141,.543,.251],[s*.098,.332,.509],.017);
       p.oval(gold,[s*.113,.351,.497],[.026,.028,.026]);
       p.link(boot,[s*.116,.35,.497],[s*.158,.395,-.191],.009);
