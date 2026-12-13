@@ -140,26 +140,47 @@ func outcome(b):
 	hits.clear()
 	var p = size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
-	panel(Rect2(p-Vector2(275,168),Vector2(550,336)))
-	banner(p-Vector2(0,147))
+	panel(Rect2(p-Vector2(342,251),Vector2(684,430)),false,INK,16)
+	banner(p-Vector2(0,231))
 	var win = b.state=="won"
 	var next = win and game.level+1 < game.LEVELS
 	var heading = ["victory","victory","final","valleyWin"][game.level] if win else "lost"
-	label(p-Vector2(0,66),t(heading),38,CREAM,490,true)
-	label(p-Vector2(0,12),t("map%d"%game.level),24,GOLD,490)
-	var summary = "%s %d / %d" % [t("wave"),b.wave,b.wave_count]
+	label(p-Vector2(0,150),t(heading),40,CREAM,618,true)
+	var line = t("map%d"%game.level)
+	if not win: line+="   ·   %s %d / %d"%[t("wave"),b.wave,b.wave_count]
+	label(p-Vector2(0,104),line,23,GOLD,613)
+	var stats = p-Vector2(0,31)
+	panel(Rect2(stats-Vector2(304,46),Vector2(608,92)),false,SLATE,9)
 	if win:
-		summary = t("unlocked")+" · "+t("hero") if game.level==0 else t("saved")
-		if game.level==1: summary = t("unlocked")+" · "+t("leyla")
-		if game.level==2: summary = t("extra")
+		var record = "newBest" if game.improved else "best"
+		var captions = ["lives",record,"stopped","duration"]
+		var values = ["%d / %d"%[b.hp,b.max_hp], str(game.profile.best.get(game.level,b.hp)),
+			str(b.kills), "%d:%02d"%[int(b.time)/60,int(b.time)%60]]
+		for j in 4:
+			var pt = stats+Vector2(-225+150*j,0)
+			if j: divider(pt-Vector2(75,0),48)
+			label(pt-Vector2(0,17),t(captions[j]),17,MINT if j==1 else FADE,135)
+			label(pt+Vector2(0,16),values[j],25,MINT if j==1 else CREAM,130)
+		var summary = [t("unlocked")+" · "+t("hero"),t("unlocked")+" · "+t("leyla"),t("extra"),t("saved")][game.level]
+		if not game.first_win: summary = t("saved")
 		if game.save_error: summary = t("nosave")
-	label(p+Vector2(0,34),summary,20,CREAM,492)
-	button("menu",p+Vector2(-120,105),Vector2(216,67),t("menu"))
+		label(p+Vector2(0,48),summary,21,CREAM,619)
+	else:
+		var kind = b.greatest_threat()
+		if kind>=0:
+			draw_texture_rect(UNITS[kind],Rect2(stats-Vector2(263,36),Vector2(72,72)),false)
+			label(stats-Vector2(174,19),t("threat"),18,FADE,250,false,0)
+			label(stats-Vector2(174,-14),t("unit%d"%kind)+"  × %d"%b.breaches[kind],24,CREAM,254,true,0)
+			divider(stats+Vector2(91,0),48)
+			label(stats+Vector2(194,-17),t("stopped"),18,FADE,165)
+			label(stats+Vector2(194,15),b.kills,25,CREAM,165)
+			label(p+Vector2(0,48),t("tip%d"%kind),20,GOLD,624)
+	button("menu",p+Vector2(-150,114),Vector2(280,70),t("menu"))
 	var key = "next" if next else "again"
 	if not win and game.saves.has(game.level):
 		key = "retry"
-		button("again",p+Vector2(0,217),Vector2(252,59),t("again"))
-	button(key,p+Vector2(120,105),Vector2(216,67),t("challenge" if next and game.level==2 else key),true)
+		button("again",p+Vector2(0,232),Vector2(252,59),t("again"))
+	button(key,p+Vector2(150,114),Vector2(280,70),t("challenge" if next and game.level==2 else key),true)
 
 func help():
 	hits.clear()
@@ -233,6 +254,9 @@ func map_select():
 			cut(Rect2(edge-Vector2(14,5),Vector2(28,22)),4,FADE,INK,1)
 			gem(edge+Vector2(0,5),4,SLATE)
 		elif current or resume: play_mark(edge,DARK if current else GOLD)
+		elif game.profile.best.has(i):
+			heart(edge-Vector2(22,0))
+			label(edge+Vector2(15,0),game.profile.best[i],23,CREAM,43)
 		else:
 			draw_polyline(PackedVector2Array([edge+Vector2(-13,0),edge+Vector2(-4,10),edge+Vector2(14,-12)]),GOLD,5,true)
 		if not locked: hits["map%d"%i] = rect
@@ -258,7 +282,8 @@ func report(b):
 	var routes = b.route_counts()
 	var kinds = b.preview()
 	var rows = 5-kinds.count(0)
-	var height = 265+64*rows
+	var hint = b.advice()
+	var height = 265+64*rows+(52 if hint else 0)
 	var y = c.y-height/2
 	panel(Rect2(c.x-413,y,826,height),false,SLATE,16)
 	label(Vector2(c.x,y+46),t("army") if b.state=="ready" else t("remaining"),33,CREAM,600,true)
@@ -286,6 +311,7 @@ func report(b):
 		label(Vector2(c.x+302,line),str(b.LEAK[k]),21,Color("ffb29c"),90)
 		row+=1
 	var footer = y+height-54
+	if hint: label(Vector2(c.x,footer-71),t(hint),21,GOLD,739)
 	label(Vector2(left+11,footer),t("reward"),22,CREAM,144,false,0)
 	coin(Vector2(left+176,footer),12)
 	label(Vector2(left+237,footer),"+%d"%b.wave_reward(b.wave),23,GOLD,90)

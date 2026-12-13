@@ -10,6 +10,8 @@ var profile = preload("res://profile.gd").new()
 var saves = {}
 var profile_path = "user://campaign.cfg"
 var completed = 0
+var improved = false
+var first_win = false
 var save_error = false
 var campaign = true
 var aiming = false
@@ -51,6 +53,7 @@ func _ready():
 	get_viewport().size_changed.connect(resized)
 	var prefs = profile.read(profile_path)
 	completed = prefs.completed
+	profile.best = prefs.best
 	language = prefs.language
 	muted = prefs.muted
 	hero_choice = prefs.hero
@@ -174,7 +177,8 @@ func action(key):
 			message("leylaHint" if choice else "heroHint")
 			remember_wave()
 		"boost":
-			if b.use_skill(0,b.hero): sound("skill")
+			if b.use_skill(0,b.hero):
+				sound("post" if b.hero_kind == Battle.LEYLA else "boost", b.hero.x/32.0)
 		"jump":
 			if not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
 				toast = ""
@@ -228,7 +232,7 @@ func tap(point):
 		if b.use_skill(1,spot):
 			toast = ""
 			if not b.hero_kind: target = b.hero
-			sound("skill")
+			sound("mist" if b.hero_kind == Battle.LEYLA else "jump", spot.x/32.0)
 		aiming = false
 		hud.queue_redraw()
 		return
@@ -341,10 +345,15 @@ func _process(delta):
 	if toast != "":
 		timeout -= delta
 		if timeout <= 0:
-			toast = ""
+			var show_advice = toast in ["cleared","restored"] and b.state=="ready"
+			toast = b.advice() if show_advice else ""
+			timeout = 5.0
 			hud.queue_redraw()
 	if not advance(delta): return
 	for event in b.events:
+		if event.type == "boss":
+			sound("boss", event.pos.x/32.0)
+			continue
 		world.fx.impact(event)
 		if event.type=="pulse": sound("pulse%d"%event.kind,event.from.x/16.0)
 		else: sound("hit" if event.type=="kill" else "leak",event.pos.x/16.0)
@@ -373,12 +382,17 @@ func advance(delta):
 		selected = -1
 		aiming = false
 		if b.state == "won":
+			first_win = level>=completed
+			var previous = profile.best.get(level,0)
+			improved = previous>0 and b.hp>previous
+			profile.best[level] = maxi(previous,b.hp)
 			completed = maxi(completed,level+1)
 			forget_wave()
 			sound("victory")
 		elif b.state == "ready":
 			reward = b.gold - before
 			message("cleared")
+			sound("cleared")
 			remember_wave()
 		else: sound("loss")
 	return true

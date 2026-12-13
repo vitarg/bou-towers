@@ -4,6 +4,7 @@ extends RefCounted
 const Maps = preload("res://maps.gd")
 const STEP := 1.0 / 60.0
 const STAGE_COUNT := 4
+const VILLAGE_HP := [20, 18, 16, 14]
 const SLOW := 0
 const FAR := 1
 const AREA := 2
@@ -77,6 +78,7 @@ var state := "ready"
 var paused := false
 var time := 0.0
 var kills := 0
+var breaches := [0,0,0,0,0]
 var enemies: Array[Dictionary] = []
 var towers: Dictionary = {}
 var events: Array[Dictionary] = []
@@ -109,7 +111,7 @@ func _init(index: int, kind := 0) -> void:
 	_stage = index
 	map = Maps.get_map(index)
 	gold = [260, 360, 480, 440][index]
-	max_hp = [20, 18, 16, 14][index]
+	max_hp = VILLAGE_HP[index]
 	hp = max_hp
 	_waves = [SUMMER, AUTUMN, WINTER, DUSK][index]
 	if _stage > 0:
@@ -139,7 +141,7 @@ func wave_reward(number: int) -> int:
 	return 100 + (12 + 2 * _stage) * number + 28 * _stage
 
 func max_health(kind: int) -> int:
-	var growth := 0.13 if _stage == 3 else 0.12 - 0.01 * _stage
+	var growth: float = [0.12, 0.11, 0.08, 0.13][_stage]
 	var scale := 1.0 + _stage * 0.08 + (wave - 1) * growth
 	return roundi(HEALTH[kind] * scale)
 
@@ -205,10 +207,30 @@ func sell(pad: int) -> bool:
 	towers.erase(pad)
 	return true
 
+func advice() -> String:
+	if _stage==1 and wave==5:
+		for tower in towers.values():
+			if tower.kind==AREA: return ""
+		return "junction"
+	if wave==wave_count and _stage==3: return "twoChiefs"
+	return ""
+
+func greatest_threat() -> int:
+	# Weighted by village damage. The heavier unit gets priority in a tie.
+	var worst := -1
+	var damage := 0
+	for kind in breaches.size():
+		var total: int = LEAK[kind] * breaches[kind]
+		if total > 0 and total >= damage:
+			worst = kind
+			damage = total
+	return worst
+
 func start_wave() -> bool:
 	if state != "ready" or paused:
 		return false
 	state = "active"
+	breaches.fill(0)
 	_spawn_queue.clear()
 	_next_spawn = 0
 	_wave_tick = 0
@@ -224,6 +246,8 @@ func start_wave() -> bool:
 func _spawn(entry: Dictionary) -> void:
 	var path: PackedVector2Array = map.paths[entry.route]
 	var health := max_health(entry.kind)
+	if entry.kind == 4:
+		events.append({"type": "boss", "pos": path[0]})
 	enemies.append({
 		"id": wave * 1000 + _next_spawn, "kind": entry.kind,
 		"route": entry.route, "segment": 1, "remaining": _lengths[entry.route],
@@ -381,6 +405,7 @@ func tick() -> void:
 			events.append({"type": "kill", "pos": enemy.pos})
 		elif _advance(enemy,mist_active):
 			enemies.remove_at(i)
+			breaches[enemy.kind] += 1
 			hp = maxi(0, hp - LEAK[enemy.kind])
 			events.append({"type": "leak", "pos": enemy.pos})
 			if hp == 0:

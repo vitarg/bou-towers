@@ -25,10 +25,16 @@ const CUES := {
 	"wave": [preload("res://sounds/wave.wav"), -5.0, 600],
 	"victory": [preload("res://sounds/victory.wav"), -6.0, 1000],
 	"loss": [preload("res://sounds/loss.wav"), -6.0, 1000],
-	"skill": [preload("res://sounds/skill.wav"), -8.0, 110],
+	"boss": [preload("res://sounds/boss.wav"), -5.8, 850],
+	"cleared": [preload("res://sounds/cleared.wav"), -7.5, 550],
+	"boost": [preload("res://sounds/skill.wav"), -8.0, 220],
+	"jump": [preload("res://sounds/jump.wav"), -6.5, 220],
+	"post": [preload("res://sounds/post.wav"), -7.0, 220],
+	"mist": [preload("res://sounds/mist.wav"), -7.0, 220],
 	"finch": [preload("res://sounds/finch.wav"), -23.0, 5000],
 	"twig": [preload("res://sounds/twig.wav"), -18.0, 5000],
 }
+const SIGNALS := ["boss", "cleared", "boost", "jump", "post", "mist"]
 const UI := ["click", "build", "upgrade", "sell", "victory", "loss"]
 const BED_DB := -17.0
 const VOICES := 10
@@ -36,6 +42,7 @@ const VOICES := 10
 var _bed := AudioStreamPlayer.new()
 var _pool: Array[AudioStreamPlayer2D] = []
 var _next_ms: Dictionary = {}
+var _soften_until := 0
 var _level := -1
 var _muted := false
 var _paused := false
@@ -60,6 +67,7 @@ func _ready() -> void:
 func setup(index: int) -> void:
 	_level = clampi(index, 0, AMBIENCE.size() - 1)
 	_next_ms.clear()
+	_soften_until = 0
 	_detail_delay = _rng.randf_range(3.0, 7.0)
 	_quiet_fx()
 	if _bed.stream != AMBIENCE[_level]:
@@ -134,6 +142,13 @@ func play_fx(id: String, pan: float = 0.0) -> void:
 		voice.position = center + Vector2.RIGHT * center.x * clampf(pan, -1.0, 1.0)
 		voice.stream = cue[0]
 		voice.volume_db = cue[1]
-		voice.pitch_scale = _rng.randf_range(0.9, 1.1) if ambient else 1.0
+		voice.pitch_scale = 1.0
+		if id in SIGNALS:
+			# Leave space for the cue without cutting off an already playing sound.
+			_soften_until = now + 320
+			voice.pitch_scale = _rng.randf_range(0.96, 1.04)
+		elif ambient:
+			if now < _soften_until: voice.volume_db -= 6.0
+			voice.pitch_scale = _rng.randf_range(0.9, 1.1)
 		voice.play()
 		return

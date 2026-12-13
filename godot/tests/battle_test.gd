@@ -13,6 +13,15 @@ const PASS := [[4,1],[10,2],[5,1],[4],[10],[5],[4],[10],[5],[2,1],[2],[2],[8,1],
 var _failed := false
 
 func _initialize() -> void:
+	var probe := Battle.new(1)
+	probe.wave = 5
+	_check(probe.advice()=="junction","Forest advice without Thunder")
+	probe.build(4,Battle.AREA)
+	_check(probe.advice()=="","Hide redundant tip")
+	probe.breaches=[4,0,3,0,0]
+	_check(probe.greatest_threat()==2,"Rank by damage")
+	probe.start_wave()
+	_check(probe.greatest_threat()==-1,"Clear breaches at wave start")
 	_shop_and_pause()
 	_defeat(0)
 	_play(0, GORGE_A)

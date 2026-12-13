@@ -44,9 +44,13 @@ func run():
 	a.action("map2")
 	a.action("heroes")
 	a.action("hero1")
+	a.profile.best[0] = 18
+	a.save()
+	b.profile.best[0] = 12
 	b.action("map0")
 	b.action("again")
 	data = Profile.read(path)
+	check(data.best.get(0)==18,"Never replace a stronger record")
 	check(data.completed==2 and data.saves.has(2) and data.hero==1,"Restart keeps unrelated progress")
 	a.action("sound")
 	data = Profile.read(path)
@@ -58,10 +62,11 @@ func run():
 	file.set_value("game","hero",["bad"])
 	file.set_value("game","language",{})
 	file.set_value("game","completed",99)
+	file.set_value("best","1",999)
 	file.set_value("other","future","keep")
 	file.save(path)
 	data = Profile.read(path)
-	check(not data.muted and data.hero==0 and data.language==0 and data.completed==4,"Validate preferences")
+	check(data.best.is_empty() and not data.muted and data.hero==0 and data.language==0 and data.completed==4,"Validate preferences")
 	var writer = Profile.new()
 	writer.settings.language = 2
 	check(not writer.commit("user://absent-folder-%d/p.cfg"%OS.get_process_id(),0),"Report write failure")

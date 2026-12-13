@@ -6,10 +6,15 @@ const Battle = preload("res://battle.gd")
 const Checkpoint = preload("res://checkpoint.gd")
 var settings := {}
 var slots := {}
+var best := {}
 
 static func _integer(file: ConfigFile, key: String, ceiling: int) -> int:
 	var value = file.get_value("game",key,0)
 	return clampi(value,0,ceiling) if value is int else 0
+
+static func _record(file: ConfigFile, index: int) -> int:
+	var value = file.get_value("best",str(index),0)
+	return value if value is int and value>0 and value<=Battle.VILLAGE_HP[index] else 0
 
 static func read(path: String) -> Dictionary:
 	var file := ConfigFile.new()
@@ -19,13 +24,17 @@ static func read(path: String) -> Dictionary:
 	var muted = file.get_value("game","muted",false)
 	var hero = file.get_value("game","hero",0)
 	var saves := {}
+	var records := {}
+	for i in completed:
+		var hp := _record(file,i)
+		if hp>0: records[i]=hp
 	for i in mini(completed+1,Battle.STAGE_COUNT):
 		var data = file.get_value("waves",str(i),{})
 		var restored := Checkpoint.restore(data,completed)
 		if not restored.is_empty() and restored.index==i:
 			saves[i] = data
 	return {
-		"completed": completed, "saves": saves, "failed": failed,
+		"completed": completed, "best": records, "saves": saves, "failed": failed,
 		"language": _integer(file,"language",2), "muted": muted is bool and muted,
 		"hero": Battle.LEYLA if completed>=2 and hero is int and hero==Battle.LEYLA else 0,
 	}
@@ -35,6 +44,9 @@ func commit(path: String, completed: int) -> bool:
 	if FileAccess.file_exists(path) and file.load(path) != OK: return false
 	var latest := _integer(file,"completed",Battle.STAGE_COUNT)
 	file.set_value("game","completed",maxi(latest,completed))
+	for i in best:
+		best[i] = maxi(best[i],_record(file,i))
+		file.set_value("best",str(i),best[i])
 	for key in settings: file.set_value("game",key,settings[key])
 	for i in slots:
 		# Setting null removes a checkpoint, including on an explicit restart.
