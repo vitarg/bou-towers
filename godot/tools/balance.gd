@@ -17,7 +17,7 @@ const PLANS := {
 	"falcon": [1], "thunder": [2],
 	"flex": [0, 1, 2], "bursts": [1, 2], "strong": [0, 1],
 }
-const MODES := ["idle", "position", "boost", "leyla"]
+const MODES := ["idle", "position", "boost", "leyla", "idris"]
 
 
 func _initialize() -> void:
@@ -105,7 +105,7 @@ func junction(b) -> Vector2:
 
 
 func run(level: int, plan: String, mode: String, sample: int, ranked: Array) -> bool:
-	var b := Battle.new(level, Battle.LEYLA if mode == "leyla" else 0)
+	var b := Battle.new(level, {"leyla":Battle.LEYLA, "idris":Battle.IDRIS}.get(mode,0))
 	var cycle: Array = PLANS[plan].duplicate()
 	for j in sample % cycle.size():
 		cycle.push_back(cycle.pop_front())
@@ -125,12 +125,12 @@ func run(level: int, plan: String, mode: String, sample: int, ranked: Array) -> 
 		if not b.start_wave():
 			break
 		for tick in 60 * 120:
-			if mode in ["boost", "leyla"] and tick % 60 == 0:
+			if mode in ["boost", "leyla", "idris"] and tick % 60 == 0:
 				for enemy in b.enemies:
 					if enemy.pos.distance_to(b.hero) <= 4:
 						if b.use_skill(0, b.hero):
 							casts += 1
-						if mode == "leyla" and b.use_skill(1, goal):
+						if mode in ["leyla","idris"] and b.use_skill(1, goal):
 							casts += 1
 						break
 			b.tick()

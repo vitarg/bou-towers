@@ -33,7 +33,7 @@ func run():
 	check(Hud.opening_advice(b)=="hint","Show the pad on pause")
 	b.build(2,1)
 	check(Hud.opening_advice(b)=="","No distraction during battle")
-	for key in ["hint","buildLive","secondPad","beginNow","junction","twoChiefs","heroHint","leylaHint","nosave","mistPoint"]:
+	for key in ["hint","buildLive","secondPad","beginNow","junction","twoChiefs","heroHint","leylaHint","idrisHint","beaconPoint","nosave","mistPoint"]:
 		for caption in Words.TEXT[key]:
 			var lines = Hud.notice_lines(caption)
 			check(" ".join(lines)==caption and lines.size()<=2,"Preserve all words")

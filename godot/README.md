@@ -48,7 +48,11 @@
 
 Лейлу отмечает сиреневое знамя. «Дозор» оставляет на месте два поста на 6 секунд, пока Лейла идёт дальше. Для «Тумана» выберите участок дороги. На 5 секунд обычные противники в круге замедляются вдвое, вожаки на 20%. Если в том же месте работает «Стужа», применяется сильнейшее замедление. При попаданиях нескольких башен каждый уровень «Стужи» действует 1,6 секунды. Более слабое замедление вступит в силу, только если его время ещё не истекло. Способности восстанавливаются за 24 и 16 секунд.
 
-![Выбор героя](../docs/images/heroes.png)
+После победы на перевале Шароя открывается Идрис с медным знаменем. Ведите его к группе башен. «Перезвон» на 6 секунд ускоряет их перезарядку на 50% в радиусе 4,5. Круг следует за Идрисом, ускоренные башни отмечены двойной стрелкой. «Маяк» ставится в выбранном месте на 5 секунд. Противники в радиусе 3 получают на 20% больше урона, с округлением до целого для каждой цели. Время восстановления умений — 24 и 16 секунд.
+
+![Выбор героя](../docs/images/roster.png)
+
+![Перезвон и Маяк действуют одновременно в Долине огней](../docs/images/idris.png)
 
 ## Управление
 
@@ -153,6 +157,12 @@ godot --headless -s tests/resume_test.gd
 godot --headless -s tests/highland_test.gd
 godot --headless -s tests/lake_test.gd
 godot --headless -s tests/leyla_test.gd
+godot --headless -s tests/idris_test.gd
+godot --headless -s tests/frost_test.gd
+godot --headless -s tests/progress_code_test.gd
+godot --headless -s tests/shop_test.gd
+godot --headless -s tests/shortcuts_test.gd
+godot --headless -s tests/tutorial_test.gd
 godot --headless -s tests/profile_test.gd
 godot --headless -s tests/sounds_test.gd
 godot --headless -s tests/models_test.gd

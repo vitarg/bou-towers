@@ -36,7 +36,7 @@ static func read(path: String) -> Dictionary:
 	return {
 		"completed": completed, "best": records, "saves": saves, "failed": failed,
 		"language": _integer(file,"language",2), "muted": muted is bool and muted,
-		"hero": Battle.LEYLA if completed>=2 and hero is int and hero==Battle.LEYLA else 0,
+		"hero": hero if hero is int and Battle.hero_unlocked(hero, completed) else 0,
 	}
 
 func commit(path: String, completed: int) -> bool:

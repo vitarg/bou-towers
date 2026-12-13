@@ -142,7 +142,7 @@ func load_map(index, restored = {}):
 	dialog = ""
 	aiming = false
 	level = index
-	b = Battle.new(index, hero_choice if completed>=2 else 0) if restored.is_empty() else restored.battle
+	b = Battle.new(index, hero_choice if Battle.hero_unlocked(hero_choice,completed) else 0) if restored.is_empty() else restored.battle
 	world = World.new()
 	add_child(world)
 	world.setup(index, b)
@@ -188,7 +188,7 @@ func action(key):
 		transfer.act(self,key)
 		return
 	if dialog != "" and dialog != key:
-		var choosing = dialog=="heroes" and key in ["hero0","hero1"]
+		var choosing = dialog=="heroes" and key in ["hero0","hero1","hero2"]
 		var resetting = dialog=="restart" and key=="again"
 		var help_page = dialog in ["help","keys"] and key in ["help","keys"]
 		if not choosing and not resetting and not help_page: return
@@ -230,19 +230,19 @@ func action(key):
 		"heroes":
 			if level==0 or b.wave!=1 or b.state!="ready": return
 			dialog = "heroes" if dialog=="" else ""
-		"hero0", "hero1":
+		"hero0", "hero1", "hero2":
 			if dialog!="heroes" or b.wave!=1 or b.state!="ready" or level==0: return
 			var choice = int(key[-1])
-			if choice==Battle.LEYLA and completed<2: return
+			if not Battle.hero_unlocked(choice,completed): return
 			hero_choice = choice
 			profile.settings.hero = choice
 			b.hero_kind = choice
 			dialog = ""
-			message("leylaHint" if choice else "heroHint")
+			message(hud.HEROES[choice].name+"Hint")
 			remember_wave()
 		"boost":
 			if b.use_skill(0,b.hero):
-				sound("post" if b.hero_kind == Battle.LEYLA else "boost", b.hero.x/32.0)
+				sound(hud.HEROES[b.hero_kind].skills[0], b.hero.x/32.0)
 		"jump":
 			if level > 0 and not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
 				toast = ""
@@ -264,7 +264,7 @@ func action(key):
 	if key in ["map0","map1","map2","map3","map4","again","next","retry"]:
 		if save_error: message("nosave")
 		elif toast=="" and not b.paused:
-			if level > 0: message("leylaHint" if b.hero_kind else "heroHint")
+			if level > 0: message(hud.HEROES[b.hero_kind].name+"Hint")
 		if audio: audio.setup(level)
 	if audio:
 		audio.set_paused(dialog != "" or campaign or b.paused)
@@ -295,7 +295,7 @@ func tap(point):
 		if b.use_skill(1,spot):
 			toast = ""
 			if not b.hero_kind: target = b.hero
-			sound("mist" if b.hero_kind == Battle.LEYLA else "jump", spot.x/32.0)
+			sound(hud.HEROES[b.hero_kind].skills[1], spot.x/32.0)
 		aiming = false
 		hud.queue_redraw()
 		return

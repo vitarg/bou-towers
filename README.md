@@ -1,6 +1,6 @@
 # Горные башни
 
-**Основная версия в этой ветке — [Godot 4](godot/README.md).** Кампания из трёх глав, [два испытания](godot/README.md#долина-огней), 37 волн и [два героя](docs/images/heroes.png). В каждой локации можно сохранить расстановку между волнами. [Код игры](godot/README.md#перенос-прогресса) переносит победы и рекорды на другое устройство. [Сборки для компьютера](godot/README.md#linux-и-windows-без-браузера) · [Android](godot/README.md#android) · [macOS](godot/README.md#macos) · [Баланс](docs/balance/README.md) · [Журнал](docs/ROADMAP.md)
+**Основная версия в этой ветке — [Godot 4](godot/README.md).** Кампания из трёх глав, [два испытания](godot/README.md#долина-огней), 37 волн и [три героя](docs/images/roster.png). В каждой локации можно сохранить расстановку между волнами. [Код игры](godot/README.md#перенос-прогресса) переносит победы и рекорды на другое устройство. [Сборки для компьютера](godot/README.md#linux-и-windows-без-браузера) · [Android](godot/README.md#android) · [macOS](godot/README.md#macos) · [Баланс](docs/balance/README.md) · [Журнал](docs/ROADMAP.md)
 
 ![Аргунское ущелье. Шестая волна в версии на Godot](docs/images/summer.png)
 

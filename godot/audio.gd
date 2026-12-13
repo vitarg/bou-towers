@@ -32,10 +32,12 @@ const CUES := {
 	"jump": [preload("res://sounds/jump.wav"), -6.5, 220],
 	"post": [preload("res://sounds/post.wav"), -7.0, 220],
 	"mist": [preload("res://sounds/mist.wav"), -7.0, 220],
+	"chime": [preload("res://sounds/chime.wav"), -6.0, 220],
+	"beacon": [preload("res://sounds/beacon.wav"), -7.0, 220],
 	"finch": [preload("res://sounds/finch.wav"), -23.0, 5000],
 	"twig": [preload("res://sounds/twig.wav"), -18.0, 5000],
 }
-const SIGNALS := ["boss", "cleared", "boost", "jump", "post", "mist"]
+const SIGNALS := ["boss", "cleared", "boost", "jump", "post", "mist", "chime", "beacon"]
 const UI := ["click", "build", "upgrade", "sell", "victory", "loss"]
 const BED_DB := -17.0
 const VOICES := 10

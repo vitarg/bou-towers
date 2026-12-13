@@ -4,8 +4,9 @@ extends RefCounted
 ## events, enemies and profile preferences never cross this boundary.
 const Battle = preload("res://battle.gd")
 # Version 1 stores only motion and timers. Version 2 appends the hero ID
-# and two cast locations. Timers determine which effects are still active.
-const VERSION = 2
+# and two cast locations. In version 3 Idris uses the second location for
+# the beacon. Cooldowns also encode effect duration and chime cadence.
+const VERSION = 3
 const FIELDS = ["version","index","wave","hp","gold","kills","ticks","hero_wait"]
 
 static func capture(b: Battle, index: int, target: Vector2) -> Dictionary:
@@ -18,9 +19,10 @@ static func capture(b: Battle, index: int, target: Vector2) -> Dictionary:
 		var t: Dictionary = b.towers[pad]
 		towers.append([pad,t.kind,t.level,t.wait])
 	# Retain exact float bits across a text ConfigFile round trip.
+	var area := b.beacon if b.hero_kind == Battle.IDRIS else b.mist
 	var motion := PackedFloat64Array([b.hero.x,b.hero.y,target.x,target.y,
 		b.boost,b.cooldowns[0],b.cooldowns[1],b.hero_kind,
-		b.post_anchor.x,b.post_anchor.y,b.mist.x,b.mist.y]).to_byte_array()
+		b.post_anchor.x,b.post_anchor.y,area.x,area.y]).to_byte_array()
 	var data := {
 		"version": VERSION, "index": index, "wave": b.wave, "hp": b.hp, "gold": b.gold,
 		"kills": b.kills, "ticks": b._total_ticks, "hero_wait": b._hero_wait,
@@ -42,7 +44,7 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 		return {}
 	for key in FIELDS:
 		if not data.get(key) is int: return {}
-	if data.version not in [1,VERSION] or data.index < 0 or data.index >= Battle.STAGE_COUNT \
+	if data.version not in [1,2,VERSION] or data.index < 0 or data.index >= Battle.STAGE_COUNT \
 			or data.index > unlocked_max_index:
 		return {}
 	var fields := 7 if data.version == 1 else 12
@@ -73,13 +75,14 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 	var hero := Vector2(motion[0],motion[1])
 	var target := Vector2(motion[2],motion[3])
 	var anchor := Vector2(motion[8],motion[9])
-	var mist := Vector2(motion[10],motion[11])
-	if motion[7] == Battle.LEYLA:
-		if data.index == 0 or unlocked_max_index < 2 or motion[4] != 0: return {}
-		b.hero_kind = Battle.LEYLA
-	elif motion[7] != 0 or anchor != Vector2.ZERO or mist != Vector2.ZERO:
+	var area := Vector2(motion[10],motion[11])
+	if motion[7] == Battle.LEYLA or (data.version >= 3 and motion[7] == Battle.IDRIS):
+		b.hero_kind = int(motion[7])
+		if data.index == 0 or motion[4] != 0 or not Battle.hero_unlocked(b.hero_kind, unlocked_max_index):
+			return {}
+	elif motion[7] != 0 or area != Vector2.ZERO:
 		return {}
-	for pos in [hero,target,anchor,mist]:
+	for pos in [hero,target,anchor,area]:
 		if absf(pos.x)>16 or absf(pos.y)>8: return {}
 	if data.hero_wait < 0 or data.hero_wait > 32: return {}
 	if motion[4] < 0 or motion[4] > Battle.BOOST_TIME or motion[4] > motion[5]: return {}
@@ -103,7 +106,10 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 		b.summon_posts(anchor)
 	elif anchor != Vector2.ZERO:
 		return {}
-	b.mist = mist
+	if b.hero_kind == Battle.IDRIS:
+		b.beacon = area
+	else:
+		b.mist = area
 	return {"battle":b, "index":data.index, "target":target}
 
 static func _rebuild_towers(b: Battle, data: Dictionary) -> bool:

@@ -24,7 +24,7 @@ func _draw():
 	header(b)
 	wave_bar(b)
 	if game.level>0 and game.selected<0 and not b.paused: skills(b)
-	if game.aiming: notice(t("mistPoint" if b.hero_kind else "move") if game.toast == "" else t(game.toast))
+	if game.aiming: notice(t(HEROES[b.hero_kind].aim) if game.toast == "" else t(game.toast))
 	if game.selected >= 0:
 		shop(b,game.selected)
 	if game.toast=="" and game.level==0 and game.completed==0 and game.selected<0:
@@ -266,7 +266,7 @@ func help():
 	for i in rows:
 		var tint = CREAM if i < 4 else GOLD
 		var key = "infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)
-		if i>3 and game.b.hero_kind: key = "leyla%d"%i
+		if i>3 and game.b.hero_kind: key = HEROES[game.b.hero_kind].name+str(i)
 		label(p+Vector2(0,126-h+i*50),t(key),24,tint,923)
 	if OS.has_feature("pc") or OS.has_feature("web"):
 		button("keys",p+Vector2(-134,h-59),Vector2(242,65),t("keys"))
@@ -282,8 +282,9 @@ func shortcuts(b):
 		["M","sound"], ["R","overview"], ["H","help"]]
 	var right = [["1","tower0"], ["2","tower1"], ["3","tower2"], ["U","upgrade"]]
 	if game.level>0:
-		right.append(["Q","post" if b.hero_kind else "boost"])
-		right.append(["W","mist" if b.hero_kind else "jump"])
+		var abilities = HEROES[b.hero_kind].skills
+		right.append(["Q",abilities[0]])
+		right.append(["W",abilities[1]])
 	if OS.has_feature("pc"): right.append(["F11","fullscreen"])
 	panel(Rect2(c-Vector2(491,299),Vector2(982,598)))
 	label(c-Vector2(0,245),t("keys"),34,CREAM,790,true)
