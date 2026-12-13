@@ -12,7 +12,43 @@ func check(ok: bool, message: String):
 		failed = true
 		push_error(message)
 
+func check_shot(kind: int):
+	var b := Battle.new(0)
+	var world := World.new()
+	root.add_child(world)
+	world.setup(0,b)
+	b.build(0,kind)
+	world.update_pad(0,false)
+	b.start_wave()
+	for tick in 600:
+		b.tick()
+		if not b.events.is_empty(): break
+	if b.events.is_empty():
+		check(false,"First wave reaches the tower")
+		world.free()
+		return
+	var event := b.events[0]
+	world.impact(event)
+	var path: Vector2 = event.to-event.from
+	var frames := 0
+	for frame in 30:
+		b.tick()
+		world.sync()
+		world._process(Battle.STEP)
+		if world.fx._shots.is_empty(): break
+		var shot = world.fx._shots.front()
+		var pos: Vector3 = shot.body.global_transform*shot.body.get_aabb().get_center()
+		var progress := (Vector2(pos.x,pos.z)-Vector2(event.from)).dot(path)/path.length_squared()
+		if progress>.2 and progress<.85 and pos.y>.78 and shot.body.is_visible_in_tree() and world.camera.is_position_in_frustum(pos):
+			frames += 1
+		var aim := Vector2(shot.target.x,shot.target.z)
+		check(aim.is_equal_approx(b.figure_pos(b.enemies[0])),"Follow the moving target")
+	check(frames>=3,"Show the shot between tower %d and the road"%kind)
+	check(world.fx._shots.is_empty(),"Remove the shot after impact")
+	world.free()
+
 func run():
+	for kind in 3: check_shot(kind)
 	var b := Battle.new(0)
 	var world := World.new()
 	root.add_child(world)
@@ -40,6 +76,7 @@ func run():
 				check(crew._gallery.has_node("Guard2")==(level>1),"Add a partner on upgrade")
 				var event := {"type":"pulse","kind":kind,"from":point,"to":point+Vector2.DOWN*2}
 				world.impact(event)
+				var first: Vector3 = world.fx._shots.back().origin
 				crew.animate(world._clock+.15)
 				var action = crew._player.current_animation
 				check(action in ["Action","Alternate"],"Play the original Three.js animation")
@@ -53,6 +90,8 @@ func run():
 					"Return to the idle pose")
 				world._process(.6)
 				world.impact(event)
+				if kind==Battle.SLOW and level>1:
+					check(first.x>point.x and world.fx._shots.back().origin.x<point.x,"Fire from alternating guards")
 				check((crew._player.current_animation!=action)==(kind==0 and level>1),
 					"Alternate the pair on the upgraded Outpost")
 			else:

@@ -142,6 +142,7 @@ func _process(delta: float) -> void:
 	atmosphere.animate(_clock)
 	village_flag.material_override.set_shader_parameter("clock",_clock)
 	for crew in crews.values(): crew.animate(_clock)
+	fx.advance_shots(delta,figures)
 	for pawn in _falling.keys():
 		var age: float = _clock - _falling[pawn]
 		if age < .68:
@@ -151,18 +152,21 @@ func _process(delta: float) -> void:
 			pawn.queue_free()
 
 func impact(event: Dictionary) -> void:
+	var origin := Vector3.ZERO
 	if event.type=="pulse":
 		if event.kind==battle.HERO:
 			if zelimkhan and battle.hero_kind==0:
 				zelimkhan.act(event.to-event.from,battle.boost>0.0)
 		elif crews.has(event.from):
-			crews[event.from].act(_clock,event.to-event.from)
+			origin = crews[event.from].act(_clock,event.to-event.from)
+		else:
+			origin = ground(event.from,fx._heights[event.from])
 	elif event.type=="kill" and figures.has(event.id):
 		var pawn = figures[event.id]
 		pawn.position = ground(event.pos,.076)
 		_falling[pawn] = _clock
 		figures.erase(event.id)
-	fx.impact(event)
+	fx.impact(event,origin)
 
 func _sync_ferry():
 	var pos: Vector2 = battle.hero

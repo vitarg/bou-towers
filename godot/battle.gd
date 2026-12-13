@@ -375,7 +375,7 @@ func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 				target = enemy
 	if target.is_empty():
 		return false
-	events.append({"type": "pulse", "kind": kind, "from": origin, "to": figure_pos(target)})
+	events.append({"type": "pulse", "kind": kind, "from": origin, "to": figure_pos(target), "id": target.id})
 	var power: int = 18 if kind == HERO else POWER[kind][level - 1]
 	if kind == AREA:
 		var center: Vector2 = target.pos

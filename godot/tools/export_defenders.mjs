@@ -66,6 +66,9 @@ for (const [kind, name] of [['archer', 'outpost'], ['rifle', 'falcon'], ['cannon
     group.name = 'Gallery'
     group.position.set(0, 0, 0)
     tower.crew.forEach(({ root }, i) => { root.name = 'Guard' + (i + 1) })
+    // The Three.js marker changes parents at runtime. Export both fixed attachment points.
+    tower.muzzle.parent.name = 'Release'
+    if (kind === 'archer' && pair) tower.crew[1].muzzle.name = 'AlternateRelease'
     const meshes = new Map()
     group.traverse(node => {
       if (!node.isMesh) return

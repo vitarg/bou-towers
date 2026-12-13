@@ -1,33 +1,41 @@
 extends Node3D
 
-# Construction, loose stone and road dust share two meshes across the map.
+const TowerShot = preload("res://tower_shot.gd")
+const Battle = preload("res://battle.gd")
+
+# Construction, loose stone, gunsmoke and road dust share two meshes across the map.
 const STONE := [Color("cfad80"), Color("a58463"), Color("e4c594"), Color("b5956f")]
 const DUST := Color("e6c39974")
 const EARTH := Color("805333")
 const ROCK := Color("766357")
+const SMOKE := Color("dcd6cb90")
 const SPREAD := [.63, .84, 1.75, .51]
 
 var _block := BoxMesh.new()
 var _puff := SphereMesh.new()
 var _paint := {}
 var _heights := {}
+var _shots: Array[TowerShot] = []
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_puff.radial_segments = 7
 	_puff.rings = 3
 
-func _part(parent: Node3D, mesh: Mesh, tint: Color) -> MeshInstance3D:
-	if not _paint.has(tint):
+func _part(parent: Node3D, mesh: Mesh, tint: Color, unshaded := false) -> MeshInstance3D:
+	var key := [tint, unshaded]
+	if not _paint.has(key):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = tint
 		mat.roughness = 1.0
+		if unshaded:
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		if tint.a < 1:
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_paint[tint] = mat
+		_paint[key] = mat
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
-	part.material_override = _paint[tint]
+	part.material_override = _paint[key]
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part)
 	return part
@@ -87,14 +95,27 @@ func remove_at(pos: Vector2) -> void:
 	_heights.erase(pos)
 	_scatter(pos,1.42,true,.22)
 
-func impact(event: Dictionary) -> void:
+func impact(event: Dictionary, origin := Vector3.ZERO) -> void:
 	match event.type:
 		"pulse":
-			_scatter(event.to,SPREAD[event.kind],event.kind==2)
+			if event.kind != Battle.HERO and origin != Vector3.ZERO:
+				var shot := TowerShot.new(self,event,origin)
+				add_child(shot)
+				_shots.append(shot)
+			else:
+				_scatter(event.to,SPREAD[event.kind],event.kind==Battle.AREA)
 		"kill":
 			_scatter(event.pos,.65)
 		"leak":
 			_scatter(event.pos,1.05)
+
+func advance_shots(delta: float, figures: Dictionary) -> void:
+	for i in range(_shots.size()-1,-1,-1):
+		var shot := _shots[i]
+		if shot.advance(delta,figures):
+			_scatter(Vector2(shot.target.x,shot.target.z),SPREAD[shot.kind],shot.kind==Battle.AREA)
+			_shots.remove_at(i)
+			shot.queue_free()
 
 func _scatter(pos: Vector2, spread: float, rubble := false, height := .06) -> void:
 	var group := Node3D.new()

@@ -14,6 +14,8 @@ static var _banners := {}
 var _flag: MeshInstance3D
 var _gallery: Node3D
 var _player: AnimationPlayer
+var _release: Node3D
+var _alternate_release: Node3D
 var _phase: float
 var _kind: int
 var _action := &"Action"
@@ -30,18 +32,21 @@ func setup(kind: int, level: int, seed_id: int) -> void:
 	actors.position.y = Models.platform_height(kind,level)
 	add_child(actors)
 	_gallery = actors.get_node("Gallery")
+	_release = _gallery.find_child("Release",true,false)
+	_alternate_release = _gallery.find_child("AlternateRelease",true,false)
 	_player = actors.get_node("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	# Face slightly across the gallery so both silhouettes read at the map angle.
 	_face(1.04)
 	animate(0.0)
 
-func act(time: float, direction: Vector2) -> void:
+func act(time: float, direction: Vector2) -> Vector3:
 	_face(wrapf(atan2(direction.x,direction.y)-get_parent().rotation.y,-PI,PI))
 	if _player.has_animation(&"Alternate"):
 		_action = &"Alternate" if _action==&"Action" else &"Action"
 	_started = time
 	animate(time)
+	return (_alternate_release if _action==&"Alternate" else _release).global_position
 
 func _face(yaw: float) -> void:
 	if _kind!=1:
