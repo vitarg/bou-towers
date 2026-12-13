@@ -1,0 +1,73 @@
+extends SceneTree
+
+const Scene = preload("res://main.tscn")
+const Profile = preload("res://profile.gd")
+var path = "user://parallel-%d.cfg" % OS.get_process_id()
+var failed = false
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok, label):
+	if not ok:
+		failed = true
+		push_error(label)
+
+func boot():
+	var game = Scene.instantiate()
+	game.profile_path = path
+	root.add_child(game)
+	game.set_process(false)
+	return game
+
+func run():
+	var a = boot()
+	var b = boot()
+	a.action("map0")
+	a.selected = 2
+	a.action("build0")
+	a.action("start")
+	a.pointer(7,Vector2(80,80),true)
+	a.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	a.advance(5.0)
+	check(a.b.paused and a.pointers.is_empty() and a.b.time==0,"Pause and cancel active gesture on blur")
+	a.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(a.b.paused,"Wait for explicit resume")
+	a.action("pause")
+	a.advance(95.0)
+	a.action("sound")
+	b.action("language")
+	var data = Profile.read(path)
+	check(data.muted and data.language==1 and data.saves[0].wave==2,"Stale settings keep newer wave")
+	a.completed = 2
+	a.action("menu")
+	a.action("map2")
+	a.action("heroes")
+	a.action("hero1")
+	b.action("map0")
+	b.action("again")
+	data = Profile.read(path)
+	check(data.completed==2 and data.saves.has(2) and data.hero==1,"Restart keeps unrelated progress")
+	a.action("sound")
+	data = Profile.read(path)
+	check(not data.muted and data.language==1 and not data.saves.has(0),"Do not revive deleted slots")
+	a.free()
+	b.free()
+	var file = ConfigFile.new()
+	file.set_value("game","muted",1)
+	file.set_value("game","hero",["bad"])
+	file.set_value("game","language",{})
+	file.set_value("game","completed",99)
+	file.set_value("other","future","keep")
+	file.save(path)
+	data = Profile.read(path)
+	check(not data.muted and data.hero==0 and data.language==0 and data.completed==4,"Validate preferences")
+	var writer = Profile.new()
+	writer.settings.language = 2
+	check(not writer.commit("user://absent-folder-%d/p.cfg"%OS.get_process_id(),0),"Report write failure")
+	check(writer.commit(path,0) and Profile.read(path).language==2,"Retry pending edits")
+	file.load(path)
+	check(file.get_value("other","future","")=="keep","Keep unknown fields")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if not failed: print("Parallel profile checks passed")
+	quit(1 if failed else 0)

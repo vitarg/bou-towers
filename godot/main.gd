@@ -6,6 +6,7 @@ const Hud = preload("res://hud.gd")
 
 const LEVELS = Battle.STAGE_COUNT
 const Checkpoint = preload("res://checkpoint.gd")
+var profile = preload("res://profile.gd").new()
 var saves = {}
 var profile_path = "user://campaign.cfg"
 var completed = 0
@@ -48,21 +49,13 @@ func _ready():
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.game = self
 	get_viewport().size_changed.connect(resized)
-	var prefs = ConfigFile.new()
-	if prefs.load(profile_path) == OK:
-		var value = prefs.get_value("game","completed",0)
-		if value is int: completed = clampi(value,0,LEVELS)
-		value = prefs.get_value("game","language",0)
-		if value is int: language = clampi(value,0,2)
-		value = prefs.get_value("game","muted",false)
-		if value is bool: muted = value
-		value = prefs.get_value("game","hero",0)
-		if value is int and value==Battle.LEYLA and completed>=2: hero_choice=Battle.LEYLA
-		for i in mini(completed+1,LEVELS):
-			var data = prefs.get_value("waves",str(i),{})
-			var restored = Checkpoint.restore(data,completed)
-			if not restored.is_empty() and restored.index==i:
-				saves[i] = data
+	var prefs = profile.read(profile_path)
+	completed = prefs.completed
+	language = prefs.language
+	muted = prefs.muted
+	hero_choice = prefs.hero
+	saves = prefs.saves
+	save_error = prefs.failed or (OS.has_feature("web") and not OS.is_userfs_persistent())
 	load_map(mini(completed,LEVELS-1))
 	if DisplayServer.get_name() != "headless":
 		audio = preload("res://audio.gd").new()
@@ -71,24 +64,19 @@ func _ready():
 	campaign = true
 
 func save():
-	var prefs = ConfigFile.new()
-	prefs.set_value("game","completed",completed)
-	prefs.set_value("game","language",language)
-	prefs.set_value("game","muted",muted)
-	prefs.set_value("game","hero",hero_choice)
-	for i in saves:
-		prefs.set_value("waves",str(i),saves[i])
-	# Write completely before replacing the previous profile.
-	var temp = profile_path + ".tmp"
-	save_error = prefs.save(temp) != OK
-	if not save_error:
-		save_error = DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(profile_path)) != OK
+	save_error = not profile.commit(profile_path,completed)
 	if OS.has_feature("web") and not OS.is_userfs_persistent(): save_error = true
 	if save_error: message("nosave")
+
+func forget_wave():
+	saves.erase(level)
+	profile.slots[level] = null
+	save()
 
 func remember_wave():
 	if b.state!="ready": return
 	saves[level] = Checkpoint.capture(b,level,target)
+	profile.slots[level] = saves[level]
 	save()
 
 func return_to_map(index):
@@ -150,9 +138,11 @@ func action(key):
 			return_to_map(index)
 		"language":
 			language = (language+1)%3
+			profile.settings.language = language
 			save()
 		"sound":
 			muted = not muted
+			profile.settings.muted = muted
 			if audio: audio.set_muted(muted)
 			save()
 		"menu":
@@ -164,7 +154,7 @@ func action(key):
 			if b.state != "lost" or not saves.has(level): return
 			return_to_map(level)
 		"again":
-			if saves.erase(level): save()
+			forget_wave()
 			load_map(level)
 		"heroes":
 			if level==0 or b.wave!=1 or b.state!="ready": return
@@ -174,6 +164,7 @@ func action(key):
 			var choice = int(key[-1])
 			if choice==Battle.LEYLA and completed<2: return
 			hero_choice = choice
+			profile.settings.hero = choice
 			b.hero_kind = choice
 			dialog = ""
 			message("leylaHint" if choice else "heroHint")
@@ -292,6 +283,17 @@ func portrait():
 	var size = get_viewport().get_visible_rect().size
 	return size.y > size.x
 
+func _notification(what):
+	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: return
+	# A release can be lost when the OS switches tabs during a gesture.
+	pointers.clear()
+	if campaign or not b or b.paused or b.state!="active": return
+	b.paused = true
+	aiming = false
+	selected = -1
+	if audio: audio.set_paused(true)
+	hud.queue_redraw()
+
 func _input(e):
 	if not world or portrait(): return
 	if e is InputEventMouseButton:
@@ -355,9 +357,8 @@ func advance(delta):
 		selected = -1
 		aiming = false
 		if b.state == "won":
-			saves.erase(level)
 			completed = maxi(completed,level+1)
-			save()
+			forget_wave()
 			sound("victory")
 		elif b.state == "ready":
 			reward = b.gold - before

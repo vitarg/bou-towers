@@ -32,7 +32,8 @@
 			#meter:not([aria-valuenow]) .fill { animation: none; width: 100%; opacity: .5; }
 		}
 		#percent { margin-top: min(2vh, 14px); height: 1.4em; font-size: 14px; letter-spacing: .07em; }
-		#notice { max-width: min(90%, 40rem); overflow: auto; overflow-wrap: anywhere; white-space: pre-line; touch-action: pan-y; }
+		#waiting, #notice { max-width: min(90%, 40rem); overflow: auto; overflow-wrap: anywhere; white-space: pre-line; touch-action: pan-y; }
+		#waiting strong { display: block; color: #edc26f; margin-bottom: .35em; }
 		#notice button { margin: 1em; background: #edc26f; color: #11252b; border: 0; padding: .6em 1.5em; font: inherit; cursor: pointer; }
 	</style>
 </head>
@@ -87,6 +88,7 @@
 			<div class="track"><div class="fill"></div></div>
 			<div id="percent"></div>
 		</div>
+		<div id="waiting" role="status" hidden><strong>Игра открыта в другой вкладке.</strong>Закройте её, и игра здесь запустится автоматически.</div>
 		<div id="notice" role="alert" hidden>
 			<div id="message"></div>
 			<button type="button" onclick="location.reload()">Повторить</button>
@@ -107,7 +109,11 @@
 			const fill = meter.querySelector('.fill');
 			const label = meter.querySelector('#percent');
 			const engine = new Engine(GODOT_CONFIG);
+			// startGame resolves at startup. Keep the lock until Godot exits or the tab closes.
+			let onExit;
+			const exited = new Promise(resolve => { onExit = resolve; });
 			await engine.startGame({
+				onExit,
 				onProgress(current, total) {
 					if (total <= 0) return;
 					const progress = Math.min(1, current / total);
@@ -118,9 +124,40 @@
 				}
 			});
 			document.querySelector('#status').remove();
+			return exited;
 		}
 
-		startGame().catch(error => {
+		async function boot() {
+			// Each Godot instance mounts its own snapshot of the same IndexedDB files.
+			// Queue before mounting, so the next tab reads the latest completed save.
+			const meter = document.querySelector('#meter');
+			const waiting = document.querySelector('#waiting');
+			let started = false;
+			let timer;
+			function launch() {
+				started = true;
+				clearTimeout(timer);
+				waiting.hidden = true;
+				meter.hidden = false;
+				return startGame();
+			}
+			try {
+				if (navigator.locks) {
+					timer = setTimeout(() => {
+						meter.hidden = true;
+						waiting.hidden = false;
+					}, 250);
+					return await navigator.locks.request('bou-towers:campaign', launch);
+				}
+			} catch (error) {
+				if (started) throw error;
+				// Some sandboxed pages expose Web Locks but deny access.
+				console.warn('Блокировка сохранений между вкладками недоступна.', error);
+			}
+			return launch();
+		}
+
+		boot().catch(error => {
 			console.error(error);
 			document.querySelector('#meter').hidden = true;
 			document.querySelector('#message').textContent = 'Не удалось запустить игру.\n' + (error.message || error);
