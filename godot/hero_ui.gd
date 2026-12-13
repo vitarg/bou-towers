@@ -62,6 +62,21 @@ func field(center, radius, tint, edge, seconds):
 	draw_polyline(path,Color(INK,alpha*.8),5,true)
 	draw_polyline(path,Color(edge,alpha),2.5,true)
 
+func aiming_guide(b, center):
+	var radius = [b.HERO_RADIUS,b.MIST_RADIUS,b.BEACON_RADIUS][b.hero_kind]
+	var tint = HEROES[b.hero_kind].mark
+	field(center,radius,Color(tint,.13),tint,1.0)
+	var hub = game.world.project(center)
+	gem(hub,14,INK)
+	gem(hub,9,tint)
+	gem(hub,4,INK)
+	# Mark opponents currently in range. The cast itself still uses battle time.
+	for enemy in b.enemies:
+		if enemy.pos.distance_squared_to(center)>radius*radius: continue
+		var p = game.world.project(enemy.pos,.1)
+		draw_arc(p,16*game.world.zoom,0,TAU,24,INK,5,true)
+		draw_arc(p,16*game.world.zoom,0,TAU,24,tint,2.4,true)
+
 func workshop(b):
 	var world = game.world
 	if b.chime_time>0:

@@ -158,6 +158,7 @@ const TEXT = {
 	"remaining": ["Осталось", "Remaining", "Дисина"],
 	"settings": ["Настройки", "Settings", "Параметраш"],
 	"rotate": ["Поверните телефон горизонтально", "Turn your phone sideways", "Телефон агӀор дӀаберзае"],
+	"dragSkill": ["Потяните второе умение на карту и отпустите, чтобы применить.", "Drag the second skill onto the map and release to use it.", "ШолгӀа хаар картин тӀе охьаозий, дӀахеца."],
 	"tutorial1": ["Нажмите на + и выберите башню.", "Tap + and choose a tower.", "+ тӀетаӀае, бӀов харжа."],
 	"tutorial2": ["Нажмите на башню, чтобы улучшить или продать её даже на паузе.", "Tap a tower to upgrade or sell it, even while paused.", "Ловзар сацийна ханна а бӀов лекхае я йохка цу тӀетаӀае."],
 	"tutorial3": ["Защитите аул до конца последней волны.", "Defend the village until the last wave ends.", "ТӀаьххьара талгӀе чекхъяллалц юрт ларъе."],

@@ -19,6 +19,7 @@ func _draw():
 		if game.dialog=="transfer": game.transfer.draw(self)
 		else: map_select()
 		return
+	if game.aiming and game.preview_point.is_finite(): aiming_guide(b,game.preview_point)
 	markers(b)
 	if game.level>0: hero_marker(b)
 	header(b)
@@ -258,7 +259,7 @@ func help():
 	hits.clear()
 	var p = size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
-	var rows = 7 if game.level>0 else 4
+	var rows = 8 if game.level>0 else 4
 	var h = 118 + 25 * rows
 	panel(Rect2(p-Vector2(491,h),Vector2(982,h*2)))
 	label(p+Vector2(0,49-h),t("defend"),34,CREAM,790,true)
@@ -267,6 +268,7 @@ func help():
 		var tint = CREAM if i < 4 else GOLD
 		var key = "infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)
 		if i>3 and game.b.hero_kind: key = HEROES[game.b.hero_kind].name+str(i)
+		if i==7: key = "dragSkill"
 		label(p+Vector2(0,126-h+i*50),t(key),24,tint,923)
 	if OS.has_feature("pc") or OS.has_feature("web"):
 		button("keys",p+Vector2(-134,h-59),Vector2(242,65),t("keys"))

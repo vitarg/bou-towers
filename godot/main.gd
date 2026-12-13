@@ -21,6 +21,9 @@ var save_error = false
 var campaign = true
 var challenges = false
 var aiming = false
+var preview_point := Vector2.INF
+var sliding_skill := false
+var multitouch := false
 var target = Vector2.ZERO
 var b
 var language = 0
@@ -161,6 +164,10 @@ func load_map(index, restored = {}):
 	hud.queue_redraw()
 
 func cancel_gesture():
+	if sliding_skill: aiming = false
+	sliding_skill = false
+	preview_point = Vector2.INF
+	multitouch = false
 	pointers.clear()
 	press_target = ""
 	if hud: hud.clear_preview()
@@ -244,7 +251,7 @@ func action(key):
 			if b.use_skill(0,b.hero):
 				sound(hud.HEROES[b.hero_kind].skills[0], b.hero.x/32.0)
 		"jump":
-			if level > 0 and not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
+			if can_aim():
 				toast = ""
 				aiming = not aiming
 		"close": pass
@@ -289,6 +296,7 @@ func tap(point):
 	var spot = world.unproject(point)
 	var outside = absf(spot.x)>16 or absf(spot.y)>8
 	if aiming:
+		preview_point = Vector2.INF
 		if outside:
 			message("blocked")
 			return
@@ -321,6 +329,15 @@ func tap(point):
 		sound("click")
 	hud.queue_redraw()
 
+func can_aim():
+	return not campaign and dialog=="" and level>0 and not b.paused and b.state=="active" and b.cooldowns[1]<=0
+
+func preview_skill(pos):
+	preview_point = Vector2.INF
+	if not aiming or hud.action_at(pos)!="": return
+	var point = world.unproject(pos)
+	if absf(point.x)<=16 and absf(point.y)<=8: preview_point = point
+
 func zoom_at(pos, ratio):
 	if campaign or dialog != "": return
 	var before = world.unproject(pos)
@@ -328,6 +345,7 @@ func zoom_at(pos, ratio):
 	world.adjust_camera()
 	world.focus += before - world.unproject(pos)
 	resized()
+	if aiming and not multitouch: preview_skill(pos)
 
 # Treat a multi-touch gesture as one interaction, even when fingers lift separately.
 func pointer(id, pos, down):
@@ -335,12 +353,29 @@ func pointer(id, pos, down):
 		if pointers.is_empty():
 			origin = pos
 			press_target = hud.action_at(pos)
+			multitouch = false
+			if aiming: preview_skill(pos)
 		pointers[id] = pos
 		dragged = pointers.size() > 1
-		if dragged: hud.clear_preview()
+		if dragged:
+			multitouch = true
+			if sliding_skill: aiming = false
+			sliding_skill = false
+			preview_point = Vector2.INF
+			hud.clear_preview()
 		elif selected>=0: hud.begin_preview(press_target)
 	elif pointers.has(id):
 		pointers.erase(id)
+		preview_point = Vector2.INF
+		if sliding_skill:
+			sliding_skill = false
+			preview_skill(pos)
+			if can_aim() and preview_point.is_finite():
+				tap(pos)
+			else:
+				aiming = false
+				hud.queue_redraw()
+			return
 		var inspect = hud.hold_time>=hud.HOLD_TIME
 		hud.clear_preview()
 		# Never release onto a button that appeared under a stationary finger.
@@ -354,6 +389,15 @@ func motion(id, pos):
 	if not dragged and origin.distance_to(pos) < 10: return
 	hud.clear_preview()
 	dragged = true
+	# Slide directly from the skill button, or adjust an armed skill on the
+	# field. A second finger always takes over for the camera until both lift.
+	if not multitouch and (press_target=="jump" or (aiming and press_target=="")) and can_aim():
+		sliding_skill = true
+		aiming = true
+		toast = ""
+		preview_skill(pos)
+		hud.queue_redraw()
+		return
 	if pointers.size() == 2:
 		var other = pointers.values()[1 if pointers.keys()[0] == id else 0]
 		zoom_at((other + pos) * 0.5, pos.distance_to(other) / maxf(1, previous.distance_to(other)))
@@ -382,7 +426,10 @@ func _notification(what):
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and world:
 		go_back()
 		return
-	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: return
+	if what==NOTIFICATION_WM_MOUSE_EXIT:
+		preview_point = Vector2.INF
+	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_WM_WINDOW_FOCUS_OUT]: return
 	# A release can be lost when the OS switches tabs during a gesture.
 	cancel_gesture()
 	if campaign or not b or b.paused or b.state!="active": return
@@ -407,6 +454,7 @@ func _input(e):
 	elif e is InputEventMouseMotion:
 		var key = hud.action_at(e.position)
 		if selected>=0 and pointers.is_empty(): hud.hover(key)
+		if aiming and pointers.is_empty(): preview_skill(e.position)
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW if key in ["","block"] else Input.CURSOR_POINTING_HAND)
 		motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
@@ -453,6 +501,7 @@ func shortcut(e: InputEventKey):
 			var skill = 0 if code==KEY_Q else 1
 			if level>0 and b.state=="active" and not b.paused and b.cooldowns[skill]<=0:
 				action("boost" if skill==0 else "jump")
+				if aiming: preview_skill(get_viewport().get_mouse_position())
 
 func _process(delta):
 	hud.hold_preview(delta)

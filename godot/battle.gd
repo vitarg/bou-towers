@@ -9,6 +9,7 @@ const SLOW := 0
 const FAR := 1
 const AREA := 2
 const HERO := 3
+const HERO_RADIUS := 4.0
 const COST := [[80, 100, 120], [100, 120, 140], [120, 140, 160]]
 const RANGE := [[4.7, 5.1, 5.5], [6.4, 6.9, 7.4], [4.9, 5.3, 5.7]]
 const POWER := [[11, 18, 27], [42, 75, 110], [29, 49, 74]]
@@ -325,7 +326,7 @@ func _damage(power: int, pos: Vector2) -> int:
 
 # Prioritize the shortest distance left to the village across both paths.
 func _pulse(origin: Vector2, kind: int, level: int) -> bool:
-	var reach := 4.0 if kind == HERO else radius(kind, level)
+	var reach := HERO_RADIUS if kind == HERO else radius(kind, level)
 	var radius_sq := reach * reach
 	var target: Dictionary = {}
 	for enemy in enemies:

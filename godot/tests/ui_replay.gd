@@ -276,10 +276,23 @@ func run():
 	check(game.b.hero_kind==game.Battle.IDRIS and game.hero_choice==game.Battle.IDRIS,"Idris remains selected")
 	await tap("start")
 	await tap("boost")
-	await tap("jump")
 	var goal = game.target
 	var beacon = Vector2(-10,-4)
-	await tap(game.world.project(beacon))
+	var button = game.hud.hits.jump.get_center()
+	var drop = game.world.project(beacon)
+	var finger_down = InputEventScreenTouch.new()
+	finger_down.position = button
+	finger_down.pressed = true
+	game._input(finger_down)
+	var drag = InputEventScreenDrag.new()
+	drag.position = drop
+	game._input(drag)
+	await RenderingServer.frame_post_draw
+	check(game.preview_point.distance_to(beacon)<0.03 and game.b.beacon_time==0,"Preview without spending")
+	finger_down.position = drop
+	finger_down.pressed = false
+	game._input(finger_down)
+	await RenderingServer.frame_post_draw
 	check(game.target==goal and game.b.beacon.distance_to(beacon)<0.03,"Beacon does not move the hero")
 	await tap("pause")
 	check(game.b.chime_time==6 and game.b.beacon_time==5 and not game.advance(3),"Pause both effects")

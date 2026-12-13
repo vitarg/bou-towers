@@ -54,6 +54,14 @@
 
 ![Перезвон и Маяк действуют одновременно в Долине огней](../docs/images/idris.png)
 
+## Выбор цели
+
+Перетащите второе умение со значка на поле. Круги выделяют противников в зоне. Для «Горной тропы» показывается радиус действия героя после перехода. Для «Тумана» и «Маяка» видна будущая область эффекта. Отпустите на карте, чтобы применить умение. Верните палец на кнопку, чтобы отменить. Пока выбираете место, бой продолжается.
+
+Можно также нажать второе умение или W и указать точку отдельно. Второй палец во время перетаскивания переключает управление на камеру, перезарядка не начинается.
+
+![Предпросмотр Маяка](../docs/images/aim.png)
+
 ## Управление
 
 | Действие | Управление |
@@ -163,6 +171,7 @@ godot --headless -s tests/progress_code_test.gd
 godot --headless -s tests/shop_test.gd
 godot --headless -s tests/shortcuts_test.gd
 godot --headless -s tests/tutorial_test.gd
+godot --headless -s tests/aim_test.gd
 godot --headless -s tests/profile_test.gd
 godot --headless -s tests/sounds_test.gd
 godot --headless -s tests/models_test.gd
