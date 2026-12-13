@@ -69,6 +69,16 @@ func run():
 	check(returning.level==4 and not returning.campaign and returning.b.hero_kind==1 and returning.profile.best[3]==6,
 		"Keep hero and previous best on unlock")
 	returning.free()
+	file.set_value("game","completed",5)
+	file.set_value("game","hero",2)
+	file.set_value("best","4",10)
+	file.save(path)
+	returning = boot()
+	check(returning.challenges and returning.completed==5,"Legacy lake victories open the mills")
+	returning.action("map5")
+	check(returning.level==5 and not returning.campaign and returning.b.hero_kind==2 and returning.profile.best[4]==10,
+		"Idris and records survive the update")
+	returning.free()
 	file.clear()
 	file.set_value("game","muted",1)
 	file.set_value("game","hero",["bad"])

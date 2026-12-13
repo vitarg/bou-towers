@@ -7,15 +7,20 @@ extends RefCounted
 const Battle = preload("res://battle.gd")
 const Profile = preload("res://profile.gd")
 const RADIX := 22
+# Keep codes for the first five maps byte-for-byte identical. The sixth
+# map has ten lives. Its largest legal payload is below 62 million, so
+# a separate range still fits the eight body digits, with two for checks.
+const BASE_V1 := 10_000_000
+const BASE_V2 := 20_000_000
 const MAPS_V1 := 5
-const VERSION_BASE := 10_000_000
+const MAPS_V2 := 6
 
 static func _check(body: int) -> int:
 	# Detect typing mistakes, including transposed digits. This isn't authentication.
 	return 98 - (body * 100) % 97
 
 static func encode(completed: int, best: Dictionary) -> String:
-	if completed < 0 or completed > mini(MAPS_V1, Battle.STAGE_COUNT) or best.size() > completed:
+	if completed < 0 or completed > mini(MAPS_V2, Battle.STAGE_COUNT) or best.size() > completed:
 		return ""
 	for index in best:
 		if not index is int or index < 0 or index >= completed: return ""
@@ -25,7 +30,8 @@ static func encode(completed: int, best: Dictionary) -> String:
 	var payload := 0
 	for index in range(completed - 1, -1, -1):
 		payload = payload * RADIX + best.get(index, 0) + 1
-	var body := VERSION_BASE + payload
+	var body := (BASE_V1 if completed<=MAPS_V1 else BASE_V2) + payload
+	if body>=100_000_000: return ""
 	var digits := "%d%02d" % [body, _check(body)]
 	return digits.left(4) + "-" + digits.substr(4, 3) + "-" + digits.right(3)
 
@@ -36,20 +42,23 @@ static func decode(code: String) -> Dictionary:
 		if ch in " -\t\r\n": continue
 		if ch not in "0123456789": return {}
 		digits += ch
-	if digits.length() != 10 or digits[0] != "1": return {}
+	if digits.length() != 10 or digits[0] == "0": return {}
 	var body := digits.left(8).to_int()
 	if digits.right(2).to_int() != _check(body): return {}
-	var payload := body - VERSION_BASE
+	var extended := body>=BASE_V2
+	var limit := MAPS_V2 if extended else MAPS_V1
+	var payload := body - (BASE_V2 if extended else BASE_V1)
 	var completed := 0
 	var best := {}
 	while payload > 0:
-		if completed >= mini(MAPS_V1, Battle.STAGE_COUNT): return {}
+		if completed >= mini(limit, Battle.STAGE_COUNT): return {}
 		var hp := payload % RADIX - 1
 		if hp < 0 or hp > Battle.VILLAGE_HP[completed]: return {}
 		if hp > 0: best[completed] = hp
 		completed += 1
 		@warning_ignore("integer_division")
 		payload /= RADIX
+	if extended and completed!=MAPS_V2: return {}
 	return {"completed": completed, "best": best}
 
 ## Return {} on invalid input. No edits to the caller's state, even on failure.

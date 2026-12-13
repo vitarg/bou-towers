@@ -5,8 +5,9 @@ const Plans = preload("res://tests/battle_test.gd")
 const Scene = preload("res://main.tscn")
 const Valley = preload("res://tests/highland_test.gd")
 const Lake = preload("res://tests/lake_test.gd")
-const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS, Lake.PLAN]
-const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8), Lake.HERO_GOAL]
+const Mills = preload("res://tests/mill_test.gd")
+const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS, Lake.PLAN, Mills.PLAN]
+const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8), Lake.HERO_GOAL, Mills.HERO_GOAL]
 var path = "user://replay-%d.cfg" % OS.get_process_id()
 var game
 var failed = false
@@ -121,7 +122,8 @@ func run():
 	await boot()
 	check(game.completed==0 and not game.hud.hits.has("map1"),"Fresh profile")
 	await tap("challenges")
-	check(not game.hud.hits.has("map3") and not game.hud.hits.has("map4"),"Both challenges start locked")
+	check(not game.hud.hits.has("map3") and not game.hud.hits.has("map4") and not game.hud.hits.has("map5"),
+		"All challenges start locked")
 	await tap("chapters")
 	await tap("map0")
 	await tap("help")
@@ -156,11 +158,28 @@ func run():
 			await tap("heroes")
 			check(game.hud.hits.has("hero2")==(index==3),"Idris unlocks after Sharoy")
 			await tap("heroes")
+		if index==5:
+			var wheel = game.world.terrain.wheel
+			check(wheel!=null,"Watermill visible")
+			for i in game.b.map.pads.size():
+				await tap(i)
+				check(game.selected==i,"Mill pad %d reachable"%i)
+				await tap("close")
+			game.action("pause")
+			game._process(0.01)
+			var angle = wheel.rotation.z
+			await RenderingServer.frame_post_draw
+			check(is_equal_approx(angle,wheel.rotation.z),"Watermill follows pause")
+			game.action("pause")
+			game._process(0.01)
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			check(not is_equal_approx(angle,wheel.rotation.z),"Watermill restarts")
 		await play(index)
 		if failed: break
 		if index+1<game.LEVELS: await tap("next")
 	await boot()
-	check(game.hud.hits.has("map4"),"Both challenges unlocked")
+	check(game.hud.hits.has("map4") and game.hud.hits.has("map5"),"All challenges unlocked")
 	await tap("map4")
 	await tap(11)
 	await tap("build0")

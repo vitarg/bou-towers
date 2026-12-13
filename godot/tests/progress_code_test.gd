@@ -28,15 +28,20 @@ func round_trips():
 	check(Code.encode(5,RECORDS) == PERFECT, "Stable version 1 encoding")
 	check(Code.decode(" 1321 371 540\r\n") == {"completed":5, "best":RECORDS}, "ASCII separators")
 	check(Code.decode("1320597189").best == {0:20, 1:18, 3:14, 4:12}, "Sparse records")
-	for count in 6:
+	var all_records = RECORDS.duplicate()
+	all_records[5] = Battle.VILLAGE_HP[5]
+	var full := Code.encode(6,all_records)
+	check(full.length()==12 and Code.decode(full).best==all_records,"Ten digits for the maximum score")
+	check(Code.decode(PERFECT).completed==5,"Version 1 still unlocks the new map")
+	for count in 7:
 		for mask in 1 << count:
 			var best := {}
 			for index in count:
-				if mask & (1 << index): best[index] = RECORDS[index]
+				if mask & (1 << index): best[index] = all_records[index]
 			var code := Code.encode(count, best)
 			check(Code.decode(code) == {"completed":count,"best":best}, "Round trip sparse progress")
-	for i in 5:
-		for hp in range(1, RECORDS[i] + 1):
+	for i in 6:
+		for hp in range(1, all_records[i] + 1):
 			var score := {i:hp}
 			check(Code.decode(Code.encode(i+1,score)).best == score, "Every legal record")
 
@@ -46,10 +51,16 @@ func rejections():
 			# Valid checksums, invalid payloads: gap, 19 HP on map 1, sixth map, invalid high bits.
 			"1000-002-295", "1000-044-102", "1539-904-392", "1999-999-933"]:
 		check(Code.decode(bad).is_empty(), "Reject malformed or impossible progress")
-	for pair in [[-1,{}], [6,{}], [0,{0:1}], [1,{-1:1}], [1,{1:2}], [1,{"0":1}],
+	for pair in [[-1,{}], [7,{}], [0,{0:1}], [1,{-1:1}], [1,{1:2}], [1,{"0":1}],
 			[1,{0:0}], [1,{0:-1}], [1,{0:21}], [2,{1:19}], [1,{0:true}], [1,{0:1.0}]]:
 		check(Code.encode(pair[0],pair[1]) == "", "Reject impossible local data")
-	var digits := PERFECT.replace("-", "")
+	for body in [Code.BASE_V2, Code.BASE_V2+1, 99_999_999]:
+		check(Code.decode("%d%02d"%[body,Code._check(body)]).is_empty(),"Reject noncanonical extension")
+	check_typos(PERFECT)
+	check_typos(Code.encode(6,{5:1}))
+
+func check_typos(code: String):
+	var digits := code.replace("-", "")
 	for i in 10:
 		for digit in "0123456789":
 			if digit == digits[i]: continue

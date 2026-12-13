@@ -2,7 +2,7 @@ extends Node3D
 ## A single batched draw for scenery. Each billboard has its own phase, rate
 ## and size. Only the local clock changes after setup, so pausing freezes
 ## even the glints and firefly pulses without relying on engine-wide TIME.
-const COUNT := [46, 58, 174, 76, 57]
+const COUNT := [46, 58, 174, 76, 57, 78]
 const GLINTS := 66
 const MATERIAL_CODE := """
 shader_type spatial;
@@ -24,7 +24,14 @@ void vertex() {
 	float fade = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.76, 1.0, age));
 
 	vec2 coord = VERTEX.xy;
-	if (water > 0.5 && season == 4) {
+	if (water > 0.25 && water < 0.75) {
+		// Droplets kicked up on the downstream side of the wheel.
+		float arc = fract(phase + 1.7 * t);
+		VERTEX = vec3(-0.49 * arc, (1.3 + scale) * arc * (1.0 - arc), 0.23 * arc);
+		VERTEX += (INV_VIEW_MATRIX[0].xyz * coord.x + INV_VIEW_MATRIX[1].xyz * coord.y) *
+			vec3(0.055 + scale * 0.05);
+		tint = vec4(0.87, 1.0, 0.98, 1.0 - arc * arc);
+	} else if (water > 0.5 && season == 4) {
 		// Slow bands of reflected sky on still water.
 		float shine = sin(PI * fract(t * 0.43 + phase));
 		VERTEX = vec3(coord.x * (0.28 + scale * 0.45) + 0.11 * sin(wave), 0.0, coord.y * 0.108);
@@ -78,7 +85,7 @@ void fragment() {
 	float r = length(p);
 	float alpha = 1.0 - smoothstep(0.35, 1.0, r);
 	ALBEDO = tint.rgb;
-	if (water > 0.5) {
+	if (water > 0.75) {
 		alpha = 1.0 - smoothstep(0.65, 1.0, abs(p.y) + abs(p.x));
 	} else if (season == 1 || season == 4) {
 		alpha = 1.0 - smoothstep(0.78, 1.0, abs(p.x) + 0.96 * pow(abs(p.y),1.4));
@@ -95,20 +102,26 @@ void fragment() {
 var _material := ShaderMaterial.new()
 var _batch := MultiMeshInstance3D.new()
 var _clock := 0.0
+var _wheel: MeshInstance3D
 
 func setup(index: int, map: Dictionary, terrain = null) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99337 + index * 73
+	_wheel = terrain.wheel if index == 5 and terrain != null else null
 	var field := MultiMesh.new()
 	field.transform_format = MultiMesh.TRANSFORM_3D
 	field.use_custom_data = true
 	field.mesh = QuadMesh.new()
-	var water := GLINTS if index in [0,4] and terrain != null else 0
-	field.instance_count = COUNT[index] + water
+	var water := GLINTS if index in [0,4,5] and terrain != null else 0
+	field.instance_count = COUNT[index] + water + (26 if _wheel else 0)
 	for i in field.instance_count:
 		var pose := Transform3D.IDENTITY
 		var ripple := i < water
-		if ripple and index == 4:
+		var spray: bool = i >= COUNT[index] + water
+		if spray:
+			pose.origin = _wheel.basis * Vector3(-0.62,0,rng.randf_range(-.46,.46))
+			pose.origin += Vector3(_wheel.position.x,.07,_wheel.position.z)
+		elif ripple and index == 4:
 			var spot: Vector2 = terrain._lake_point(i % terrain.SHORE, sqrt(rng.randf()) * 0.81)
 			pose.origin = Vector3(spot.x,0.008,spot.y)
 		elif ripple:
@@ -127,7 +140,7 @@ func setup(index: int, map: Dictionary, terrain = null) -> void:
 				break
 			pose.origin = Vector3(p.x,0.0,p.y)
 		field.set_instance_transform(i,pose)
-		field.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),float(ripple)))
+		field.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),.5 if spray else float(ripple)))
 
 	if _batch.get_parent() == null:
 		add_child(_batch)
@@ -147,4 +160,5 @@ func set_paused(value: bool) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _wheel: _wheel.rotation.z = -_clock * .64
 	_material.set_shader_parameter("clock",_clock)

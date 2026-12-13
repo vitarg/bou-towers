@@ -1,22 +1,25 @@
 extends Node3D
 ## One static mesh for opaque scenery, one for contact shadows. The optional
-## ferry is separate so it can follow the banner across the lake.
+## ferry and waterwheel move independently of the scenery.
 
 const SUMMER := 0
 const AUTUMN := 1
 const WINTER := 2
 const DUSK := 3
 const SPRING := 4
-const LOAM := [Color("507642"), Color("825438"), Color("84a1c0"),Color("223154"),Color("3c825d")]
-const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff"),Color("327879"),Color("bfdc67")]
-const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5"),Color("69545d"),Color("d0c077")]
-const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82"),Color("a57368"),Color("e1b688")]
-const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b"),Color("6d6483"),Color("95928d")]
+const HARVEST := 5
+const Mill := preload("res://mill.gd")
+const LOAM := [Color("507642"), Color("825438"), Color("84a1c0"),Color("223154"),Color("3c825d"),Color("705646")]
+const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff"),Color("327879"),Color("bfdc67"),Color("bbba55")]
+const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5"),Color("69545d"),Color("d0c077"),Color("9f764b")]
+const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82"),Color("a57368"),Color("e1b688"),Color("de9662")]
+const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b"),Color("6d6483"),Color("95928d"),Color("968174")]
 const LIGHT := Vector3(-0.56, 0.67, 0.49)
 const CLEAR := Color(0,0,0,0)
 const TAU_6 := TAU / 6.0
 const SNOW := Color("f4faff")
 
+var wheel: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _season: int
 var _center: Vector2
@@ -42,6 +45,8 @@ func setup(index: int, map: Dictionary) -> void:
     _pads = map.pads
     _cache_distances()
     _meadow()
+    if _season==HARVEST:
+        _mark(Vector2(-13.7,-.12),2.64)
     if _season==SPRING:
         _lake()
     else:
@@ -52,14 +57,21 @@ func setup(index: int, map: Dictionary) -> void:
     _village()
     if _season==DUSK:
         _beacons()
+    if _season==HARVEST:
+        Mill.scenery(self)
+        Mill.fields(self)
     _woodland()
     _underbrush()
     _foothills()
     _bake(false)
     _shadows()
+    if _season==HARVEST:
+        Mill.mist(self)
     if _season==DUSK:
         _halos()
     _bake(true)
+    if _season==HARVEST:
+        wheel = Mill.make_wheel(self)
     _shadow_data.clear()
     _lights.clear()
     _garland.clear()
@@ -189,6 +201,9 @@ func _meadow() -> void:
             col = col.lerp(Color("233d47") if _season!=WINTER else Color("50678e"), smoothstep(0.0,1.42,edge)*.87)
             if _season==DUSK:
                 col=col.lerp(Color("181334"), smoothstep(.08,1.33,edge)*.87)
+            if _season==HARVEST:
+                var light := smoothstep(-11.,12.,x-z*.47)
+                col=col.lerp(Color("40304a"),.17*(1.-light)).lerp(Color("fdb352"),.15*light)
             row.append(Vector3(x,0,z))
             hues.append(col)
             if i>0 and not prev.is_empty():
@@ -229,6 +244,15 @@ func _crag(center: Vector3, size: Vector3, tint: Color, snowline: float, mist: f
             shaded = Color("20394a")
             col = col.lerp(Color("98acc4"),.35*frost)
             summit = summit.lerp(Color("f0f9ff"),.76*frost)
+        if _season==HARVEST:
+            var sunrise := smoothstep(-.7,1.67,level)*clampf(.81-power*.71,0,1)
+            shaded = Color("36263c")
+            col = Color("914f59").lerp(Color("ff9c62"),sunrise)
+            summit = Color("675678").lerp(Color("ffdb82"),sunrise)
+            if crown.z < -5.:
+                var dawn := smoothstep(-11.,12.,crown.x)
+                col = col.lerp(Color("ff9551"),smoothstep(.0,1.65,level)*(.29+.43*dawn))
+                summit = summit.lerp(Color("ffd577"),.49+.43*dawn)
         if _season==DUSK:
             var alpenglow := smoothstep(.72,4.4,crown.y) if crown.z < -2.0 else .09
             var rose := clampf((power+.36)*.91+.26, .0,1.0)*alpenglow
@@ -257,11 +281,14 @@ func _ridges() -> void:
         var z := _rand(-11.1,-9.71)
         var r := _rand(1.7,3.8)
         var h := _rand(2.6,6.9) * (1.0 if _season!=AUTUMN else .70)
+        if _season==HARVEST:
+            h*=.61
+            z+=.71
         if _season==SPRING:
             h*=.58
             z+=.58
         var hue := Color("506472").lerp(Color("c3beb4"),_rand(.12,.79))
-        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7,3.6,1.85][_season],.28)
+        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7,3.6,1.85,4.2][_season],.28)
         _ao(x,z+1.47,3.5,.48)
     for i in range(-14,15):
         for side in [-1.0,1.0]:
@@ -276,9 +303,15 @@ func _river_x(z: float) -> float:
         return 12.13+3.33*exp(-pow((z-1.6)/3.38,2))+.30*cos(z*.84)
     if _season==DUSK:
         return -12.32+.54*sin(z*.85)-.56*cos(z*.65+1.07)-.65*exp(-pow((z-2.7)/1.8,2))
+    if _season==HARVEST:
+        # The mill race cuts across the valley between the two bridges.
+        var d := z-Mill.HUB.z
+        return Mill.HUB.x - 1.23*sin(d*1.31)*exp(-d*d*.32) + .32*sin(.68*d)
     return -12.10+0.66*sin(z*.85)-.62*cos(z*.65+1.07)-.37*exp(-pow((z+.55)/2.3,2))
 
 func _half_width(z: float) -> float:
+    if _season==HARVEST:
+        return 1.07 + .49*exp(-pow(z-Mill.HUB.z,2)*2.1) + .065*sin(2.6*z)
     return 1.02+.11*sin(z*1.46)+.085*cos(z*2.7)+.12*smoothstep(-5,7,z)
 
 func _bank(x: float, z: float) -> float:
@@ -298,6 +331,9 @@ func _river() -> void:
     if _season==DUSK:
         deep=Color("155092")
         shallows=Color("19cabb")
+    if _season==HARVEST:
+        deep=Color("116084")
+        shallows=Color("39c3b4")
     for iz in range(-37,39):
         var z := iz*.34
         var half := _half_width(z)
@@ -508,6 +544,8 @@ func _pine(p: Vector3,h: float) -> void:
         base=base.lerp(Color("166d70"),.51)
     if _season==DUSK:
         base=base.lerp(Color("00557f"),.61)
+    if _season==HARVEST:
+        base=base.lerp(Color("233852"),.50)
     var phase := _rand(-PI,PI)
     base = _shade(base,_edge_light(p.x,p.z))
     var top := _shade(base,1.23)
@@ -558,6 +596,8 @@ func _tree(x: float,z: float,h: float,broad: bool) -> void:
     if _season==SPRING:
         _blossom(p,h)
         return
+    if _season==HARVEST:
+        leafy=Color("b34e2c").lerp(Color("f79f39"),_rng.randf())
     leafy=_shade(leafy,_edge_light(x,z))
     for i in 3:
         var offset := Vector3((i-1)*.178,.25+(.15 if i==1 else 0),_rand(-.16,.16))
@@ -575,7 +615,7 @@ func _woodland() -> void:
             if _rng.randf()>density*1.10+.074:
                 continue
             var h := _rand(.92,2.14)+density*_rand(.47,1.74)
-            var broad: bool = _rng.randf() < [.17,.54,.0,.27,.39][_season]
+            var broad: bool = _rng.randf() < [.17,.54,.0,.27,.39,.2][_season]
             var r := h*(.35 if broad else .24)
             if not _free(x,z,r) or not _free(x,z-h*.36,r) or not _free(x,z-h*.62,r*.36):
                 continue
@@ -595,11 +635,11 @@ func _underbrush() -> void:
             if r>.20:
                 _stone(x+r,z+r*.61,r*.51,BOULDER[_season])
         else:
-            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489"),Color("6b3976"),Color("73ae47")][_season]
+            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489"),Color("6b3976"),Color("73ae47"),Color("bc712d")][_season]
             _ao(x,z,r*1.8,.47)
             _lump(Vector3(x,0,z),Vector3(r,r*1.39,r),leaf,_season==WINTER)
             _lump(Vector3(x+r*.61,0,z+r*.54),Vector3(r*.61,r*.89,r*.52),leaf.lightened(.11),_season==WINTER)
-    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0"),Color("7ad4c0"),Color("e6f290")][_season]
+    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0"),Color("7ad4c0"),Color("e6f290"),Color("eeb345")][_season]
     for i in 2600:
         var x := _rand(-17.5,17.5)
         var z := _rand(-10,11.11)

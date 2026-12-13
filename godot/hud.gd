@@ -110,7 +110,7 @@ func wave_bar(b):
 		hits.start = start_zone
 
 func entrance(j):
-	if game.level==4: return t("north" if j==0 else "south")
+	if game.level in [4,5]: return t("north" if j==0 else "south")
 	if game.level==3: return t("west" if j==0 else "east")
 	return t("pass" if j==0 else "ford")
 
@@ -207,7 +207,7 @@ func outcome(b):
 	banner(p-Vector2(0,231))
 	var win = b.state=="won"
 	var next = win and game.level+1 < game.LEVELS
-	var heading = ["victory","victory","final","valleyWin","lakeWin"][game.level] if win else "lost"
+	var heading = ["victory","victory","final","valleyWin","lakeWin","millWin"][game.level] if win else "lost"
 	label(p-Vector2(0,150),t(heading),40,CREAM,618,true)
 	var line = t("map%d"%game.level)
 	if not win: line+="   ·   %s %d / %d"%[t("wave"),b.wave,b.wave_count]
@@ -224,7 +224,7 @@ func outcome(b):
 			if j: divider(pt-Vector2(75,0),48)
 			label(pt-Vector2(0,17),t(captions[j]),17,MINT if j==1 else FADE,135)
 			label(pt+Vector2(0,16),values[j],25,MINT if j==1 else CREAM,130)
-		var summary = [t("unlocked")+" · "+t("hero"),t("unlocked")+" · "+t("leyla"),t("extra"),t("lakeOpen"),t("saved")][game.level]
+		var summary = [t("unlocked")+" · "+t("hero"),t("unlocked")+" · "+t("leyla"),t("extra"),t("lakeOpen"),t("millOpen"),t("saved")][game.level]
 		if not game.first_win: summary = t("saved")
 		if game.save_error: summary = t("nosave")
 		label(p+Vector2(0,48),summary,21,CREAM,619)
@@ -307,7 +307,8 @@ func miniature(p,i):
 		[Color("feb669"),Color("965846"),Color("dc722a"),Color("76392c")],
 		[Color("9fb9dc"),Color("617799"),Color("d4e5f3"),Color("365276")],
 		[Color("504267"),Color("623957"),Color("1e5352"),Color("081f32")],
-		[Color("87d3dd"),Color("516d8c"),Color("90bc5d"),Color("237460")]][i]
+		[Color("87d3dd"),Color("516d8c"),Color("90bc5d"),Color("237460")],
+		[Color("ffa870"),Color("665586"),Color("e1ac45"),Color("4a5650")]][i]
 	cut(Rect2(p,Vector2(111,72)),6,colors[0],BRASS,1)
 	draw_circle(p+Vector2(83,18),10,Color("ffeaaf"),true,-1,true)
 	shape(p,[0,45,20,20,33,32,54,9,91,43,103,30,111,39,111,61,0,61],colors[1])
@@ -327,6 +328,14 @@ func miniature(p,i):
 	shape(p,[56,59,60,35,72,35,76,59],Color("ffe0ac"))
 	shape(p,[57,35,66,25,75,35],RED)
 	shape(p,[63,59,63,51,66,48,69,51,69,59],colors[3])
+	if i==5:
+		shape(p,[0,55,33,51,59,61,97,56,111,59,111,66,106,72,5,72,0,66],Color("207883"))
+		var hub = p+Vector2(49,51)
+		draw_circle(hub,17,INK,true,-1,true)
+		draw_arc(hub,14,0,TAU,32,GOLD,3,true)
+		for j in 8:
+			draw_line(hub,hub+Vector2.from_angle(j*PI/4)*15,BRASS,2.4,true)
+		draw_circle(hub,4,CREAM,true,-1,true)
 	if i==3:
 		draw_circle(p+Vector2(87,15),8,colors[0],true,-1,true)
 		for j in 6:
@@ -365,6 +374,8 @@ func map_select():
 		var color = DARK if current else (FADE if locked else CREAM)
 		label(p+Vector2(-190,-15),t("map%d"%i),25,color,421,true,0)
 		var caption = t("desc%d"%i)
+		if locked and game.challenges:
+			caption = t(["challengeLock","lakeLock","millLock"][i-game.CHAPTERS])
 		var live = game.paused_battle(i)
 		var resume = game.saves.has(i) or live!=null
 		if resume:
@@ -383,10 +394,6 @@ func map_select():
 		else:
 			draw_polyline(PackedVector2Array([edge+Vector2(-13,0),edge+Vector2(-4,10),edge+Vector2(14,-12)]),GOLD,5,true)
 		if not locked: hits["map%d"%i] = rect
-	if game.challenges:
-		var hint = "challengeLock" if game.completed<game.CHAPTERS else ("lakeLock" if game.completed==3 else "lakeGoal")
-		rule(c+Vector2(0,139),246)
-		label(c+Vector2(0,177),t(hint),21,CREAM,651)
 	button("language",c+Vector2(209,263),Vector2(216,56),t("language"))
 	draw_sound(c+Vector2(-279,263))
 	label(c+Vector2(-193,263),t("sound"),19,CREAM,110)

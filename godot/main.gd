@@ -201,13 +201,15 @@ func action(key):
 		if not choosing and not resetting and not help_page: return
 	var purchased = false
 	if key != "jump": aiming = false
-	match key:
+	var map_key = key.begins_with("map") and key.substr(3).is_valid_int()
+	match "map" if map_key else key:
 		"chapters", "challenges":
 			if not campaign: return
 			challenges = key=="challenges"
-		"map0", "map1", "map2", "map3", "map4":
-			var index = int(key[-1])
-			if index >= LEVELS or index > completed: return
+		"map":
+			if not map_key: return
+			var index = int(key.substr(3))
+			if index<0 or index>=LEVELS or index>completed: return
 			return_to_map(index)
 		"language":
 			language = (language+1)%3
@@ -268,7 +270,7 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
-	if key in ["map0","map1","map2","map3","map4","again","next","retry"]:
+	if map_key or key in ["again","next","retry"]:
 		if save_error: message("nosave")
 		elif toast=="" and not b.paused:
 			if level > 0: message(hud.HEROES[b.hero_kind].name+"Hint")

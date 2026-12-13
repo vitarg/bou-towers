@@ -8,6 +8,7 @@ const AMBIENCE := [
 	preload("res://sounds/pass.wav"),
 	preload("res://sounds/dusk.wav"),
 	preload("res://sounds/lake.wav"),
+	preload("res://sounds/mill.wav"),
 ]
 
 # Stream, volume in dB and minimum gap in real milliseconds. Keeping limits
