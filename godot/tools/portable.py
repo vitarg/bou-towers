@@ -1,4 +1,4 @@
-"""Pack a single-threaded Godot 4.7 Web export for offline desktop play."""
+"""Pack a single-threaded Godot 4.8 Web export for offline desktop play."""
 import argparse
 from base64 import b64encode
 from pathlib import Path

@@ -1,4 +1,4 @@
-# Горные башни · Godot 4
+# Горные башни · Godot 4.8
 
 Защитите горный аул в трёх главах кампании и трёх дополнительных испытаниях. Всего 45 волн, четыре обычных вида противников и вожаки. После победы в Аргунском ущелье открываются Веденские леса и герой Зелимхан.
 
@@ -130,7 +130,7 @@
 
 Профиль относится к текущему пользователю системы. В Linux он хранится в `$XDG_DATA_HOME/godot/app_userdata/Bou Towers/campaign.cfg` (обычно `~/.local/share/godot/app_userdata/Bou Towers/campaign.cfg`), в Windows — в `%APPDATA%\Godot\app_userdata\Bou Towers\campaign.cfg`. Сохранения из браузера автоматически не переносятся.
 
-Для сборки обеих версий на Linux нужны Godot 4.7.2 Standard, [стандартные шаблоны экспорта той же версии](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable), `tar`, `gzip` и `zip`. В редакторе откройте «Управление шаблонами экспорта» и установите `Godot_v4.7.2-stable_export_templates.tpz`. Запустите из каталога `godot/` следующую команду.
+Для сборки обеих версий на Linux нужны Godot 4.8 Standard, [стандартные шаблоны экспорта той же версии](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable), `tar`, `gzip` и `zip`. В редакторе откройте «Управление шаблонами экспорта» и установите `Godot_v4.8-stable_export_templates.tpz`. Запустите из каталога `godot/` следующую команду.
 
 ```sh
 ./build-desktop.sh
@@ -140,9 +140,9 @@
 
 ## macOS
 
-Архив Bou Towers Universal содержит одно приложение для Apple Silicon и Intel. По данным Info.plist минимальная версия для Apple Silicon — macOS 13, для Intel — macOS 11. Распакуйте архив целиком. Тестовая сборка содержит локальную подпись ad hoc, без Developer ID и нотариализации. Система может заблокировать запуск. Проверка структуры приложения в Linux не подтверждает запуск на macOS.
+Архив Bou Towers Universal содержит одно приложение для Apple Silicon и Intel. По данным Info.plist минимальная версия для Apple Silicon — macOS 13, для Intel — macOS 11. Распакуйте архив целиком. Тестовая сборка содержит локальную подпись ad hoc, без Developer ID и нотариализации. Система может заблокировать запуск. Сборка проверена на Apple Silicon.
 
-Для подготовки архива в Linux установите стандартные шаблоны экспорта Godot 4.7.2 и утилиту `zip`. Из каталога `godot/` выполните `./build-macos.sh`. Архив с игрой и лицензионными уведомлениями появится в папке `../dist/desktop/`.
+Для подготовки архива в Linux или macOS установите стандартные шаблоны экспорта Godot 4.8 и утилиту `zip`. Из каталога `godot/` выполните `./build-macos.sh`. Архив с игрой и лицензионными уведомлениями появится в папке `../dist/desktop/`.
 
 ## Android
 
@@ -150,7 +150,7 @@
 
 Профиль хранится в данных приложения. **Удаление приложения стирает локальные данные.** Перед удалением запишите [код игры](#перенос-прогресса). Пакет `org.boutowers.playtest` подписан временным отладочным ключом. Для установки обновления поверх старой версии Android требует тот же ключ. У сборок из разных окружений подписи могут отличаться.
 
-Для сборки нужны Godot 4.7.2 Standard, шаблон `android_debug.apk` той же версии, Java и Android SDK с `adb` и `apksigner`. Укажите пути к Java SDK и Android SDK в настройках редактора. Пресет использует готовый шаблон без Gradle. Для проверки добавьте каталог Android Build Tools в PATH. Команды запускаются из `godot/`.
+Для сборки нужны Godot 4.8 Standard, шаблон `android_debug.apk` той же версии, Java и Android SDK с Platform Tools и Build Tools 36.1.0. Укажите пути к Java SDK и Android SDK в настройках редактора. Пресет использует готовый шаблон без Gradle. Для проверки добавьте каталог `build-tools/36.1.0` из Android SDK в PATH. Команды запускаются из `godot/`.
 
 ```sh
 ./build-android.sh
@@ -164,7 +164,15 @@ zipalign -c -p 4 ../dist/android/Bou-Towers-arm64-debug.apk
 
 ## Запуск из исходников
 
-Проверено на Godot 4.7.2 Standard. Все команды ниже выполняются в каталоге `godot/`. Для запуска в редакторе откройте `project.godot`. Node.js не нужен.
+Проверено на Godot 4.8 Standard. Все команды ниже выполняются в каталоге `godot/`. Для запуска в редакторе откройте `project.godot`. Node.js не нужен.
+
+На macOS, если редактор установлен в `/Applications` и команда `godot` недоступна, добавьте его в путь для текущего терминала. Это также позволит запускать `./check.sh` и скрипты сборки.
+
+```sh
+export PATH="/Applications/Godot.app/Contents/MacOS:$PATH"
+```
+
+При первом запуске импортируйте ресурсы. В дальнейшем достаточно команды `godot`.
 
 ```sh
 godot --headless --import

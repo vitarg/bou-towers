@@ -37,18 +37,6 @@ func _initialize():
 	quit()
 
 func save_tower(tower: MeshInstance3D, path: String) -> Error:
-	# Godot 4.7.2 enables COLOR_0 only after reading the first primitive.
-	# Split off the plinth using the same paint material, so both keep their colors.
-	var mesh := ArrayMesh.new()
-	var paint := tower.mesh.surface_get_arrays(0)
-	var indices: PackedInt32Array = paint[Mesh.ARRAY_INDEX]
-	for part in [indices.slice(0,36),indices.slice(36)]:
-		paint[Mesh.ARRAY_INDEX]=part
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,paint)
-		mesh.surface_set_material(mesh.get_surface_count()-1,tower.mesh.surface_get_material(0))
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,tower.mesh.surface_get_arrays(1))
-	mesh.surface_set_material(2,tower.mesh.surface_get_material(1))
-	tower.mesh=mesh
 	var scene := Node3D.new()
 	scene.add_child(tower)
 	tower.owner=scene
