@@ -1,13 +1,8 @@
-extends "res://painter.gd"
+extends "res://hero_ui.gd"
 
 const TOWER = [preload("res://icons/tower0.png"), preload("res://icons/tower1.png"), preload("res://icons/tower2.png")]
 const UNITS = [preload("res://icons/unit0.png"), preload("res://icons/unit1.png"), preload("res://icons/unit2.png"), preload("res://icons/unit3.png"), preload("res://icons/unit4.png")]
 const TINT = [Color("245453"),Color("692f2d"),Color("714921")]
-var game
-
-func t(key):
-	return game.t(key)
-
 func _draw():
 	hits.clear()
 	barriers.clear()
@@ -26,7 +21,7 @@ func _draw():
 	header(b)
 	wave_bar(b)
 	if game.level>0 and game.selected<0 and not b.paused: skills(b)
-	if game.aiming: notice(t("move") if game.toast == "" else t(game.toast))
+	if game.aiming: notice(t("mistPoint" if b.hero_kind else "move") if game.toast == "" else t(game.toast))
 	if game.selected >= 0:
 		shop(b,game.selected)
 	if game.toast != "" and not game.aiming:
@@ -35,6 +30,7 @@ func _draw():
 	if b.state in ["won","lost"]: outcome(b)
 	if game.dialog == "help": help()
 	if game.dialog == "report": report(b)
+	if game.dialog == "heroes": hero_select(b)
 
 func header(b):
 	panel(Rect2(24,18,350,72))
@@ -209,6 +205,7 @@ func outcome(b):
 	var summary = "%s %d / %d" % [t("wave"),b.wave,b.wave_count]
 	if win:
 		summary = t("unlocked")+" · "+t("hero") if game.level==0 else t("saved")
+		if game.level==1: summary = t("unlocked")+" · "+t("leyla")
 		if game.level==2: summary = t("extra")
 		if game.save_error: summary = t("nosave")
 	label(p+Vector2(0,34),summary,20,CREAM,492)
@@ -230,50 +227,10 @@ func help():
 	rule(p+Vector2(0,91-h),218)
 	for i in rows:
 		var tint = CREAM if i < 4 else GOLD
-		label(p+Vector2(0,126-h+i*50),t("infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)),24,tint,923)
+		var key = "infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)
+		if i>3 and game.b.hero_kind: key = "leyla%d"%i
+		label(p+Vector2(0,126-h+i*50),t(key),24,tint,923)
 	button("help",p+Vector2(0,h-59),Vector2(220,65),t("close"),true)
-
-func hero_marker(b):
-	# A heraldic standard remains legible over both trees and snow.
-	var p = game.world.project(b.hero,0.2)
-	var mark = Color("7df4ab") if b.boost<=0 else GOLD
-	if not game.target.is_equal_approx(b.hero):
-		var dest = game.world.project(game.target)
-		draw_dashed_line(p,dest,mark,3,7,true,true)
-		draw_arc(dest,13,0,TAU,32,INK,5,true)
-		draw_arc(dest,13,0,TAU,32,mark,3,true)
-	draw_circle(p,19,Color("082f2db3"))
-	draw_arc(p,18,0,TAU,48,mark,3,true)
-	draw_line(p,p-Vector2(0,58),INK,6,true)
-	draw_line(p,p-Vector2(0,58),GOLD,3,true)
-	shape(p,[0,-55,35,-55,27,-42,35,-29,0,-29],GOLD)
-	shape(p,[2,-53,31,-53,24,-42,31,-31,2,-31],Color("08705c"))
-	gem(p+Vector2(13,-42),7,mark)
-	gem(p+Vector2(13,-42),3,SLATE)
-	gem(p-Vector2(0,59),5)
-
-func skills(b):
-	var c = Vector2(size.x/2+47,size.y-63)
-	for j in 2:
-		var p = c+Vector2(-93+186*j,0)
-		var key = "boost" if j==0 else "jump"
-		var ready = b.state=="active" and b.cooldowns[j]<=0 and not b.paused
-		var rect = Rect2(p-Vector2(88,39),Vector2(176,78))
-		var lit = (j==1 and game.aiming) or (j==0 and b.boost>0)
-		panel(rect,false,Color("106656") if lit else SLATE)
-		label(p-Vector2(0,17),t(key),18,CREAM if ready or lit else FADE,158)
-		if b.cooldowns[j]>0:
-			label(p+Vector2(0,11),ceili(b.cooldowns[j]),18,GOLD,100)
-			var part = 1.0-b.cooldowns[j]/b.COOLDOWN[j]
-			draw_rect(Rect2(rect.position+Vector2(12,65),Vector2(152*part,4)),GOLD)
-		elif j==0:
-			for i in [-1,0,1]:
-				shape(p+Vector2(i*12,13),[-6,-10,0,-10,7,0,0,10,-6,10,1,0],GOLD if ready else FADE)
-		else:
-			var color = GOLD if ready else FADE
-			shape(p+Vector2(0,13),[-20,10,-5,-12,1,-4,7,-10,21,10],color)
-			shape(p+Vector2(0,13),[-12,10,-4,0,0,6,6,-3,14,10],SLATE)
-		hits[key]=rect
 
 func miniature(p,i):
 	var colors = [
@@ -338,7 +295,8 @@ func map_select():
 	draw_sound(c+Vector2(-279,263))
 	label(c+Vector2(-193,263),t("sound"),19,CREAM,110)
 	hits.sound = Rect2(c+Vector2(-316,234),Vector2(177,58))
-	label(c+Vector2(-14,264),"%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS],18,FADE,201)
+	var summary = "%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS]
+	label(c+Vector2(-14,264),t("nosave") if game.save_error else summary,18,Color("ff9880") if game.save_error else FADE,211)
 
 func draw_sound(p):
 	hits.sound = Rect2(p-Vector2(32,32),Vector2(64,64))

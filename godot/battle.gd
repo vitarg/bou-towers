@@ -18,6 +18,10 @@ const HEALTH := [72, 53, 162, 119, 1900]
 const LEAK := [1, 1, 2, 2, 8]
 const COOLDOWN := [24.0, 16.0]
 const BOOST_TIME := 6.0
+const LEYLA := 1
+const POST_TIME := 6.0
+const MIST_TIME := 5.0
+const MIST_RADIUS := 3.2
 
 # Each group gives kind, route index, first second, count, interval in seconds.
 const SUMMER := [
@@ -79,6 +83,17 @@ var events: Array[Dictionary] = []
 var hero := Vector2.ZERO
 var cooldowns := [0.0, 0.0]
 var boost := 0.0
+var hero_kind := 0
+var posts := PackedVector2Array()
+var post_anchor := Vector2.ZERO
+var mist := Vector2.ZERO
+
+# Cooldowns are the only clocks for the support skills. Quantizing to the
+# simulation step keeps the pulse cadence exact after a checkpoint reload.
+var post_time: float:
+	get: return _support_ticks(0, POST_TIME) * STEP
+var mist_time: float:
+	get: return _support_ticks(1, MIST_TIME) * STEP
 
 var _stage: int
 var _waves: Array
@@ -90,7 +105,7 @@ var _total_ticks := 0
 var _hero_goal := Vector2.ZERO
 var _hero_wait := 0
 
-func _init(index: int) -> void:
+func _init(index: int, kind := 0) -> void:
 	_stage = index
 	map = Maps.get_map(index)
 	gold = [260, 360, 480, 440][index]
@@ -98,6 +113,7 @@ func _init(index: int) -> void:
 	hp = max_hp
 	_waves = [SUMMER, AUTUMN, WINTER, DUSK][index]
 	if _stage > 0:
+		hero_kind = LEYLA if kind == LEYLA else 0
 		hero = [Vector2(9.8, 2.3), Vector2(-10.1, 2.0), Vector2(0, 1.45)][index-1]
 		_hero_goal = hero
 	wave_count = _waves.size()
@@ -215,12 +231,17 @@ func _spawn(entry: Dictionary) -> void:
 		"hp": health, "max_hp": health, "slow": 0.0, "pace": 1.0,
 	})
 
-func _advance(enemy: Dictionary) -> bool:
+func _advance(enemy: Dictionary, mist_active := false) -> bool:
 	var path: PackedVector2Array = map.paths[enemy.route]
 	var distance: float = SPEED[enemy.kind] * STEP
+	var pace := 1.0
 	if enemy.slow > 0.0:
 		enemy.slow = _decay(enemy.slow)
-		distance *= enemy.pace
+		pace = enemy.pace
+	if mist_active and mist.distance_squared_to(enemy.pos) <= MIST_RADIUS * MIST_RADIUS:
+		# Only the strongest effect applies. Mist leaves tower slow timers intact.
+		pace = minf(pace, 0.8 if enemy.kind == 4 else 0.5)
+	distance *= pace
 	enemy.remaining -= distance
 	var segment: int = enemy.segment
 	var pos: Vector2 = enemy.pos
@@ -280,12 +301,31 @@ func move_hero(pos: Vector2) -> bool:
 	_hero_goal = pos.clamp(Vector2(-16, -8), Vector2(16, 8))
 	return true
 
+func _support_ticks(skill: int, duration: float) -> int:
+	if hero_kind != LEYLA: return 0
+	return maxi(0, roundi((duration + cooldowns[skill] - COOLDOWN[skill]) / STEP))
+
+func summon_posts(center: Vector2) -> void:
+	post_anchor = center
+	# Near the edge turn one post inwards, keeping both distinct and on-map.
+	var inward := Vector2(0, -1.6 if center.y > 0 else 1.6)
+	var left := Vector2.LEFT * 1.6 if center.x >= -14.4 else inward
+	var right := Vector2.RIGHT * 1.6 if center.x <= 14.4 else inward
+	posts = PackedVector2Array([center + left, center + right])
+
 func use_skill(i: int, pos: Vector2) -> bool:
 	if _stage == 0 or state != "active" or paused:
 		return false
 	if i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0:
 		return false
-	if i == 0:
+	if hero_kind == LEYLA:
+		if i == 0:
+			summon_posts(hero)
+		else:
+			if not pos.is_finite() or absf(pos.x)>16 or absf(pos.y)>8:
+				return false
+			mist = pos
+	elif i == 0:
 		boost = BOOST_TIME
 	else:
 		if not move_hero(pos):
@@ -300,6 +340,14 @@ static func _decay(seconds: float) -> float:
 	return 0.0 if seconds <= STEP + 1.0e-8 else seconds - STEP
 
 func _hero_action() -> void:
+	if not posts.is_empty():
+		var ticks := _support_ticks(0, POST_TIME)
+		if ticks % 60 == 0:
+			for post in posts:
+				_pulse(post,HERO,1)
+		if ticks <= 1:
+			posts.clear()
+			post_anchor = Vector2.ZERO
 	for i in cooldowns.size():
 		cooldowns[i] = _decay(cooldowns[i])
 	_hero_wait = maxi(_hero_wait - (2 if boost > 0.0 else 1), 0)
@@ -322,6 +370,7 @@ func tick() -> void:
 	_total_ticks += 1
 	time = _total_ticks * STEP
 	_tower_actions()
+	var mist_active := hero_kind == LEYLA and mist_time > 0.0
 	if _stage > 0:
 		_hero_action()
 	for i in range(enemies.size() - 1, -1, -1):
@@ -330,7 +379,7 @@ func tick() -> void:
 			enemies.remove_at(i)
 			kills += 1
 			events.append({"type": "kill", "pos": enemy.pos})
-		elif _advance(enemy):
+		elif _advance(enemy,mist_active):
 			enemies.remove_at(i)
 			hp = maxi(0, hp - LEAK[enemy.kind])
 			events.append({"type": "leak", "pos": enemy.pos})

@@ -15,6 +15,7 @@ var aiming = false
 var target = Vector2.ZERO
 var b
 var language = 0
+var hero_choice = 0
 var muted = false
 var audio
 var fresh = true
@@ -55,6 +56,8 @@ func _ready():
 		if value is int: language = clampi(value,0,2)
 		value = prefs.get_value("game","muted",false)
 		if value is bool: muted = value
+		value = prefs.get_value("game","hero",0)
+		if value is int and value==Battle.LEYLA and completed>=2: hero_choice=Battle.LEYLA
 		for i in mini(completed+1,LEVELS):
 			var data = prefs.get_value("waves",str(i),{})
 			var restored = Checkpoint.restore(data,completed)
@@ -72,6 +75,7 @@ func save():
 	prefs.set_value("game","completed",completed)
 	prefs.set_value("game","language",language)
 	prefs.set_value("game","muted",muted)
+	prefs.set_value("game","hero",hero_choice)
 	for i in saves:
 		prefs.set_value("waves",str(i),saves[i])
 	# Write completely before replacing the previous profile.
@@ -108,7 +112,7 @@ func load_map(index, restored = {}):
 	dialog = ""
 	aiming = false
 	level = index
-	b = Battle.new(index) if restored.is_empty() else restored.battle
+	b = Battle.new(index, hero_choice if completed>=2 else 0) if restored.is_empty() else restored.battle
 	world = World.new()
 	add_child(world)
 	world.setup(index, b)
@@ -134,7 +138,9 @@ func sound(key, pan=0.0):
 	if audio: audio.play_fx(key,pan)
 
 func action(key):
-	if key == "block" or (dialog != "" and dialog != key): return
+	if key == "block": return
+	if dialog != "" and dialog != key:
+		if dialog!="heroes" or key not in ["hero0","hero1"]: return
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
@@ -160,6 +166,18 @@ func action(key):
 		"again":
 			if saves.erase(level): save()
 			load_map(level)
+		"heroes":
+			if level==0 or b.wave!=1 or b.state!="ready": return
+			dialog = "heroes" if dialog=="" else ""
+		"hero0", "hero1":
+			if dialog!="heroes" or b.wave!=1 or b.state!="ready" or level==0: return
+			var choice = int(key[-1])
+			if choice==Battle.LEYLA and completed<2: return
+			hero_choice = choice
+			b.hero_kind = choice
+			dialog = ""
+			message("leylaHint" if choice else "heroHint")
+			remember_wave()
 		"boost":
 			if b.use_skill(0,b.hero): sound("skill")
 		"jump":
@@ -181,8 +199,9 @@ func action(key):
 		"sell": purchased = b.sell(selected)
 		_: return
 	if key in ["map0","map1","map2","map3","again","next","retry"] and not b.paused:
-		if toast=="":
-			if level > 0: message("heroHint")
+		if save_error: message("nosave")
+		elif toast=="":
+			if level > 0: message("leylaHint" if b.hero_kind else "heroHint")
 			elif completed==0: message("hint")
 		if audio: audio.setup(level)
 	if audio:
@@ -212,7 +231,7 @@ func tap(point):
 			return
 		if b.use_skill(1,spot):
 			toast = ""
-			target = b.hero
+			if not b.hero_kind: target = b.hero
 			sound("skill")
 		aiming = false
 		hud.queue_redraw()
@@ -323,6 +342,7 @@ func advance(delta):
 		while elapsed >= Battle.STEP:
 			b.tick()
 			elapsed -= Battle.STEP
+		if b.hero.is_equal_approx(target): remember_wave()
 		return true
 	if b.state != "active": return false
 	var before = b.gold

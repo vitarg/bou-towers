@@ -3,7 +3,9 @@ extends RefCounted
 ## A checkpoint contains a preparation phase only. Static level data, pending
 ## events, enemies and profile preferences never cross this boundary.
 const Battle = preload("res://battle.gd")
-const VERSION = 1
+# Version 1 stores only motion and timers. Version 2 appends the hero ID
+# and two cast locations. Timers determine which effects are still active.
+const VERSION = 2
 const FIELDS = ["version","index","wave","hp","gold","kills","ticks","hero_wait"]
 
 static func capture(b: Battle, index: int, target: Vector2) -> Dictionary:
@@ -17,7 +19,8 @@ static func capture(b: Battle, index: int, target: Vector2) -> Dictionary:
 		towers.append([pad,t.kind,t.level,t.wait])
 	# Retain exact float bits across a text ConfigFile round trip.
 	var motion := PackedFloat64Array([b.hero.x,b.hero.y,target.x,target.y,
-		b.boost,b.cooldowns[0],b.cooldowns[1]]).to_byte_array()
+		b.boost,b.cooldowns[0],b.cooldowns[1],b.hero_kind,
+		b.post_anchor.x,b.post_anchor.y,b.mist.x,b.mist.y]).to_byte_array()
 	var data := {
 		"version": VERSION, "index": index, "wave": b.wave, "hp": b.hp, "gold": b.gold,
 		"kills": b.kills, "ticks": b._total_ticks, "hero_wait": b._hero_wait,
@@ -39,10 +42,11 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 		return {}
 	for key in FIELDS:
 		if not data.get(key) is int: return {}
-	if data.version != VERSION or data.index < 0 or data.index >= Battle.STAGE_COUNT \
+	if data.version not in [1,VERSION] or data.index < 0 or data.index >= Battle.STAGE_COUNT \
 			or data.index > unlocked_max_index:
 		return {}
-	if not data.get("motion") is PackedByteArray or data.motion.size() != 7*8 \
+	var fields := 7 if data.version == 1 else 12
+	if not data.get("motion") is PackedByteArray or data.motion.size() != fields*8 \
 			or not data.get("towers") is Array or not data.get("checksum") is String:
 		return {}
 	var b := Battle.new(data.index)
@@ -65,9 +69,17 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 	var motion: PackedFloat64Array = data.motion.to_float64_array()
 	for value in motion:
 		if not is_finite(value): return {}
+	if data.version == 1: motion.append_array(PackedFloat64Array([0,0,0,0,0]))
 	var hero := Vector2(motion[0],motion[1])
 	var target := Vector2(motion[2],motion[3])
-	for pos in [hero,target]:
+	var anchor := Vector2(motion[8],motion[9])
+	var mist := Vector2(motion[10],motion[11])
+	if motion[7] == Battle.LEYLA:
+		if data.index == 0 or unlocked_max_index < 2 or motion[4] != 0: return {}
+		b.hero_kind = Battle.LEYLA
+	elif motion[7] != 0 or anchor != Vector2.ZERO or mist != Vector2.ZERO:
+		return {}
+	for pos in [hero,target,anchor,mist]:
 		if absf(pos.x)>16 or absf(pos.y)>8: return {}
 	if data.hero_wait < 0 or data.hero_wait > 32: return {}
 	if motion[4] < 0 or motion[4] > Battle.BOOST_TIME or motion[4] > motion[5]: return {}
@@ -87,6 +99,11 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 	b._hero_wait = data.hero_wait
 	b.boost = motion[4]
 	b.cooldowns = [motion[5],motion[6]]
+	if b.post_time > 0:
+		b.summon_posts(anchor)
+	elif anchor != Vector2.ZERO:
+		return {}
+	b.mist = mist
 	return {"battle":b, "index":data.index, "target":target}
 
 static func _rebuild_towers(b: Battle, data: Dictionary) -> bool:
