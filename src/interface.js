@@ -49,7 +49,7 @@ export function mount(portraits) {
       <button id="aim" class="ability"></button>
     </section>
     <section class="plate" id="action">
-      <button id="scouts" title="${t('Состав волны и советы · I', 'Wave details and tips · I')}"></button>
+      <button id="scouts" aria-label="${t('Разведка','Scouting')}" title="${t('Состав волны и советы · I', 'Wave details and tips · I')}"></button>
       <button id="start" class="primary"></button>
     </section>
     </div>
@@ -69,6 +69,7 @@ export function mapTitle({map,index}) {
 
 export function markers(view){
   const {map}=view.b
+  if(view.compact) return
   function place(id,x,y,z) {
     const [u,v]=view.screen(x,y,z), el=$(id)
     const hide=view.zoom>1.92 || u<0 || u>view.w || v<80 || v>view.h-95
@@ -94,13 +95,26 @@ const statLine=(lvl,next)=>{
   return `<div class="numbers">${stat(t('Урон', 'Damage'),'damage')}${stat(t('Дальность', 'Range'),'range')}${stat(t('Интервал, с', 'Delay, s'),'delay')}</div>`
 }
 function detail(b,s) {
+  const tower=s.selected?.tower
+  if(s.compact && !tower) {
+    $('detail').hidden=true
+    const active=s.aiming || s.selected || s.kind
+    const intro=b.index===0 && b.state==='ready' && !b.wave && !b.pads.some(p=>p.tower)
+    $('guide').hidden=!!s.modal || b.paused || (!active && !intro)
+    $('guide').classList.toggle('intro',!active)
+    const hint=s.aiming?t('Укажите цель на карте','Tap a target on the map'):
+      s.selected?t('Выберите башню','Choose a tower'):
+      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Коснитесь площадки с плюсом','Tap a site marked with a plus')):
+      t('Выберите башню и коснитесь +','Choose a tower and tap +')
+    write('guide','<span>'+hint+'</span>'+(active?button('deselect',t('Отменить выбор','Cancel selection'),'close'):''))
+    return
+  }
   if(s.aiming) {
     $('detail').hidden=true
     $('guide').hidden=false
     write('guide',i('mouse')+heroes[b.hero.kind].skills[1].name+t(' · Укажите точку на карте · Esc для отмены',' · Pick a spot on the map · Esc to cancel'))
     return
   }
-  const tower=s.selected?.tower
   const key=tower?.kind||s.inspect||s.kind
   const def=towers[key]
   const el=$('detail')
@@ -146,6 +160,7 @@ function party(b,s) {
   const choose=b.state==='ready' && b.wave===0
   el.classList.toggle('choose',choose)
   $('heroes').title=choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills')
+  $('heroes').setAttribute('aria-label',def.name+' · '+$('heroes').title)
   if(el.dataset.hero!==kind) {
     el.dataset.hero=kind
     el.style.setProperty('--cloth',def.cloth)
@@ -155,6 +170,7 @@ function party(b,s) {
     def.skills.forEach(({name,icon,info},j)=>{
       const btn=$(j?'aim':'skill')
       btn.title=name+' · '+info
+      btn.setAttribute('aria-label',name)
       btn.innerHTML=`<kbd>${j?'E':'Q'}</kbd>${i(icon)}<strong></strong><span>${name}</span>`
     })
   }
@@ -201,7 +217,7 @@ export function stats(b,s){
   if(scouts.dataset.wave!==waveKey) {
     const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${i('swords')}<strong>${map.gates[j]}</strong>
       ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
-    scouts.innerHTML=`<div>${rows}</div>${i('info')}`
+    scouts.innerHTML=`<div>${rows}</div>${i('info')}<span class="touch">${i('swords')}</span>`
     scouts.dataset.wave=waveKey
   }
   const active=b.state==='active'
@@ -209,7 +225,7 @@ export function stats(b,s){
   $('start').disabled=b.ended
   if(active&&!b.paused) {
     const left=b.queue.length+b.enemies.filter(e=>e.hp>0).length
-    write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${t('В бою · Осталось', 'In battle · Remaining')} ${left}`)
+    write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${s.compact?t('Осталось','Left'):t('В бою · Осталось', 'In battle · Remaining')} ${left}`)
   } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')} <kbd title="${t('Пробел', 'Space')}">${i('space')}</kbd>`)
   party(b,s)
   detail(b,s)
@@ -224,7 +240,7 @@ export function dialog(b,s,done) {
   if(s.modal==='heroes') {
     const choose=b.state==='ready' && b.wave===0
     content=title(map.name,choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills'))+
-      `<p>${t('Нажмите на землю, чтобы переместить героя. Он сам атакует врагов поблизости.', 'Click the ground to move your hero. Heroes attack nearby enemies automatically.')}</p>
+      `<p>${t('Нажмите на землю, чтобы переместить героя. Он сам атакует врагов поблизости.', 'Tap or click the ground to move your hero. Heroes attack nearby enemies automatically.')}</p>
       <div class="roster">${heroKinds.map((kind,k)=>{
         const def=heroes[kind], selected=kind===b.hero.kind, locked=k>done
         const label=locked ? i('lock')+t('После главы ','After chapter ')+maps[k-1].numeral
@@ -236,7 +252,7 @@ export function dialog(b,s,done) {
             <b>${i(icon)}${name}</b><kbd>${j?'E':'Q'}</kbd><p>${info}</p></div>`).join('')}
           <button data-hero="${kind}" class="${locked||selected||!choose?'minor':'primary small'}" ${locked||selected||!choose?'disabled':''}>${label}</button>
         </article>`
-      }).join('')}</div>`+cancel
+      }).join('')}</div>`
   }
   if(s.modal==='campaign'){
     content=title(t('Горная Чечня · XIX век', 'Chechen mountains · 19th century'),t('Кампания', 'Campaign'))+
@@ -244,25 +260,27 @@ export function dialog(b,s,done) {
       maps.map((m,j)=>`<button data-map="${j}" ${done<j?'disabled':''} class="mission">
         <em>${m.numeral}</em><div><h3>${m.name}</h3><span>${m.year} ${t('год · Волн', '· Waves')} ${m.waves.length}</span></div>
         ${j===b.index?`<strong>${t('Заново','Restart')}</strong>`:''}${i(done<j?'lock':j===b.index?'redo':done>j?'check':'start')}
-      </button>`).join('')+cancel
+      </button>`).join('')
   }
   if(s.modal==='confirm') {
     content=title(t('Смена карты', 'Change map'),maps[s.next].name)+
       `<p>${t('Текущий бой и постройки будут потеряны. Пройденные главы останутся открытыми.', 'Your current battle and towers will be lost. Completed chapters will stay unlocked.')}</p>`+
-      `<div class="row">${action('resume',t('Отмена', 'Cancel'),'minor')}${action('switch',t('Начать заново', 'Restart'))}</div>`+cancel
+      `<div class="row">${action('resume',t('Отмена', 'Cancel'),'minor')}${action('switch',t('Начать заново', 'Restart'))}</div>`
   }
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('Защитите аул от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'Defend the village from the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
-      <p>${t('Выберите башню и нажмите на площадку с плюсом. Подсветка показывает, до какой части дороги она достанет. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower and click a site marked with a plus. The highlighted road is within range. Click a built tower to upgrade or sell it.')}</p>
-      <p>${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
+      <p>${t('Выберите башню и нажмите на площадку с плюсом. Подсветка показывает, до какой части дороги она достанет. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower and select a site marked with a plus. The highlighted road is within range. Select a built tower to upgrade or sell it.')}</p>
+      <p class="desktop">${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
+      <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
+      <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
       <div class="keys">
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
       <div>${t('Ускорение', 'Change speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>
-      </div>`+action('resume',t('К карте', 'Back to map'))+cancel
+      </div>`+action('resume',t('К карте', 'Back to map'))
   }
   if(s.modal==='intel'){
     const routes=preview(map,b.wave)
@@ -270,7 +288,7 @@ export function dialog(b,s,done) {
       routes.map((r,j)=>`<h3>${i('swords')} ${map.gates[j]}</h3>
         <div class="numbers">${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</div>`).join('')+
       Object.keys(Object.assign({},...routes)).map(key=>`<p><b>${units[key].name} · −${units[key].damage} ${i('heart')}</b> ${units[key].hint}</p>`).join('')+
-      action('resume',t('К карте', 'Back to map'))+cancel
+      action('resume',t('К карте', 'Back to map'))
   }
   if(s.modal==='end'){
     const won=b.state==='won', last=b.index===maps.length-1
@@ -284,5 +302,6 @@ export function dialog(b,s,done) {
       action('campaign',t('Все главы', 'All chapters'),'minor')
   }
   $('veil').hidden=!content
-  $('modal').innerHTML=content||''
+  $('modal').innerHTML=content && s.modal!=='end' ? cancel+content : content||''
+  $('modal').scrollTop=0
 }

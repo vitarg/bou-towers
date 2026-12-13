@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "start": "vite --host 127.0.0.1",
-    "build": "vite build --base=./ && node standalone.js",
+    "build": "vite build --base=./ --emptyOutDir=false && node standalone.js",
+    "phone": "npm run build && node phone.js",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test test/*.test.js"
   },

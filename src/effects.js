@@ -113,7 +113,7 @@ function heroMarkers(view,ui) {
   }
   c.save()
   c.lineJoin='round'
-  const size=clampSize(view.h/800*view.zoom,.78,1.36)
+  const size=clampSize(view.scale/32,.72,1.36)
   const aim=ui.aiming && ui.target
   const trail=aim && h.kind==='zelimkhan'
   const dest=trail ? aim : h.goal
@@ -131,7 +131,7 @@ function heroMarkers(view,ui) {
     field(h,skills[0].range)
     for(const pad of b.pads) {
       if(!pad.tower || dist(h,pad)>skills[0].range) continue
-      const [x,y]=view.screen(pad.x,.3,pad.z+1.25)
+      const [x,y]=view.badge(pad,1.25)
       disc(c,x,y,12,cloth)
       for(const d of [0,5]) {
         line(c,[x-6,y+d],[x,y+d-5],2.5,gold)
@@ -174,11 +174,11 @@ function heroMarkers(view,ui) {
 function plus(view,pad,hot,bad,chosen){
   const c=view.ctx, [x,y]=view.screen(pad.x,.34,pad.z)
   if(!hot && view.zoom>1.3 && view.b.pads.some(other=>{
-    if(other.z<=pad.z || !other.tower) return false
+    if(!other.tower || (view.vertical ? view.facing*(other.x-pad.x)<=0 : other.z<=pad.z)) return false
     const [u,v]=view.screen(other.x,4.8,other.z)
-    return v<y+12 && Math.abs(x-u)<view.screen(other.x+1.65,4.8,other.z)[0]-u
+    return v<y+12 && Math.abs(x-u)<1.65*view.unit(other.x,4.8,other.z)
   })) return
-  const r=min(59,view.screen(pad.x+1,.34,pad.z)[0]-x)
+  const r=clampSize(view.unit(pad.x,.34,pad.z),14,59)
   c.save()
   c.translate(x,y)
   c.scale(r,r)
@@ -222,7 +222,7 @@ function signs(view) {
       c.save()
       c.translate(x,y)
       c.rotate(Math.atan2(ny-y,nx-x))
-      const q=min(2,(view.h/850)*view.zoom)
+      const q=clampSize(view.scale/34,.57,2)
       c.scale(q,q)
       c.globalAlpha=.78+sin(view.b.time*3-i)*.18
       c.lineJoin='round'
@@ -240,7 +240,7 @@ function signs(view) {
 }
 
 function battleFx(view) {
-  const {ctx:c,b}=view, scale=view.zoom*view.h/840
+  const {ctx:c,b}=view, scale=max(.55,view.scale/34)
   const t=b.time
   for(const p of view.land.chimneys) {
     for(let i=0;i<7;i++) {
@@ -359,7 +359,7 @@ export function draw(view,ui) {
   for(const p of b.pads) {
     if(!p.tower) plus(view,p,p===pad,!!key&&!valid&&!pad?.tower&&p===pad,!!kind && !pad?.tower)
     else if(p.tower.level || p===pad) {
-      const [x,y]=view.screen(p.x,.28,p.z+.99)
+      const [x,y]=view.badge(p,.99)
       const c=view.ctx
       const w=p.tower.level ? 13:8
       c.fillStyle='#24302a'

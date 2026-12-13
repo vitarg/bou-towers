@@ -1,8 +1,12 @@
 import { language, setLanguage, t } from './language.js'
 import './style.css'
+import './mobile.css'
 import { Battle, step, onMap } from './battle.js'
 import { towers, units, maps, heroKinds } from './campaign.js'
 import { View } from './view.js'
+import { Gestures } from './gestures.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
 import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
@@ -12,8 +16,9 @@ try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
 setLanguage(preferred)
 
 const audio=new GameAudio()
-const view=new View()
+const view=new View(await new GLTFLoader().loadAsync(zelimkhan))
 const canvas=view.canvas
+const gestures=new Gestures(view)
 
 function loadNumber(key) {
   try {return Number(localStorage.getItem('bou:'+key))||0}
@@ -27,7 +32,7 @@ let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
 let heroChoice=heroKinds[loadNumber('hero')]
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
-let battle, drag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
+let battle, skillDrag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
 
 function notify(text,bad=false) {
@@ -42,17 +47,24 @@ function notify(text,bad=false) {
 function refresh() {
   dirty=true
   statsDirty=false
+  ui.compact=view.compact
   stats(battle,ui)
+}
+
+function resetInput(){
+  gestures.reset()
+  canvas.classList.remove('dragging')
+  pointer=null
+  setHover(null)
+  cancelAim()
+  keys.clear()
 }
 
 function modal(name) {
   if(!name && battle.ended) name='end'
-  cancelAim()
+  resetInput()
   ui.modal=name
   ui.inspect=null
-  setHover(null)
-  drag=null
-  keys.clear()
   $('toast').hidden=true
   audio.setPaused(!!name||battle.paused)
   dialog(battle,ui,done)
@@ -204,6 +216,7 @@ function clickAction(id) {
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
       mapTitle(battle)
+      view.resize()
       save('language',language)
       break
     case 'help': modal('help');break
@@ -223,7 +236,7 @@ function clickAction(id) {
     case 'archer': case 'rifle': case 'cannon': choose(id);return
     case 'upgrade': upgrade();return
     case 'sell': if(battle.sell(ui.selected.id)) clear();break
-    case 'cancel': clear();break
+    case 'deselect': case 'cancel': clear();break
   }
   audio.play('click')
   refresh()
@@ -265,7 +278,7 @@ function setHover(hover){
 function cancelAim(){
   ui.aiming=false
   ui.target=null
-  if(drag?.skill) drag=null
+  skillDrag=null
   canvas.classList.remove('aiming')
 }
 
@@ -276,14 +289,14 @@ function updatePointer(){
     ui.target=onMap(target) ? target : null
     dirty=true
   }
-  setHover(pointer&&!drag&&!ui.aiming ? view.pick(...pointer):null)
+  setHover(pointer&&!gestures.dragging&&!ui.aiming ? view.pick(...pointer):null)
 }
 
 function controls() {
   const unlock=()=>audio.unlock()
   window.addEventListener('pointerdown',unlock,true)
   window.addEventListener('keydown',unlock,true)
-  window.addEventListener('resize',()=>{view.resize();dirty=true})
+  window.addEventListener('resize',()=>{resetInput();view.resize();refresh()})
   $('hud').addEventListener('click',e=>{
     const btn=e.target.closest('button')
     if(!btn) {
@@ -298,35 +311,37 @@ function controls() {
   })
   window.addEventListener('contextmenu',e=>{
     e.preventDefault()
-    if(!ui.modal){clear();refresh()}
+    if(!ui.modal && e.pointerType!=='touch' && !gestures.active){clear();refresh()}
   })
   canvas.addEventListener('pointerdown',e=>{
-    if(ui.modal || e.button===2) return
-    drag={x:e.clientX,y:e.clientY,moved:false}
+    if(ui.modal || skillDrag || e.button===2) return
+    gestures.down(e)
     canvas.setPointerCapture(e.pointerId)
+    pointer=gestures.dragging ? null : [e.clientX,e.clientY]
+    updatePointer()
   })
   canvas.addEventListener('pointermove',e=>{
-    pointer=[e.clientX,e.clientY]
-    if(drag){
-      const x=e.clientX-drag.x, y=e.clientY-drag.y
-      if(drag.moved||Math.hypot(x,y)>4){
-        view.pan(x,y)
-        dirty=true
-        drag={x:e.clientX,y:e.clientY,moved:true}
-        canvas.classList.add('dragging')
-      }
-    }
+    if(ui.modal || skillDrag) return
+    if(gestures.move(e)) dirty=true
+    canvas.classList.toggle('dragging',gestures.dragging)
+    pointer=gestures.dragging ? null : [e.clientX,e.clientY]
     updatePointer()
   })
   canvas.onpointerleave=()=>{pointer=null;updatePointer()}
   canvas.onpointerup=e=>{
-    if(drag && !drag.moved && e.button===0) pick(e.clientX,e.clientY)
-    drag=null
-    canvas.classList.remove('dragging')
+    if(gestures.up(e) && e.button===0) pick(e.clientX,e.clientY)
+    if(e.pointerType==='touch') pointer=null
+    canvas.classList.toggle('dragging',gestures.dragging)
     updatePointer()
     dirty=true
   }
-  canvas.onpointercancel=()=>{drag=null;canvas.classList.remove('dragging')}
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(!gestures.active) return
+    gestures.cancel(e)
+    canvas.classList.toggle('dragging',gestures.dragging)
+    pointer=null
+    updatePointer()
+  }
   canvas.addEventListener('wheel',e=>{
     if(ui.modal) return
     e.preventDefault()
@@ -355,7 +370,7 @@ function controls() {
     }
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
-  window.addEventListener('blur',()=>{keys.clear();drag=null;cancelAim();refresh()})
+  window.addEventListener('blur',()=>{resetInput();refresh()})
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
     lastFrame=performance.now()
@@ -406,22 +421,22 @@ function mountHud() {
   mount(ui.portraits)
   view.markersDirty=true
   for(const key of Object.keys(towers)){
-    $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
+    $(key).onpointerenter=e=>{if(e.pointerType==='mouse'){ui.inspect=key;refresh()}}
     $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
   }
-  $('detail').onpointerover=e=>{ui.showUpgrade=!!e.target.closest('#upgrade');dirty=true}
+  $('detail').onpointerover=e=>{ui.showUpgrade=e.pointerType==='mouse' && !!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
-  $('heroes').onpointerenter=()=>{ui.inspectHero=true;dirty=true}
+  $('heroes').onpointerenter=e=>{ui.inspectHero=e.pointerType==='mouse';dirty=true}
   $('heroes').onpointerleave=()=>{ui.inspectHero=false;dirty=true}
   const aim=$('aim')
   aim.onpointerdown=e=>{
-    if(e.button!==0 || aim.disabled) return
+    if(e.button!==0 || aim.disabled || skillDrag || gestures.active) return
     aim.setPointerCapture(e.pointerId)
-    drag={x:e.clientX,y:e.clientY,skill:true,moved:false}
+    skillDrag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}
   }
   aim.onpointermove=e=>{
-    if(!drag?.skill || (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)) return
-    drag.moved=true
+    if(skillDrag?.id!==e.pointerId || (!skillDrag.moved && Math.hypot(e.clientX-skillDrag.x,e.clientY-skillDrag.y)<9)) return
+    skillDrag.moved=true
     if(!ui.aiming) {
       ui.selected=ui.inspect=ui.kind=null
       ui.aiming=true
@@ -431,15 +446,17 @@ function mountHud() {
     updatePointer()
   }
   aim.onpointerup=e=>{
-    if(!drag?.skill) return
-    const moved=drag.moved
-    drag=null
+    if(skillDrag?.id!==e.pointerId) return
+    const moved=skillDrag.moved
+    skillDrag=null
     aim.blur()
     if(!moved) clickAction('aim')
     else if(document.elementFromPoint(e.clientX,e.clientY)===canvas) pick(e.clientX,e.clientY)
     else clickAction('cancel')
   }
-  aim.onpointercancel=()=>{drag=null;cancelAim();refresh()}
+  aim.onpointercancel=aim.onlostpointercapture=e=>{
+    if(skillDrag?.id===e.pointerId) {cancelAim();refresh()}
+  }
 }
 
 mountHud()

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createZelimkhan } from './zelimkhan.js';
 
 const tau = Math.PI * 2;
 const ivory = 0xffecc4, gold = 0xf3b84e, red = 0xd13826, ink = 0x1b1b22;
@@ -324,10 +325,11 @@ export function createUnit(kind, seed = 0) {
   return {root, meshes, animate};
 }
 
-export function createHero(kind) {
+export function createHero(kind, zelimkhan) {
+  if (kind === 'zelimkhan') return createZelimkhan(zelimkhan);
   const leyla = kind === 'leyla', idris = kind === 'idris', sentry = kind === 'sentry';
-  const coat = {zelimkhan:0x08745d, leyla:0x8048ad, idris:0xb74a1b, sentry:0x51395f}[kind];
-  const trim = {zelimkhan:0x6ee5ad, leyla:0xe1bbff, idris:0xffb33e, sentry:0xb586dc}[kind];
+  const coat = {leyla:0x8048ad, idris:0xb74a1b, sentry:0x51395f}[kind];
+  const trim = {leyla:0xe1bbff, idris:0xffb33e, sentry:0xb586dc}[kind];
   const root = group(), figure = group(root);
   figure.scale.setScalar(sentry ? 1 : 1.22);
   if (idris) figure.scale.x *= 1.12;
@@ -350,18 +352,11 @@ export function createHero(kind) {
       p.box(leather,[.162,.029,.08],[.117,.109,.114]);
       p.box(gold,[.162,.039,.14],[.04,.034,.01]);
       p.taper(0x75261a,[0,.295,0],.171,.202,.065,.84,10,[0,0,.19]);
-    } else if (!sentry) {
-      p.taper(0x153539,[0,.035,-.171],.302,.184,.573,.23,10,[.26,0,0]);
-      p.link(0x153539,[-.201,.287,-.061],[.201,.287,-.061],.082);
-      for (const s of [-1,1]) {
-        p.link(gold,[s*.188,.301,-.095],[s*.298,-.241,-.251],.011);
-        for (let i=0;i<4;i++) p.link(ivory,[s*.051,.156+i*.036,.117],[s*.132,.17+i*.036,.078],.009);
-      }
     }
   });
   const cap = part(body,kind+'-head',[0,.326,.022],p => {
     if (!leyla) {
-      head(p,idris ? 'cannon' : sentry ? 'archer' : 'rifle');
+      head(p,idris ? 'cannon' : 'archer');
       if (idris) p.taper(coat,[0,.272,-.008],.143,.144,.045,.99,11);
       return;
     }

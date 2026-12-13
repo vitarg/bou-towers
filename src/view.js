@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { landscape } from './landscape.js'
 import { createTower } from './towers.js'
 import { createUnit, createHero } from './units.js'
+import { dist } from './battle.js'
 import { Instances } from './instances.js'
 import { units, heroKinds } from './campaign.js'
 
@@ -60,8 +61,10 @@ function disposeScenery(group) {
 }
 
 export class View {
-  constructor() {
+  constructor(zelimkhan) {
+    this.heroes=Object.fromEntries(heroKinds.map(kind=>[kind,createHero(kind,zelimkhan)]))
     this.canvas=document.querySelector('#world')
+    this.hud=document.querySelector('#hud')
     this.canvas.addEventListener('webglcontextcreationerror',()=>{
       document.querySelector('#hud').innerHTML=`<div id="toast" class="plate">${t('Не удалось запустить 3D. Включите аппаратное ускорение в браузере с поддержкой WebGL 2 и обновите страницу.', 'Unable to start 3D. Enable hardware acceleration in a browser with WebGL 2 and reload.')}</div>`
     })
@@ -73,6 +76,7 @@ export class View {
     this.scene.background=new T.Color(0xc0e2e8)
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
+    if(matchMedia('(pointer:coarse)').matches) this.sun.shadow.mapSize.set(1024,1024)
     this.area=new T.Mesh(new T.CircleGeometry(1,96),
       new T.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}))
     this.area.rotation.x=-PI/2
@@ -114,7 +118,7 @@ export class View {
     closeup.lookAt(0,.91,0)
     this.renderer.setSize(300,300,false)
     for(const kind of heroKinds) {
-      const {root}=createHero(kind)
+      const {root}=this.heroes[kind]
       scene.add(root)
       this.renderer.render(scene,closeup)
       images[kind]=this.canvas.toDataURL()
@@ -140,52 +144,62 @@ export class View {
     this.models.clear()
     this.lastTime=null
     this.buildings=[]
+    this.heroes.zelimkhan.reset()
     this.allies=[]
     this.fx=[]
+    this.resize()
     this.reset()
   }
 
   reset(){
     this.zoom=1
     this.center.set(0,0,-.45)
-    this.resize()
+    this.move()
   }
 
   resize(){
-    const dpr=min(devicePixelRatio,1.75,Math.sqrt(3340000/(innerWidth*innerHeight)))
-    if(this.w===innerWidth && this.h===innerHeight && dpr===this.renderer.getPixelRatio()){
-      this.move()
-      return
-    }
-    this.w=innerWidth
-    this.h=innerHeight
+    this.compact=!!getComputedStyle(this.hud).getPropertyValue('--compact')
+    this.w=this.hud.clientWidth
+    this.h=this.hud.clientHeight
+    const dpr=min(devicePixelRatio,this.compact?1.5:1.75,Math.sqrt((this.compact?1600000:3340000)/(this.w*this.h)))
     this.renderer.setDrawingBufferSize(this.w,this.h,dpr)
-    this.canvas.style.width=this.w+'px'
-    this.canvas.style.height=this.h+'px'
     this.ctx.canvas.width=this.w*dpr
     this.ctx.canvas.height=this.h*dpr
-    this.ctx.canvas.style.width=this.w+'px'
-    this.ctx.canvas.style.height=this.h+'px'
     this.ctx.setTransform(dpr,0,0,dpr,0,0)
+    // Fit the roads between the controls, including display cutouts and the home indicator.
+    const {left,right,bottom}=document.querySelector('header').getBoundingClientRect()
+    const {top}=document.querySelector('#dock').getBoundingClientRect()
+    this.vertical=this.compact && this.h>this.w*1.1
     this.camera.aspect=this.w/this.h
-    this.camera.updateProjectionMatrix()
+    if(this.compact){
+      const width=right-left, height=max(100,top-bottom)
+      const scale=this.vertical ? min(width/19.5,height/29) : min(width/38,height/14.5)
+      this.distance=this.h/(2*scale*Math.tan(this.camera.fov*PI/360))
+      this.camera.setViewOffset(this.w,this.h,(this.w-left-right)/2,(this.h-bottom-top)/2,this.w,this.h)
+    } else {
+      this.distance=40.5*max(1,1.575/this.camera.aspect)
+      this.camera.clearViewOffset()
+    }
     this.move()
   }
 
   move(){
     this.markersDirty=true
-    const distance=40.5*max(1,1.575/this.camera.aspect)/this.zoom
-    const angle=(46-min(this.zoom-1,2.5)*5)*PI/180
+    const distance=this.distance/this.zoom
+    const angle=((this.vertical?54:46)-min(this.zoom-1,2.5)*5)*PI/180
     const limitX=min(18,1.35+(this.zoom-1)*17)
     const limitZ=min(10,1.25+(this.zoom-1)*10)
     this.center.x=clamp(this.center.x,-limitX,limitX)
     this.center.z=clamp(this.center.z,-.45-limitZ,-.45+limitZ)
     this.center.y=clamp((this.zoom-1)*.86,0,2.3)
-    this.camera.position.set(0,sin(angle)*distance,cos(angle)*distance).add(this.center)
+    this.facing=this.vertical ? Math.sign(this.b.map.village[0]) : 0
+    this.camera.position.set(this.facing*cos(angle),sin(angle),this.vertical?0:cos(angle)).multiplyScalar(distance).add(this.center)
     this.camera.lookAt(this.center)
     this.camera.updateMatrixWorld()
-    this.scene.fog.near=distance+1
-    this.scene.fog.far=distance+18/Math.pow(this.zoom,.26)
+    this.scene.fog.near=distance+(this.vertical?6:1)
+    this.scene.fog.far=distance+(this.vertical?24:18)/Math.pow(this.zoom,.26)
+    this.scale=this.h*this.camera.projectionMatrix.elements[5]/(2*distance)
+    this.hud.classList.toggle('moved',this.zoom>1 || this.center.x!==0 || this.center.z!==-.45)
   }
 
   ground(x,y,height=this.center.y){
@@ -202,11 +216,11 @@ export class View {
   }
 
   zoomBy(factor,x=this.w/2,y=this.h/2) {
-    const point=this.ground(x,y)
+    const point=this.ground(x,y,0)
     this.zoom=clamp(this.zoom*factor,1,3.8)
     if(this.zoom===1) {this.reset();return}
     this.move()
-    this.center.add(point.sub(this.ground(x,y)))
+    this.center.add(point.sub(this.ground(x,y,0)))
     this.move()
   }
 
@@ -220,11 +234,21 @@ export class View {
     return [(v.x+1)*this.w/2,(1-v.y)*this.h/2]
   }
 
+  // Pixels per world unit perpendicular to the camera, in either orientation.
+  unit(x,y,z) {
+    const depth=v.set(x,y,z).applyMatrix4(this.camera.matrixWorldInverse).z
+    return -this.h*this.camera.projectionMatrix.elements[5]/(2*depth)
+  }
+
+  badge(pad,offset) {
+    return this.screen(pad.x+this.facing*offset,.3,pad.z+(this.vertical?0:offset))
+  }
+
   pick(x,y) {
     let best=Infinity, hit=null
     for(const pad of this.b.pads) {
       const [cx,cy]=this.screen(pad.x,.3,pad.z)
-      const r=max(17,this.screen(pad.x+1.23,.3,pad.z)[0]-cx)
+      const r=max(this.compact?22:17,1.23*this.unit(pad.x,.3,pad.z))
       const h=pad.tower ? {archer:4.15,rifle:5.25,cannon:3.4}[pad.tower.kind] : .35
       const [tx,ty]=this.screen(pad.x,h,pad.z)
       const a=clamp((cy-y)/max(cy-ty,1),0,1)
@@ -239,6 +263,9 @@ export class View {
     if(name==='skill') this.lastTime=null
     if(name==='assist') {
       const {x,z}=data.origin
+      if(data.origin.kind==='zelimkhan' && !data.origin.speed) {
+        this.heroes.zelimkhan.attack(b.time,dist(data.origin,data.target),b.hero.support>0)
+      }
       this.fx.push({type:'assist',x,y:this.land.heroY(x,z)+1.08,z,t:b.time,to:data.target})
     }
     if(name==='spawn') {
@@ -294,7 +321,7 @@ export class View {
       let model=this.allies[i]
       if(model?.kind!==kind) {
         if(model) this.actors.remove(model.root)
-        model=this.allies[i]=createHero(kind)
+        model=this.allies[i]=this.heroes[kind] ?? createHero('sentry')
         model.kind=kind
         model.root.scale.setScalar(1.34)
         this.actors.add(model.root)
