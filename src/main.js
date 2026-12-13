@@ -1,11 +1,11 @@
 import { language, setLanguage, t } from './language.js'
 import './style.css'
-import { Battle, step } from './battle.js'
-import { towers, units, maps } from './campaign.js'
+import { Battle, step, onMap } from './battle.js'
+import { towers, units, maps, heroKinds } from './campaign.js'
 import { View } from './view.js'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
-import { $, mount, stats, mapTitle, markers, dialog } from './interface.js'
+import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
 
 let preferred = navigator.language.startsWith('ru') ? 'ru' : 'en'
 try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
@@ -24,6 +24,7 @@ function save(key,n) {
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
+let heroChoice=heroKinds[loadNumber('hero')]
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, drag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
@@ -46,6 +47,7 @@ function refresh() {
 
 function modal(name) {
   if(!name && battle.ended) name='end'
+  cancelAim()
   ui.modal=name
   ui.inspect=null
   setHover(null)
@@ -58,6 +60,7 @@ function modal(name) {
 }
 
 function clear() {
+  cancelAim()
   setHover(null)
   ui.selected=ui.inspect=ui.kind=null
   ui.showUpgrade=false
@@ -66,7 +69,9 @@ function clear() {
 function load(index) {
   clear()
   ui.speed=1
+  ui.unlocked=null
   battle=new Battle(index,onBattle)
+  battle.selectHero(heroChoice,done)
   view.load(battle)
   mapTitle(battle)
   modal(null)
@@ -79,6 +84,8 @@ function onBattle(event,data) {
   view.event(event,data)
   if(event==='fire') audio.play(data.tower.kind,data.pad.x/21)
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21)
+  else if(event==='assist') audio.play('impact',data.target.x/21)
+  else if(event==='skill') audio.play(data,battle.hero.x/21)
   else if(!['spawn','kill'].includes(event)) audio.play(event)
   if(event==='leak') {
     notify(t('Прорыв! ', 'Breach! ')+battle.map.gates[data.path]+' · '+units[data.kind].name+'  −'+units[data.kind].damage+t(' к прочности', ' village HP'),true)
@@ -90,6 +97,7 @@ function onBattle(event,data) {
   if(event==='win' || event==='lose'){
     if(event==='win' && battle.index>=done){
       done=battle.index+1
+      ui.unlocked=heroKinds[done]
       save('done',done)
     }
     audio.setBattle(0,0)
@@ -103,6 +111,7 @@ function onBattle(event,data) {
 
 function pause() {
   if(battle.ended) return
+  cancelAim()
   battle.paused=!battle.paused
   audio.setPaused(battle.paused)
   audio.play('click')
@@ -131,6 +140,7 @@ function build(pad,kind) {
 }
 
 function choose(kind) {
+  cancelAim()
   if(ui.selected && !ui.selected.tower) {
     build(ui.selected,kind)
     return
@@ -141,10 +151,24 @@ function choose(kind) {
   refresh()
 }
 
-function pick(pad) {
+function pick(x,y) {
+  if(ui.aiming) {
+    if(!battle.useSkill(1,view.mapPoint(x,y))) {
+      deny(t('Выберите точку ближе к дороге', 'Choose a spot closer to the road'))
+      return
+    }
+    cancelAim()
+    refresh()
+    return
+  }
+  const pad=view.pick(x,y)
   if(!pad) {
     if(ui.kind) deny(t('Строить можно на круглой площадке с плюсом', 'Choose a round build site marked with a plus'))
-    else {clear();refresh()}
+    else {
+      if(!ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
+      clear()
+      refresh()
+    }
     return
   }
   if(ui.kind && !pad.tower) {
@@ -167,6 +191,15 @@ function upgrade() {
 
 function clickAction(id) {
   switch(id) {
+    case 'heroes': modal('heroes');return
+    case 'skill':
+      if(battle.useSkill(0)) refresh()
+      return
+    case 'aim':
+      if(battle.state!=='active' || battle.paused || battle.hero.cooldowns[1]) return
+      if(ui.aiming) cancelAim()
+      else {clear();ui.aiming=true;updatePointer()}
+      break
     case 'language':
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
@@ -198,6 +231,14 @@ function clickAction(id) {
 
 function clickDialog(btn) {
   audio.play('click')
+  if(btn.dataset.hero) {
+    if(battle.selectHero(btn.dataset.hero,done)) {
+      heroChoice=battle.hero.kind
+      save('hero',heroKinds.indexOf(heroChoice))
+      modal(null)
+    }
+    return
+  }
   if(btn.dataset.map!==undefined){
     const target=Number(btn.dataset.map)
     if(target>done) return
@@ -221,8 +262,21 @@ function setHover(hover){
   canvas.classList.toggle('hot',!!hover)
 }
 
+function cancelAim(){
+  ui.aiming=false
+  ui.target=null
+  if(drag?.skill) drag=null
+  canvas.classList.remove('aiming')
+}
+
 function updatePointer(){
-  setHover(pointer&&!drag ? view.pick(...pointer):null)
+  canvas.classList.toggle('aiming',!!ui.aiming)
+  if(ui.aiming) {
+    const target=pointer && view.mapPoint(...pointer)
+    ui.target=onMap(target) ? target : null
+    dirty=true
+  }
+  setHover(pointer&&!drag&&!ui.aiming ? view.pick(...pointer):null)
 }
 
 function controls() {
@@ -237,6 +291,7 @@ function controls() {
       return
     }
     if(btn.disabled) return
+    if(btn.id==='aim' && e.detail) return // Pointer release handles taps and drags.
     btn.blur()
     if(ui.modal) clickDialog(btn)
     else clickAction(btn.id)
@@ -265,7 +320,7 @@ function controls() {
   })
   canvas.onpointerleave=()=>{pointer=null;updatePointer()}
   canvas.onpointerup=e=>{
-    if(drag && !drag.moved && e.button===0) pick(view.pick(e.clientX,e.clientY))
+    if(drag && !drag.moved && e.button===0) pick(e.clientX,e.clientY)
     drag=null
     canvas.classList.remove('dragging')
     updatePointer()
@@ -293,14 +348,14 @@ function controls() {
       e.preventDefault()
       return
     }
-    const key={Space:'start',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
+    const key={Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
     if(key) {
       e.preventDefault()
       if(!e.repeat) clickAction(key)
     }
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
-  window.addEventListener('blur',()=>{keys.clear();drag=null})
+  window.addEventListener('blur',()=>{keys.clear();drag=null;cancelAim();refresh()})
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
     lastFrame=performance.now()
@@ -335,6 +390,7 @@ function frame(now) {
   }
   if(statsDirty) refresh()
   if(dirty) {
+    if(battle.state==='active') skillTimers(battle)
     draw(view,ui)
     if(view.markersDirty) {
       markers(view)
@@ -345,9 +401,9 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
-const portraits=view.portraits(Object.keys(towers))
+ui.portraits=view.portraits(Object.keys(towers))
 function mountHud() {
-  mount(portraits)
+  mount(ui.portraits)
   view.markersDirty=true
   for(const key of Object.keys(towers)){
     $(key).onpointerenter=()=>{ui.inspect=key;refresh()}
@@ -355,6 +411,35 @@ function mountHud() {
   }
   $('detail').onpointerover=e=>{ui.showUpgrade=!!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
+  $('heroes').onpointerenter=()=>{ui.inspectHero=true;dirty=true}
+  $('heroes').onpointerleave=()=>{ui.inspectHero=false;dirty=true}
+  const aim=$('aim')
+  aim.onpointerdown=e=>{
+    if(e.button!==0 || aim.disabled) return
+    aim.setPointerCapture(e.pointerId)
+    drag={x:e.clientX,y:e.clientY,skill:true,moved:false}
+  }
+  aim.onpointermove=e=>{
+    if(!drag?.skill || (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)) return
+    drag.moved=true
+    if(!ui.aiming) {
+      ui.selected=ui.inspect=ui.kind=null
+      ui.aiming=true
+      refresh()
+    }
+    pointer=document.elementFromPoint(e.clientX,e.clientY)===canvas ? [e.clientX,e.clientY] : null
+    updatePointer()
+  }
+  aim.onpointerup=e=>{
+    if(!drag?.skill) return
+    const moved=drag.moved
+    drag=null
+    aim.blur()
+    if(!moved) clickAction('aim')
+    else if(document.elementFromPoint(e.clientX,e.clientY)===canvas) pick(e.clientX,e.clientY)
+    else clickAction('cancel')
+  }
+  aim.onpointercancel=()=>{drag=null;cancelAim();refresh()}
 }
 
 mountHud()

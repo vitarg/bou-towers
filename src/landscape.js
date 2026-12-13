@@ -433,5 +433,11 @@ export function landscape(battle) {
   village.root.position.set(vx,0,vz)
   scene.add(village.root)
   const chimneys=village.chimneys.map(p=>p.clone().multiply(village.root.scale).add(village.root.position))
-  return {scene, stream, chimneys, groundY:(x,z)=>bank(x,z)<.67?.15:.04}
+  function heroY(x,z) {
+    if (padDist(x,z)<1.17) return .26
+    const b=bank(x,z), d=roadDistance(x,z)
+    if (d<1.08) return b<.67?.15:.04
+    return max(waterY+.08,height(x,z,b,d)+.04)
+  }
+  return {scene, stream, chimneys, heroY, groundY:(x,z)=>bank(x,z)<.67?.15:.04}
 }

@@ -209,6 +209,16 @@ export class GameAudio {
         strike('lowpass', 970, 230, .45, .16)
         strike('triangle', 220, 84, .13, .13)
         break
+      case 'dash':
+      case 'trail':
+        for (const dt of [0,.08,.15,.21]) strike('lowpass', 530, 115, .31, .17, dt)
+        break
+      case 'flag':
+        strike('bandpass', 880, 2300, .34, .27, 0, .065)
+        strike('triangle', 300, 127, .19, .16, .15)
+        break
+      case 'watch':
+      case 'block':
       case 'build':
       case 'upgrade':
         for (const dt of [0, .13, .29]) {
@@ -241,12 +251,14 @@ export class GameAudio {
         strike('lowpass', 820, 130, .79, .84)
         if (name === 'lose') strike('lowpass', 1250, 55, .8, 2.4, .27, .21)
         break
+      case 'chime':
       case 'clear':
       case 'win':
         // A single struck bell with uneven metal partials.
         for (const [ratio, volume] of [[1, .17], [2.03, .071], [2.72, .037], [4.1, .02]]) {
-          const hz = (name === 'win' ? 510 : 760) * ratio
+          const hz = (name === 'win' ? 510 : name === 'chime' ? 620 : 760) * ratio
           strike('sine', hz, hz * .998, volume, (name === 'win' ? 3.8 : 1.5) / Math.sqrt(ratio))
+          if (name === 'chime') strike('sine', hz*1.25, hz*1.248, volume, 1.7/Math.sqrt(ratio), .23)
         }
     }
   }

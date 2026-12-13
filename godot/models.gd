@@ -113,7 +113,6 @@ func _make_tower(key: String, kind: int, level: int) -> void:
     var g := Geometry.new()
     var wall := Geometry.new()
     var h := platform_height(kind, level)
-    var cloth: Color = COAT[kind]
     var trim := GOLD if level > 1 else WOOD
     var foot: float = [.725, .75, .772][kind]
     var neck: float = [.54, .485, .68][kind]
@@ -137,17 +136,6 @@ func _make_tower(key: String, kind: int, level: int) -> void:
     g.frame = Transform3D.IDENTITY
     if kind == 1:
         _summit(g, h, level)
-    elif kind == 2:
-        # A low gold lantern behind the open foredeck.
-        g.part(0, h+.1, -.34, .66, .2, .66, TIMBER, .89, 8)
-        g.part(0, h+.23, -.34, .63, .1, .63, GOLD, 1, 8)
-        g.part(0, h+.43, -.34, .42, .31, .42, Color("fff1a1"), .90, 8)
-        for side in 4:
-            g.frame = Transform3D(Basis(Vector3.UP, side*PI*.5), Vector3(0, 0, -.34))
-            g.part(.16, h+.42, .16, .042, .32, .042, WOOD)
-        g.frame = Transform3D.IDENTITY
-        g.part(0, h+.64, -.34, .63, .18, .63, cloth, .42, 8)
-        g.part(0, h+.79, -.34, .225, .15, .225, GOLD, .14, 8)
     var anchor := flag_anchor(kind, level)
     var length := anchor.y-h+.28
     g.part(anchor.x, anchor.y-length*.5, anchor.z, .064, length, .064, TIMBER, 1, 8)

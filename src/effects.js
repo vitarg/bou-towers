@@ -1,5 +1,5 @@
-import { towers, units } from './campaign.js'
-import { dist } from './battle.js'
+import { towers, units, heroes } from './campaign.js'
+import { dist, heroRange } from './battle.js'
 const {min,max,sin,cos,PI}=Math
 const TAU=PI*2
 
@@ -19,25 +19,27 @@ function line(c,a,b,width,color) {
   c.stroke()
 }
 
+function ring(view,center,radius) {
+  const c=view.ctx
+  c.beginPath()
+  for(let i=0;i<96;i++) {
+    const t=TAU*i/96
+    c.lineTo(...view.screen(center.x+cos(t)*radius,.16,center.z+sin(t)*radius))
+  }
+  c.closePath()
+}
+
 function reach(view,{pad,range:r,valid,upgrade}) {
   const c=view.ctx
   const shade=valid?'#82ffcf':'#ff8b67'
   c.save()
-  function ring(radius) {
-    c.beginPath()
-    for(let i=0;i<97;i++) {
-      const t=TAU*i/96
-      c.lineTo(...view.screen(pad.x+cos(t)*radius,.16,pad.z+sin(t)*radius))
-    }
-    c.closePath()
-  }
-  ring(r)
+  ring(view,pad,r)
   c.strokeStyle=shade
   c.lineWidth=2
   c.stroke()
   if(upgrade) {
     c.setLineDash([6,5])
-    ring(upgrade.range)
+    ring(view,pad,upgrade.range)
     c.strokeStyle='#ffe194'
     c.stroke()
     c.setLineDash([])
@@ -59,6 +61,113 @@ function reach(view,{pad,range:r,valid,upgrade}) {
     c.strokeStyle='#fffdd9'
     c.stroke()
   }
+  c.restore()
+}
+
+function heroMarkers(view,ui) {
+  const {ctx:c,b}=view, h=b.hero, {color,cloth,skills}=heroes[h.kind]
+  const ink='#102324', gold='#ffe19b'
+  const point=({x,z},dy=0)=>view.screen(x,view.land.heroY(x,z)+dy,z)
+  function outline(shade,width=2) {
+    c.lineWidth=width+2.5
+    c.strokeStyle=ink
+    c.stroke()
+    c.strokeStyle=shade
+    c.lineWidth=width
+    c.stroke()
+  }
+  function field(center,radius,preview=false) {
+    ring(view,center,radius)
+    c.fillStyle=color+(preview?'33':'17')
+    c.fill()
+    if(!preview) c.setLineDash([6,5])
+    outline(color,1.8)
+    c.setLineDash([])
+  }
+  function banner(x,y,size,remaining=1) {
+    c.save()
+    c.translate(x,y)
+    c.scale(size,size)
+    c.beginPath()
+    c.moveTo(-13,-28);c.lineTo(13,-28);c.lineTo(12,-10);c.lineTo(0,-2);c.lineTo(-12,-10)
+    c.closePath()
+    c.fillStyle=cloth
+    c.fill()
+    outline(gold,1.6)
+    c.fillStyle=color
+    c.translate(0,-17)
+    if(h.kind==='idris') {
+      c.fillRect(-6,-2,12,8)
+      c.fillRect(-3,-6,6,6)
+      c.fillStyle=cloth
+      c.fillRect(-1,2,2,4)
+    } else {
+      c.rotate(PI/4)
+      if(h.kind==='leyla') {
+        c.fillRect(-6,0,6,6)
+        c.fillRect(0,-6,6,6)
+      } else c.fillRect(-4.5,-4.5,9,9)
+    }
+    c.restore()
+    if(remaining<1) line(c,[x-12*size,y-28*size],[x+(24*remaining-12)*size,y-28*size],3,color)
+  }
+  c.save()
+  c.lineJoin='round'
+  const size=clampSize(view.h/800*view.zoom,.78,1.36)
+  const aim=ui.aiming && ui.target
+  const trail=aim && h.kind==='zelimkhan'
+  const dest=trail ? aim : h.goal
+  if(dist(h,dest)>.05) {
+    const end=point(dest)
+    c.setLineDash([5,4])
+    line(c,point(h),end,4,ink+'aa')
+    line(c,point(h),end,2,color)
+    c.setLineDash([])
+    c.beginPath()
+    c.arc(...end,8*size,0,TAU)
+    outline(color)
+  }
+  if(h.chime) {
+    field(h,skills[0].range)
+    for(const pad of b.pads) {
+      if(!pad.tower || dist(h,pad)>skills[0].range) continue
+      const [x,y]=view.screen(pad.x,.3,pad.z+1.25)
+      disc(c,x,y,12,cloth)
+      for(const d of [0,5]) {
+        line(c,[x-6,y+d],[x,y+d-5],2.5,gold)
+        line(c,[x,y+d-5],[x+6,y+d],2.5,gold)
+      }
+    }
+  } else if(ui.inspectHero && !aim) field(h,heroRange,true)
+  if(h.area) {
+    const [x,y]=point(h.area)
+    field(h.area,h.area.range)
+    if(h.kind==='leyla') {
+      for(const dx of [-16,16]) line(c,[x+dx,y],[x+dx,y-25],6,'#54311f')
+      for(const dy of [-7,-18]) {
+        line(c,[x-23,y+dy],[x+23,y+dy],8,ink)
+        line(c,[x-22,y+dy],[x+22,y+dy],5,'#e1b478')
+      }
+    } else line(c,[x,y],[x,y-32],3,gold)
+    banner(x,y-(h.kind==='leyla'?1:28),.76,h.areaTime/5)
+  }
+  for(const p of h.posts) banner(...point(p,1.47),size*.6,h.support/6)
+  if(aim) {
+    const range=skills[1].range||heroRange
+    field(aim,range,true)
+    disc(c,...point(aim),6,ink)
+    disc(c,...point(aim),4,color)
+    for(const e of b.enemies) if(dist(aim,e)<=range) {
+      c.beginPath()
+      c.arc(...point(e),12*size,0,TAU)
+      outline(color)
+    }
+  }
+  const [x,y]=point(h)
+  c.beginPath()
+  c.ellipse(x,y,15*size,8*size,0,0,TAU)
+  outline(h.support?gold:color,2.4)
+  banner(...point(h,1.83),size,h.support?h.support/6:1)
   c.restore()
 }
 
@@ -161,7 +270,7 @@ function battleFx(view) {
     const age=t-fx.t
     // Drop effects as soon as the last visible layer fades.
     if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
-    if(fx.type==='impact' && age>=.22) continue
+    if((fx.type==='impact'||fx.type==='assist') && age>=.22) continue
     if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
     view.fx[live++]=fx
     const [x,y]=view.screen(fx.x,fx.y,fx.z)
@@ -176,6 +285,11 @@ function battleFx(view) {
       c.fillStyle=fx.bad?'#ff8864':'#ffdc76'
       const dy=y-age*46
       c.strokeText(fx.text,x,dy);c.fillText(fx.text,x,dy)
+    } else if(fx.type==='assist') {
+      const to=view.screen(fx.to.x,units[fx.to.kind].horse?1.23:.68,fx.to.z)
+      c.globalAlpha=1-age/.22
+      c.setLineDash([5,3])
+      line(c,[x,y],to,2.6*scale,heroes[b.hero.kind].color)
     } else if(fx.type==='fire' && fx.kind==='archer') {
       c.globalAlpha=max(0,1-age*6)
       disc(c,x,y,4*scale,'#fff1c1')
@@ -216,9 +330,9 @@ function battleFx(view) {
     const w=clampSize(scale*19,15,51)*(e.kind==='officer'?1.5:1)
     c.fillStyle='#32201b'
     c.fillRect(x-w/2-1,y-1,w+2,5)
-    c.fillStyle=e.slow<1?'#7cebe7':e.kind==='officer'?'#ff9f37':'#f25e46'
+    c.fillStyle=e.pace<1?'#7cebe7':e.kind==='officer'?'#ff9f37':'#f25e46'
     c.fillRect(x-w/2,y,w*(e.hp/e.max),3)
-    if(e.slow<1) {
+    if(e.pace<1) {
       for(const dx of [-3,2]) {
         line(c,[x+dx-2,y-6],[x+dx,y-3],1.6,'#89fffb')
         line(c,[x+dx+2,y-6],[x+dx,y-3],1.6,'#89fffb')
@@ -228,7 +342,8 @@ function battleFx(view) {
 }
 const clampSize=(v,a,b)=>min(b,max(a,v))
 
-export function draw(view,{selected,hover,kind,inspect,showUpgrade}) {
+export function draw(view,ui) {
+  const {selected,hover,kind,inspect,showUpgrade}=ui
   const b=view.b, pad=selected || (view.zoom<1.78||kind ? hover : null)
   const key=pad?.tower?.kind || inspect || kind
   const valid=!!pad?.tower || (!b.paused && (!key || towers[key].price<=b.gold))
@@ -240,6 +355,7 @@ export function draw(view,{selected,hover,kind,inspect,showUpgrade}) {
   view.render(coverage)
   if(b.state==='ready' && !pad) signs(view)
   if(coverage) reach(view,coverage)
+  heroMarkers(view,ui)
   for(const p of b.pads) {
     if(!p.tower) plus(view,p,p===pad,!!key&&!valid&&!pad?.tower&&p===pad,!!kind && !pad?.tower)
     else if(p.tower.level || p===pad) {

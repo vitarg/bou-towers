@@ -324,6 +324,99 @@ export function createUnit(kind, seed = 0) {
   return {root, meshes, animate};
 }
 
+export function createHero(kind) {
+  const leyla = kind === 'leyla', idris = kind === 'idris', sentry = kind === 'sentry';
+  const coat = {zelimkhan:0x08745d, leyla:0x8048ad, idris:0xb74a1b, sentry:0x51395f}[kind];
+  const trim = {zelimkhan:0x6ee5ad, leyla:0xe1bbff, idris:0xffb33e, sentry:0xb586dc}[kind];
+  const root = group(), figure = group(root);
+  figure.scale.setScalar(sentry ? 1 : 1.22);
+  if (idris) figure.scale.x *= 1.12;
+  const body = part(figure,kind+'-coat',[0,.395,0],p => {
+    const hem = leyla ? -.26 : -.137;
+    p.taper(coat,[0,(hem+.06)/2,0],.217,.124,.06-hem,.85,12);
+    p.taper(trim,[0,hem+.01,0],.221,.215,.022,.86,12);
+    p.taper(coat,[0,.175,0],.121,.189,.272,.7,10);
+    p.taper(sentry ? leather : gold,[0,.058,0],.147,.14,.044,.85);
+    p.box(ink,[0,.058,.123],[.049,.037,.014]);
+    p.taper(trim,[0,.313,0],.12,.105,.054,.92);
+    for (const s of [-1,1]) {
+      p.link(trim,[0,.083,.101],[s*.077,.301,.114],.012);
+      if (!sentry) p.link(gold,[s*.058,.033,.116],[s*.107,hem,.166],.009);
+    }
+    if (leyla) {
+      for (let i=0;i<5;i++) p.box(gold,[0,.118+i*.039,.119],[.06,.013,.024]);
+    } else if (idris) {
+      p.link(leather,[-.162,.303,.08],[.137,.038,.138],.028,.028,5);
+      p.box(leather,[.162,.029,.08],[.117,.109,.114]);
+      p.box(gold,[.162,.039,.14],[.04,.034,.01]);
+      p.taper(0x75261a,[0,.295,0],.171,.202,.065,.84,10,[0,0,.19]);
+    } else if (!sentry) {
+      p.taper(0x153539,[0,.035,-.171],.302,.184,.573,.23,10,[.26,0,0]);
+      p.link(0x153539,[-.201,.287,-.061],[.201,.287,-.061],.082);
+      for (const s of [-1,1]) {
+        p.link(gold,[s*.188,.301,-.095],[s*.298,-.241,-.251],.011);
+        for (let i=0;i<4;i++) p.link(ivory,[s*.051,.156+i*.036,.117],[s*.132,.17+i*.036,.078],.009);
+      }
+    }
+  });
+  const cap = part(body,kind+'-head',[0,.326,.022],p => {
+    if (!leyla) {
+      head(p,idris ? 'cannon' : sentry ? 'archer' : 'rifle');
+      if (idris) p.taper(coat,[0,.272,-.008],.143,.144,.045,.99,11);
+      return;
+    }
+    // The scarf frames a single uninterrupted face, with the folds behind it.
+    p.taper(skin,[0,.089,.02],.086,.108,.174,1,12);
+    p.oval(ivory,[0,.14,-.056],[.145,.135,.143]);
+    p.taper(ivory,[0,.19,-.009],.14,.13,.043,1.04,12);
+    p.taper(ivory,[0,.004,-.074],.192,.124,.265,.75,12);
+    for (const s of [-1,1]) {
+      p.link(ivory,[s*.14,-.058,.048],[s*.09,.175,.038],.059,.042);
+      p.link(trim,[s*.162,-.06,.101],[s*.134,.09,.078],.014);
+    }
+    p.taper(coat,[0,.222,-.033],.153,.131,.043,1.15,12);
+    p.taper(gold,[0,.249,-.033],.132,.124,.012,1.15,12);
+  });
+  const limbs = [-1,1].map(s => {
+    const arm = part(body,kind+'-sleeve',[s*.189,.264,0],p => {
+      p.link(coat,[0,.029,0],[0,-.146,0],.069,.055);
+      p.link(coat,[0,-.146,0],[0,-.268,.091],.057,.05);
+      p.link(trim,[0,-.243,.072],[0,-.27,.094],.053);
+      p.oval(skin,[0,-.293,.112],[.042,.054,.044]);
+    });
+    const thigh = part(figure,'hero-thigh',[s*.083,.395,0],p => {
+      p.taper(ink,[0,-.086,0],.059,.078,.225,1.08);
+    });
+    const calf = part(thigh,'hero-boot',[0,-.187,0],p => {
+      p.taper(boot,[0,-.08,0],.038,.063,.17,1.14);
+      p.taper(leather,[0,-.022,0],.065,.07,.032,1.16);
+    });
+    const foot = part(calf,'hero-foot',[0,-.173,0],p => {
+      p.box(ink,[0,0,.031],[.105,.072,.177]);
+    });
+    return {s,arm,thigh,calf,foot};
+  });
+  let phase = 0, lastTime = 0;
+  function animate(time, speed = 0, action = 0) {
+    const moving = Math.min(1,speed/3);
+    phase = (phase + (time-lastTime)*Math.min(23,speed*3.2)) % tau;
+    lastTime = time;
+    const wave = Math.sin(phase)*moving;
+    const y = body.position.y = .395 - .054*wave*wave;
+    body.rotation.set(.013*Math.sin(2.4*time)+.126*moving,.134*wave-.23*action,.035*wave);
+    cap.rotation.y = .075*Math.sin(time*1.75)-body.rotation.y;
+    for (const {s,arm,thigh,calf,foot} of limbs) {
+      arm.rotation.set(s===-1 ? -wave*(1-action)*.69-1.42*action : wave*.69,s*.17,s*.136);
+      thigh.position.y = y;
+      const swing = Math.max(0,s*Math.cos(phase))*moving;
+      stride(thigh,calf,.187,.173,y-.036-.099*swing,s*.177*wave,1);
+      foot.rotation.x = .27*swing - thigh.rotation.x - calf.rotation.x;
+    }
+  }
+  animate(0);
+  return {root, animate};
+}
+
 export function createDefender(kind, seed = 0) {
   const archer = kind === 'archer', gunner = kind === 'cannon';
   const accent = archer ? 0x149586 : gunner ? 0xe7a138 : 0xad2633;

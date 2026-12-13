@@ -1,0 +1,389 @@
+# Кавказский пистолет Зелимхана (Bou Towers)
+# Low-poly faceted Caucasian flintlock mountain pistol (matching zelimkhan-rifle.forma)
+# Units: meters (Z-up in Forma -> Y-up in glTF/GLB), muzzle points +X, lock on -Y (front view)
+
+# ============================================================
+# PALETTE (identical to zelimkhan-rifle.forma)
+# ============================================================
+WOOD_R = 0.45
+WOOD_G = 0.24
+WOOD_B = 0.13
+
+GUN_R = 0.25
+GUN_G = 0.28
+GUN_B = 0.34
+
+SIL_R = 0.70
+SIL_G = 0.72
+SIL_B = 0.75
+
+PEW_R = 0.54
+PEW_G = 0.57
+PEW_B = 0.61
+
+IVO_R = 0.89
+IVO_G = 0.83
+IVO_B = 0.67
+
+# ============================================================
+# HELPERS
+# ============================================================
+def sec8(x_pos, z_top, z_bot, hy, c_top=0.36, c_bot=0.36) = (
+  x_pos,
+  [
+    (-z_top,                            hy * (1 - c_top)),
+    (-z_top + (z_top - z_bot) * 0.18,   hy),
+    (-z_bot - (z_top - z_bot) * 0.18,   hy),
+    (-z_bot,                            hy * (1 - c_bot)),
+    (-z_bot,                           -hy * (1 - c_bot)),
+    (-z_bot - (z_top - z_bot) * 0.18,  -hy),
+    (-z_top + (z_top - z_bot) * 0.18,  -hy),
+    (-z_top,                           -hy * (1 - c_top))
+  ]
+)
+
+def grip_ring(z_s, x_c, rx, ry) = (
+  z_s,
+  [
+    (x_c + rx * cos(pi * (2 * i + 1) / 8), ry * sin(pi * (2 * i + 1) / 8))
+    for i in range(8)
+  ]
+)
+
+def oct_ring(x_pos, z_c, r) = (
+  x_pos,
+  [
+    (-z_c - r * cos(pi * (2 * i + 1) / 8), r * sin(pi * (2 * i + 1) / 8))
+    for i in range(8)
+  ]
+)
+
+def band_sec(x_pos, z_top, z_bot, hy) = (
+  x_pos,
+  [
+    (-z_top,         hy * 0.52),
+    (-z_top + 0.010, hy),
+    (-z_bot - 0.010, hy),
+    (-z_bot,         hy * 0.56),
+    (-z_bot,        -hy * 0.56),
+    (-z_bot - 0.010,-hy),
+    (-z_top + 0.010,-hy),
+    (-z_top,        -hy * 0.52)
+  ]
+)
+
+# ============================================================
+# 1. CURVED WOODEN GRIP + SHORT FOREND
+# ============================================================
+# Curved grip lofted along local Z (spine runs from pommel end z=0 to breech z=0.185),
+# then rotated 46 deg around Y so local +Z points up-and-right into the breech!
+_grip = loft([
+  grip_ring(0.000,  0.000, 0.022, 0.019),
+  grip_ring(0.036, -0.008, 0.024, 0.021),
+  grip_ring(0.075, -0.011, 0.025, 0.022),
+  grip_ring(0.115, -0.006, 0.026, 0.023),
+  grip_ring(0.152,  0.008, 0.027, 0.024),
+  grip_ring(0.188,  0.028, 0.028, 0.025)
+])
+  | rot(0, 44, 0)
+  | move(-0.188, 0.0, -0.118)
+
+_forend = loft([
+  sec8(-0.078,  0.012, -0.030, 0.024, 0.40, 0.38),
+  sec8(-0.036,  0.024, -0.033, 0.026, 0.34, 0.38),
+  sec8(-0.005,  0.024, -0.033, 0.026, 0.34, 0.38),
+  sec8( 0.065,  0.018, -0.027, 0.025, 0.34, 0.38),
+  sec8( 0.175,  0.017, -0.025, 0.024, 0.34, 0.38),
+  sec8( 0.204,  0.014, -0.022, 0.021, 0.38, 0.42),
+  sec8( 0.214,  0.005, -0.015, 0.017, 0.44, 0.44)
+]) | rot(0, 90, 0)
+
+stock = _grip
+  | add(_forend)
+  | flat()
+  | unwrap()
+  | mat("walnut_wood", color=(WOOD_R, WOOD_G, WOOD_B), metallic=0.0, roughness=0.65)
+  | group("pistol/stock")
+
+# ============================================================
+# 2. ICONIC CAUCASIAN FACETED IVORY BALL POMMEL + SILVER COLLAR & FINIAL
+# ============================================================
+# Built along local Z pointing down (-Z), then rotated 36 deg around Y & placed at grip end
+_POM_ANG = 36
+_POM_X = -0.192
+_POM_Z = -0.123
+
+pommel_collar = revolve([
+  (0.023,  0.009),
+  (0.026,  0.006),
+  (0.026, -0.008),
+  (0.022, -0.012)
+], segs=8)
+  | rot(0, _POM_ANG, 0)
+  | move(_POM_X, 0.0, _POM_Z)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.82, roughness=0.28)
+  | group("pistol/pommel")
+
+pommel_ball = revolve([
+  (0.021, -0.008),
+  (0.031, -0.020),
+  (0.033, -0.034),
+  (0.026, -0.049),
+  (0.015, -0.058)
+], segs=8)
+  | rot(0, _POM_ANG, 0)
+  | move(_POM_X, 0.0, _POM_Z)
+  | flat()
+  | unwrap()
+  | mat("ivory", color=(IVO_R, IVO_G, IVO_B), metallic=0.0, roughness=0.50)
+  | group("pistol/pommel")
+
+pommel_finial = revolve([
+  (0.017, -0.055),
+  (0.016, -0.062),
+  (0.008, -0.066),
+  (0.011, -0.072),
+  (0.009, -0.078),
+  (0.002, -0.081)
+], segs=8)
+  | rot(0, _POM_ANG, 0)
+  | move(_POM_X, 0.0, _POM_Z)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.82, roughness=0.28)
+  | group("pistol/pommel")
+
+# Ivory diamond inlays on both sides of the curved grip
+def make_inlay(side_y) = loft([
+  (0.000, [(-0.024, 0.0), (0.0, 0.010), (0.024, 0.0), (0.0, -0.010)]),
+  (0.006, [(-0.016, 0.0), (0.0, 0.006), (0.016, 0.0), (0.0, -0.006)])
+])
+  | rot(side_y * 90, 0, 0)
+  | rot(0, -34, 0)
+  | move(-0.140, -side_y * 0.020, -0.052)
+  | flat()
+  | unwrap()
+  | mat("ivory", color=(IVO_R, IVO_G, IVO_B), metallic=0.0, roughness=0.50)
+  | group("pistol/stock")
+
+inlay_front = make_inlay(1)
+inlay_back  = make_inlay(-1)
+
+# ============================================================
+# 3. CHUNKY OCTAGONAL GUNMETAL BARREL & FRONT SIGHT
+# ============================================================
+Z_BARREL = 0.026
+_bore = cyl(0.012, 0.08, segs=8, axis=x, at=(0.242, 0.0, Z_BARREL))
+
+barrel = loft([
+  oct_ring(-0.032, Z_BARREL, 0.0245),
+  oct_ring( 0.095, Z_BARREL, 0.0235),
+  oct_ring( 0.258, Z_BARREL, 0.0220)
+])
+  | rot(0, 90, 0)
+  | cut(_bore)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.72, roughness=0.38)
+  | group("pistol/barrel")
+
+front_sight = extrude2d([
+  (0.214, 0.043),
+  (0.240, 0.043),
+  (0.238, 0.058),
+  (0.225, 0.058)
+], -0.0055, 0.0055)
+  | rot(90, 0, 0)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.72, roughness=0.38)
+  | group("pistol/barrel")
+
+# ============================================================
+# 4. TWO CHUNKY SILVER BARREL BANDS
+# ============================================================
+def make_band(xc, zt, zb, hy, w=0.026) = loft([
+  band_sec(xc - w * 0.50, zt - 0.002, zb + 0.002, hy - 0.002),
+  band_sec(xc - w * 0.34, zt,         zb,         hy),
+  band_sec(xc + w * 0.34, zt,         zb,         hy),
+  band_sec(xc + w * 0.50, zt - 0.002, zb + 0.002, hy - 0.002)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.82, roughness=0.28)
+  | group("pistol/fittings")
+
+band_1 = make_band(0.088, 0.051, -0.030, 0.028, 0.027)
+band_2 = make_band(0.178, 0.050, -0.029, 0.027, 0.026)
+
+# ============================================================
+# 5. SHORT RAMROD UNDER MUZZLE
+# ============================================================
+_rod_shaft = cyl(0.0055, 0.078, segs=6, axis=x, at=(0.205, 0.0, -0.011))
+_rod_tip = loft([
+  (0.230, [(0.011 - 0.0065 * cos(pi * i / 3), 0.0065 * sin(pi * i / 3)) for i in range(6)]),
+  (0.252, [(0.011 - 0.0110 * cos(pi * i / 3), 0.0110 * sin(pi * i / 3)) for i in range(6)])
+]) | rot(0, 90, 0)
+
+ramrod = _rod_shaft
+  | add(_rod_tip)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.72, roughness=0.38)
+  | group("pistol/barrel")
+
+# ============================================================
+# 6. BOLD FLINTLOCK MECHANISM (on -Y side, facing front view)
+# ============================================================
+_plate_base = extrude2d([
+  (-0.105, -0.016),
+  (-0.075,  0.008),
+  (-0.045,  0.024),
+  ( 0.056,  0.018),
+  ( 0.074,  0.004),
+  ( 0.062, -0.016),
+  ( 0.015, -0.026),
+  (-0.068, -0.030),
+  (-0.098, -0.024)
+], 0.020, 0.030) | rot(90, 0, 0)
+
+_plate_screw1 = cyl(0.0065, 0.006, segs=6, axis=y, at=(-0.072, -0.031, -0.010))
+_plate_screw2 = cyl(0.0055, 0.006, segs=6, axis=y, at=( 0.036, -0.031, -0.008))
+
+lock_plate = _plate_base
+  | add(_plate_screw1)
+  | add(_plate_screw2)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.80, roughness=0.30)
+  | group("pistol/lock")
+
+# Prominent S-curved hammer / cock + jaws + top screw knob
+_cock_boss = cyl(0.017, 0.012, segs=8, axis=y, at=(-0.038, -0.033, -0.002))
+_cock_arm = extrude2d([
+  (-0.052, -0.004),
+  (-0.058,  0.028),
+  (-0.042,  0.058),
+  (-0.020,  0.074),
+  (-0.004,  0.064),
+  (-0.022,  0.044),
+  (-0.028,  0.016),
+  (-0.024, -0.006)
+], 0.028, 0.039) | rot(90, 0, 0)
+
+_cock_lower_jaw = extrude2d([
+  (-0.042,  0.064),
+  ( 0.004,  0.060),
+  ( 0.006,  0.071),
+  (-0.040,  0.075)
+], 0.025, 0.041) | rot(90, 0, 0)
+
+_cock_upper_jaw = extrude2d([
+  (-0.038,  0.085),
+  ( 0.002,  0.081),
+  ( 0.002,  0.091),
+  (-0.036,  0.095)
+], 0.026, 0.040) | rot(90, 0, 0)
+
+_cock_screw_stem = cyl(0.006, 0.048, segs=6, axis=z, at=(-0.020, -0.033, 0.094))
+_cock_screw_knob = cyl(0.012, 0.013, segs=8, axis=y, at=(-0.020, -0.033, 0.116))
+
+hammer = _cock_boss
+  | add(_cock_arm)
+  | add(_cock_lower_jaw)
+  | add(_cock_upper_jaw)
+  | add(_cock_screw_stem)
+  | add(_cock_screw_knob)
+  | flat()
+  | unwrap()
+  | mat("pewter", color=(PEW_R, PEW_G, PEW_B), metallic=0.82, roughness=0.28)
+  | group("pistol/lock")
+
+flint_stone = extrude2d([
+  (-0.032, 0.074),
+  ( 0.012, 0.072),
+  ( 0.010, 0.082),
+  (-0.032, 0.086)
+], 0.027, 0.039)
+  | rot(90, 0, 0)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(0.18, 0.20, 0.23), metallic=0.20, roughness=0.75)
+  | group("pistol/lock")
+
+_pan = extrude2d([
+  (-0.004, 0.016),
+  ( 0.038, 0.016),
+  ( 0.042, 0.032),
+  (-0.006, 0.032)
+], 0.023, 0.040) | rot(90, 0, 0)
+
+_frizzen_blade = extrude2d([
+  ( 0.014, 0.030),
+  ( 0.038, 0.030),
+  ( 0.068, 0.092),
+  ( 0.056, 0.100),
+  ( 0.024, 0.044),
+  ( 0.006, 0.040)
+], 0.026, 0.038) | rot(90, 0, 0)
+
+frizzen = _pan
+  | add(_frizzen_blade)
+  | flat()
+  | unwrap()
+  | mat("pewter", color=(PEW_R, PEW_G, PEW_B), metallic=0.84, roughness=0.28)
+  | group("pistol/lock")
+
+frizzen_spring = extrude2d([
+  ( 0.004, -0.017),
+  ( 0.058, -0.015),
+  ( 0.058, -0.007),
+  ( 0.004, -0.009)
+], 0.027, 0.035)
+  | rot(90, 0, 0)
+  | flat()
+  | unwrap()
+  | mat("pewter", color=(PEW_R, PEW_G, PEW_B), metallic=0.82, roughness=0.30)
+  | group("pistol/lock")
+
+# ============================================================
+# 7. TRIGGER GUARD & TRIGGER
+# ============================================================
+trigger_guard = extrude2d([
+  (-0.106, -0.046),
+  (-0.076, -0.032),
+  (-0.070, -0.076),
+  (-0.036, -0.092),
+  ( 0.000, -0.076),
+  ( 0.008, -0.028),
+  ( 0.046, -0.024),
+  ( 0.046, -0.034),
+  ( 0.016, -0.038),
+  ( 0.008, -0.084),
+  (-0.036, -0.102),
+  (-0.080, -0.084),
+  (-0.086, -0.044),
+  (-0.106, -0.056)
+], -0.009, 0.009)
+  | rot(90, 0, 0)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.80, roughness=0.30)
+  | group("pistol/trigger")
+
+trigger = extrude2d([
+  (-0.044, -0.030),
+  (-0.032, -0.030),
+  (-0.036, -0.058),
+  (-0.047, -0.074),
+  (-0.054, -0.070),
+  (-0.046, -0.054)
+], -0.004, 0.004)
+  | rot(90, 0, 0)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.78, roughness=0.34)
+  | group("pistol/trigger")

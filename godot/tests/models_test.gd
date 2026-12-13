@@ -36,11 +36,25 @@ func run():
 				check(absf(height-reference.get_aabb().end.y)<0.001,"Use mesh bounds")
 				var crew = world.crews[point]
 				check(crew.get_parent()==model,"Replace the crew on upgrade")
-				world.impact({"type":"pulse","kind":kind,"from":point,"to":point+Vector2.RIGHT*2})
+				check(crew._gallery.has_node("Guard1"),"Place a defender on every gallery")
+				check(crew._gallery.has_node("Guard2")==(level>1),"Add a partner on upgrade")
+				var event := {"type":"pulse","kind":kind,"from":point,"to":point+Vector2.DOWN*2}
+				world.impact(event)
 				crew.animate(world._clock+.15)
-				check(crew._arms[0].rotation.x < -.9,"Raise the signal flag")
+				var action = crew._player.current_animation
+				check(action in ["Action","Alternate"],"Play the original Three.js animation")
+				check(crew._gallery.global_basis.z.is_equal_approx(Vector3.BACK),"Turn towards the road")
+				var body: Node3D = crew._gallery.get_node("Guard1").find_child("*-defender",true,false)
+				var pose := body.transform
+				crew.animate(world._clock+.15)
+				check(body.transform.is_equal_approx(pose),"Hold the pose on pause")
 				crew.animate(world._clock+.6)
-				check(absf(crew._arms[0].rotation.x) < .1,"Lower the signal flag")
+				check(crew._player.current_animation=="Idle" and not body.transform.is_equal_approx(pose),
+					"Return to the idle pose")
+				world._process(.6)
+				world.impact(event)
+				check((crew._player.current_animation!=action)==(kind==0 and level>1),
+					"Alternate the pair on the upgraded Outpost")
 			else:
 				print("Imported ",key," · height ",height)
 			reference.free()

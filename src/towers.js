@@ -339,5 +339,5 @@ export function createTower(kind, upgraded = false, seed = 0) {
       defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56))
     }
   }
-  return { root, animate, muzzle }
+  return { root, animate, muzzle, platform, crew }
 }

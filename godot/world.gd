@@ -3,6 +3,7 @@ extends Node3D
 const Terrain=preload("res://terrain.gd")
 const Models=preload("res://models.gd")
 const Defenders=preload("res://defenders.gd")
+const Zelimkhan=preload("res://heroes/zelimkhan.gd")
 var camera=Camera3D.new()
 var kit=Models.new()
 var fx = preload("res://effects.gd").new()
@@ -10,6 +11,7 @@ var atmosphere = preload("res://atmosphere.gd").new()
 var figures={}
 var _falling := {}
 var ferry: MeshInstance3D
+var zelimkhan: Zelimkhan
 var terrain=Terrain.new()
 var shadow = CylinderMesh.new()
 var towers={}
@@ -90,7 +92,11 @@ func setup(index:int,b):
 	terrain.add_child(village_flag)
 	if index==Terrain.SPRING:
 		ferry=terrain.make_ferry()
-		_sync_ferry()
+	if index>0:
+		zelimkhan = Zelimkhan.new(shadow)
+		add_child(zelimkhan)
+		zelimkhan.position = ground(battle.hero)
+		sync_hero()
 	add_child(atmosphere)
 	atmosphere.setup(index,battle.map,terrain)
 	for point in battle.map.pads:
@@ -145,8 +151,12 @@ func _process(delta: float) -> void:
 			pawn.queue_free()
 
 func impact(event: Dictionary) -> void:
-	if event.type=="pulse" and event.kind!=battle.HERO and crews.has(event.from):
-		crews[event.from].signal_crew(_clock,event.to-event.from)
+	if event.type=="pulse":
+		if event.kind==battle.HERO:
+			if zelimkhan and battle.hero_kind==0:
+				zelimkhan.act(event.to-event.from,battle.boost>0.0)
+		elif crews.has(event.from):
+			crews[event.from].act(_clock,event.to-event.from)
 	elif event.type=="kill" and figures.has(event.id):
 		var pawn = figures[event.id]
 		pawn.position = ground(event.pos,.076)
@@ -164,8 +174,14 @@ func _sync_ferry():
 	ferry.position = ground(pos,.14+.024*sin(battle.time*3.0))
 	ferry.scale = Vector3.ONE*lerpf(.25,1.33,smoothstep(0.0,.62,water))
 
-func sync():
+func sync_hero(delta := 0.0) -> void:
+	if not zelimkhan: return
 	if ferry: _sync_ferry()
+	var aboard := ferry!=null and ferry.visible
+	zelimkhan.sync(battle,ferry.position.y if aboard else .014,aboard,delta)
+
+func sync(delta := 0.0):
+	sync_hero(delta)
 	var alive={}
 	for e in battle.enemies:
 		alive[e.id]=true

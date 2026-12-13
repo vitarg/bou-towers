@@ -1,5 +1,37 @@
 import { t } from './language.js'
 
+export const heroes = {
+  zelimkhan: {
+    get name() { return t('Зелимхан', 'Zelimkhan') }, color:'#83f6c1', cloth:'#08705c',
+    skills: [
+      { icon:'dash', get name() { return t('Рывок', 'Dash') },
+        get info() { return t('6 секунд бежит и атакует вдвое быстрее.', 'Moves and attacks twice as fast for 6 seconds.') } },
+      { icon:'trail', get name() { return t('Горная тропа', 'Mountain trail') },
+        get info() { return t('Бежит к выбранной точке втрое быстрее обычного.', 'Runs to the chosen spot at triple speed.') } },
+    ],
+  },
+  leyla: {
+    get name() { return t('Лейла', 'Leyla') }, color:'#e6c6ff', cloth:'#7845a1',
+    skills: [
+      { icon:'watch', get name() { return t('Дозор', 'Watch') },
+        get info() { return t('Оставляет двух дозорных на месте на 6 секунд.', 'Posts two sentries at her position for 6 seconds.') } },
+      { icon:'block', get name() { return t('Заслон', 'Roadblock') }, range:3.2,
+        get info() { return t('На 5 секунд замедляет врагов вдвое, командиров на 20%.', 'Slows enemies by 50% and commanders by 20% for 5 seconds.') } },
+    ],
+  },
+  idris: {
+    get name() { return t('Идрис', 'Idris') }, color:'#ffce82', cloth:'#ab4d1f',
+    skills: [
+      { icon:'chime', get name() { return t('Перезвон', 'Chime') }, range:4.5,
+        get info() { return t('6 секунд башни рядом с Идрисом атакуют на 50% чаще.', 'Towers near Idris attack 50% faster for 6 seconds.') } },
+      { icon:'flag', get name() { return t('Метка', 'Mark') }, range:3,
+        get info() { return t('5 секунд враги у флажка получают на 20% больше урона.', 'Enemies near the flag take 20% more damage for 5 seconds.') } },
+    ],
+  },
+}
+
+export const heroKinds = Object.keys(heroes)
+
 export const towers = {
   archer: {
     get name() { return t('Лучники', 'Archers') }, price: 75, upgrade: 85, get role() { return t('Замедление', 'Slow enemies') },
@@ -45,7 +77,7 @@ export const maps = [
   {
     get name() { return t('Долина Аргуна', 'Argun Valley') }, numeral: 'I', year: 1842, hp: 20, coins: 260, bonus: 20,
     get hint() { return t('На излучине одна башня достаёт сразу до нескольких участков дороги.', 'Build on the inside of a bend to cover several stretches of road with one tower.') },
-    village: [13.1,-4.8], paths: [pass], get gates() { return t(['Перевал'], ['Pass']) },
+    village: [13.1,-4.8], hero: [-2.55,.1], paths: [pass], get gates() { return t(['Перевал'], ['Pass']) },
     river: [[-5,-24],[-8,-15],[-11,-10],[-11.8,-6],[-12.6,-1],[-11.75,3],[-11.25,6.5],[-14.1,12],[-12,19],[-6,30]],
     pads: [[-8.95,-2.25],[-3.3,-4.65],[-2.9,2.15],[-8.25,5.35],[3.85,4.8],[4.2,-2.25],[8.15,5.45]],
     waves: [
@@ -59,7 +91,7 @@ export const maps = [
   {
     get name() { return t('Два перевала', 'Twin Passes') }, numeral: 'II', year: 1843, hp: 18, coins: 420, bonus: 21,
     get hint() { return t('Дороги сходятся у аула. Пушка накроет оба отряда. Оставьте запас на конницу у брода.', 'The roads meet near the village. A cannon can cover both. Save coins for cavalry at the ford.') },
-    village: [12.6,-4.3], paths: [ridge,ford], get gates() { return t(['Хребет','Брод'], ['Ridge','Ford']) },
+    village: [12.6,-4.3], hero: [3.1,.05], paths: [ridge,ford], get gates() { return t(['Хребет','Брод'], ['Ridge','Ford']) },
     river: [[-17,-27],[-15,-16],[-13,-11],[-12,-7],[-11.9,-3],[-10.8,1.5],[-9.8,5],[-10.1,8.5],[-7.8,12],[-5,24]],
     pads: [[-8.95,-.63],[-4.4,-3.25],[-5.7,2.75],[-1.9,3.7],[1,-3.25],[5.35,.1],[3.1,6.5],[8.15,1.15],[13.2,3.55]],
     waves: [
@@ -74,7 +106,7 @@ export const maps = [
   {
     get name() { return t('Последний рубеж', 'Last Stand') }, numeral: 'III', year: 1844, hp: 16, coins: 510, bonus: 30,
     get hint() { return t('Обход на треть короче перевала. Замедлите конницу на нижней дороге, а пушку поставьте у верхнего изгиба.', 'The shortcut is a third shorter than the pass. Slow cavalry on the lower road and place a cannon at the upper bend.') },
-    village: [-13.25,-5.5], paths: [longWay,ravine], get gates() { return t(['Перевал','Обход'], ['Pass','Shortcut']) },
+    village: [-13.25,-5.5], hero: [-5.45, 1.65], paths: [longWay,ravine], get gates() { return t(['Перевал','Обход'], ['Pass','Shortcut']) },
     river: [[18,-26],[16,-16],[13.5,-10],[11.9,-6.4],[11.5,-2.3],[12,1],[11.8,4],[10.65,7],[10.9,11.8],[7,21]],
     pads: [[8.95,-3.45],[3.05,-2.3],[4,5.44],[1.3,4.25],[-3.5,-3],[-3.7,.7],[-5.35,6.7],[-7.85,1.75],[-8.84,-4.4],[-12.5,3.5]],
     waves: [

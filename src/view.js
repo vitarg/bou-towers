@@ -3,9 +3,9 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { landscape } from './landscape.js'
 import { createTower } from './towers.js'
-import { createUnit } from './units.js'
+import { createUnit, createHero } from './units.js'
 import { Instances } from './instances.js'
-import { units } from './campaign.js'
+import { units, heroKinds } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
 const clamp=(n,a,b)=>min(b,max(a,n))
@@ -87,7 +87,7 @@ export class View {
     this.models=new Map()
   }
 
-  // Render the actual models for the three miniature portraits on the build bar.
+  // Use the same models for the portraits and the map.
   portraits(kinds) {
     const scene=new T.Scene()
     const sun=light(scene)
@@ -109,6 +109,17 @@ export class View {
       images[kind]=image
       scene.remove(model.root)
     }
+    const closeup=new T.OrthographicCamera(-.413,.413,.413,-.413,.01,50)
+    closeup.position.set(-2.8,1.8,10)
+    closeup.lookAt(0,.91,0)
+    this.renderer.setSize(300,300,false)
+    for(const kind of heroKinds) {
+      const {root}=createHero(kind)
+      scene.add(root)
+      this.renderer.render(scene,closeup)
+      images[kind]=this.canvas.toDataURL()
+      scene.remove(root)
+    }
     return images
   }
 
@@ -129,6 +140,7 @@ export class View {
     this.models.clear()
     this.lastTime=null
     this.buildings=[]
+    this.allies=[]
     this.fx=[]
     this.reset()
   }
@@ -176,10 +188,17 @@ export class View {
     this.scene.fog.far=distance+18/Math.pow(this.zoom,.26)
   }
 
-  ground(x,y){
+  ground(x,y,height=this.center.y){
     const from=this.camera.position
     const ray=new T.Vector3(2*x/this.w-1,1-2*y/this.h,0).unproject(this.camera).sub(from)
-    return ray.multiplyScalar((this.center.y-from.y)/ray.y).add(from)
+    return ray.multiplyScalar((height-from.y)/ray.y).add(from)
+  }
+
+  mapPoint(x,y) {
+    let p=this.ground(x,y,.1)
+    // At high zoom the camera pivot is well above the playing surface.
+    for(let i=0;i<2;i++) p=this.ground(x,y,this.land.heroY(p.x,p.z))
+    return {x:p.x,z:p.z}
   }
 
   zoomBy(factor,x=this.w/2,y=this.h/2) {
@@ -217,6 +236,11 @@ export class View {
 
   event(name,data) {
     const b=this.b
+    if(name==='skill') this.lastTime=null
+    if(name==='assist') {
+      const {x,z}=data.origin
+      this.fx.push({type:'assist',x,y:this.land.heroY(x,z)+1.08,z,t:b.time,to:data.target})
+    }
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
       model.root.scale.setScalar(1.09)
@@ -262,7 +286,24 @@ export class View {
   animate(){
     const {b}=this
     this.land.stream(b.time)
-    if(this.models.size) this.renderer.shadowMap.needsUpdate=true
+    if(this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
+    const allies=[b.hero,...b.hero.posts]
+    while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
+    for(const [i,person] of allies.entries()) {
+      const kind=person.kind||'sentry'
+      let model=this.allies[i]
+      if(model?.kind!==kind) {
+        if(model) this.actors.remove(model.root)
+        model=this.allies[i]=createHero(kind)
+        model.kind=kind
+        model.root.scale.setScalar(1.34)
+        this.actors.add(model.root)
+        this.renderer.shadowMap.needsUpdate=true
+      }
+      model.root.position.set(person.x,this.land.heroY(person.x,person.z),person.z)
+      model.root.rotation.y=person.yaw
+      model.animate(b.time,person.speed,max(0,1-(b.time-person.lastAction)/.3))
+    }
     for(const pad of b.pads) {
       const t=pad.tower
       if(!t) continue
@@ -278,7 +319,7 @@ export class View {
       }
       m.root.position.set(e.x,this.land.groundY(e.x,e.z)-max(0,death-.65),e.z)
       m.root.rotation.y=e.yaw
-      m.animate(b.time,units[e.kind].speed*e.slow,max(0,1-(b.time-e.hit)/.19),min(1,death*1.52))
+      m.animate(b.time,units[e.kind].speed*e.pace,max(0,1-(b.time-e.hit)/.19),min(1,death*1.52))
       this.instances.collect(m)
     }
     this.instances.flush()
@@ -293,7 +334,7 @@ export class View {
       this.area.scale.setScalar(range)
       this.area.material.color.set(valid?0x82ffcf:0xff8b67)
     }
-    if(this.lastTime!==this.b.time) this.animate()
+    if(this.lastTime!==this.b.time || this.b.hero.kind!==this.allies[0]?.kind) this.animate()
     this.renderer.render(this.scene,this.camera)
     this.ctx.clearRect(0,0,this.w,this.h)
   }

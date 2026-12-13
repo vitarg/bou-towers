@@ -38,6 +38,7 @@ test('На паузе стоят и бой, и экономика. После с
 
 test('Без обороны аул теряет прочность, поражение не даёт выплату', () => {
   const game = new Battle(0)
+  assert.ok(game.moveHero({x:-16,z:8})) // Увести героя от дороги.
   const [{ infantry }] = preview(game.map, 0)
   game.start()
   finishWave(game)

@@ -293,6 +293,7 @@ func action(key):
 			forget_wave()
 			load_map(level)
 			b.hero_kind = hero
+			world.sync_hero()
 		"heroes":
 			if level==0 or b.wave!=1 or b.state!="ready": return
 			dialog = "heroes" if dialog=="" else ""
@@ -303,6 +304,7 @@ func action(key):
 			hero_choice = choice
 			profile.settings.hero = choice
 			b.hero_kind = choice
+			world.sync_hero()
 			dialog = ""
 			message(hud.HEROES[choice].name+"Hint")
 			remember_wave()
@@ -603,7 +605,10 @@ func _process(delta):
 			toast = b.advice() if show_advice else ""
 			timeout = 5.0
 			hud.queue_redraw()
-	if not advance(delta): return
+	if not advance(delta):
+		# Idle is still visible between waves when the simulation has no ticks.
+		if not still and level>0: world.sync_hero(delta * speed)
+		return
 	for event in b.events:
 		if event.type == "boss":
 			sound("boss", event.pos.x/32.0)
@@ -612,7 +617,7 @@ func _process(delta):
 		if event.type=="pulse": sound("pulse%d"%event.kind,event.from.x/16.0)
 		else: sound("hit" if event.type=="kill" else "leak",event.pos.x/16.0)
 	b.events.clear()
-	world.sync()
+	world.sync(delta * speed)
 	hud.queue_redraw()
 
 func advance(delta):

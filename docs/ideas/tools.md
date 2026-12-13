@@ -57,7 +57,7 @@
 
 | Инструмент | Для чего пригодится | Источники |
 | --- | --- | --- |
-| [Blender](https://github.com/blender/blender) | Подготовить модель, скелет, материалы и циклы движения. [Порядок проверки](animation.md#если-понадобится-модель-из-blender). | plus |
+| [Blender](https://github.com/blender/blender) | Подготовить и [проверить модель с анимацией](animation.md#если-понадобится-модель-из-blender). Настроить [параллакс на каменной стене](world.md#параллакс-на-каменной-стене). | plus, Atomic |
 | [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Дать ИИ доступ к открытой сцене через MCP — протокол подключения внешних инструментов. | Özgür Atilla, Kensei |
 | [Blender Skills · arjun988](https://github.com/arjun988/blender-skills) | Набор инструкций по созданию игровых объектов от грубой формы до экспорта. | Özgür Atilla, Kensei |
 | [Blender Skills · EL4CTEO](https://github.com/EL4CTEO/blender-skills) | Отдельная подборка инструкций по развёртке текстур, настройке скелета и проверке моделей. | Kensei |
@@ -83,6 +83,7 @@
 | [OpenToonz](https://github.com/opentoonz/opentoonz) | Сделать рисованную покадровую анимацию. | plus |
 | [Synfig](https://github.com/synfig/synfig) | Получить промежуточные кадры между ключевыми позами векторного рисунка. | plus |
 | [SpriteCook](https://spritecook.ai/agents) | Создать согласованные наборы пиксельных объектов и элементов карты. [Пояснение автора о графике и звуке](https://x.com/asynkimo/status/2127706282463199643). | Kimo |
+| Nano Banana 3 | Создать анимацию [по схеме движения](animation.md#анимация-по-схеме-движения) или [по одному изображению](animation.md#анимация-по-одному-изображению), совместить [кадры и спектрограмму](animation.md#кадры-и-звук-в-одном-изображении), получить из текстуры [карты глубины и нормалей](world.md#параллакс-на-каменной-стене). | Grzegorz Tańczyk, fofr, Atomic |
 
 ## Физика и маршруты
 

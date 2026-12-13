@@ -16,9 +16,9 @@ var game
 func t(key):
 	return game.t(key)
 
-func standard(p, kind, scale_by=1.0, active=false):
+func standard(p, kind, scale_by=1.0):
 	var tint = HEROES[kind].ink
-	var mark = GOLD if active else HEROES[kind].mark
+	var mark = HEROES[kind].mark
 	draw_circle(p,19*scale_by,Color("082f2db3"))
 	draw_arc(p,18*scale_by,0,TAU,48,mark,3,true)
 	draw_line(p,p-Vector2(0,58)*scale_by,INK,6*scale_by,true)
@@ -47,10 +47,11 @@ func hero_marker(b):
 	if not game.target.is_equal_approx(b.hero):
 		var dest = world.project(game.target)
 		var mark = HEROES[b.hero_kind].mark
-		draw_dashed_line(p,dest,mark,3,7,true,true)
+		var start = world.project(b.hero.move_toward(game.target,.72)) if b.hero_kind==0 else p
+		draw_dashed_line(start,dest,mark,3,7,true,true)
 		draw_arc(dest,13,0,TAU,32,INK,5,true)
 		draw_arc(dest,13,0,TAU,32,mark,3,true)
-	standard(p,b.hero_kind,1.0,b.boost>0)
+	if b.hero_kind!=0: standard(p,b.hero_kind)
 
 func field(center, radius, tint, preview=false):
 	var path = PackedVector2Array()
@@ -72,7 +73,7 @@ func aiming_guide(b, center):
 	field(center,radius,tint,true)
 	var hub = game.world.project(center)
 	if b.hero_kind==0:
-		draw_dashed_line(game.world.project(b.hero,.2),hub,tint,3,7,true,true)
+		draw_dashed_line(game.world.project(b.hero.move_toward(center,.72)),hub,tint,3,7,true,true)
 	gem(hub,14,INK)
 	gem(hub,9,tint)
 	gem(hub,4,INK)
