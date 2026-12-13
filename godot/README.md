@@ -62,6 +62,20 @@
 
 ![Последняя волна в Долине огней](../docs/images/dusk.png)
 
+## Linux и Windows без браузера
+
+Распакуйте архив целиком. В Linux запустите `Bou Towers.x86_64`, в Windows — `Bou Towers.exe`. Оставьте рядом файл `Bou Towers.pck`. Редактор и сервер для игры не нужны.
+
+Профиль относится к текущему пользователю системы. В Linux он хранится в `$XDG_DATA_HOME/godot/app_userdata/Bou Towers/campaign.cfg` (обычно `~/.local/share/godot/app_userdata/Bou Towers/campaign.cfg`), в Windows — в `%APPDATA%\Godot\app_userdata\Bou Towers\campaign.cfg`. Сохранения из браузера автоматически не переносятся.
+
+Для сборки обеих версий на Linux нужны Godot 4.7.2 Standard, [стандартные шаблоны экспорта той же версии](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable), `tar`, `gzip` и `zip`. В редакторе откройте «Управление шаблонами экспорта» и установите `Godot_v4.7.2-stable_export_templates.tpz`. Запустите из каталога `godot/` следующую команду.
+
+```sh
+./build-desktop.sh
+```
+
+Скрипт выполнит автоматические проверки и положит `Bou-Towers-Linux-x86_64.tar.gz` и `Bou-Towers-Windows-x86_64.zip` в `../dist/desktop/`. Путь к другой выходной папке можно передать первым аргументом. Сборка Windows без цифровой подписи.
+
 ## Запуск из исходников
 
 Проверено на Godot 4.7.2 Standard. Все команды ниже выполняются в каталоге `godot/`. Для запуска в редакторе откройте `project.godot`. Node.js не нужен.
