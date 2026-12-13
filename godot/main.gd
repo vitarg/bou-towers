@@ -48,6 +48,8 @@ var origin = Vector2.ZERO
 var dragged = false
 var press_target = ""
 var prior_window_mode := Window.MODE_WINDOWED
+var prior_frame := Rect2i()
+var desktop_size := Vector2i.ZERO
 var prior_power_mode := OS.low_processor_usage_mode
 
 func t(key):
@@ -73,6 +75,11 @@ func _ready():
 	hero_choice = prefs.hero
 	saves = prefs.saves
 	save_error = prefs.failed or (OS.has_feature("web") and not OS.is_userfs_persistent())
+	if OS.has_feature("pc") and DisplayServer.get_name()!="headless":
+		if get_tree().current_scene==self: _setup_desktop_window(prefs.window_size)
+		_scale_desktop_ui()
+		get_window().size_changed.connect(_scale_desktop_ui, CONNECT_DEFERRED)
+		get_window().dpi_changed.connect(_scale_desktop_ui)
 	load_map(mini(completed,LEVELS-1))
 	challenges = completed>=CHAPTERS
 	if OS.has_feature("android"):
@@ -88,6 +95,50 @@ func _ready():
 
 func _exit_tree():
 	OS.low_processor_usage_mode = prior_power_mode
+
+func _scale_desktop_ui():
+	var window := get_window()
+	# Keep the layout between 1280×720 and 1920×1080 in display points.
+	# The 3D camera still uses the entire window at its native resolution.
+	var stretch := Vector2(window.size) / Vector2(window.content_scale_size)
+	var dpi := maxf(1.0,DisplayServer.screen_get_scale(window.current_screen))
+	var factor := 1.0 / clampf(minf(stretch.x,stretch.y)/dpi,1.0,1.5)
+	if not is_equal_approx(window.content_scale_factor,factor):
+		window.content_scale_factor = factor
+
+func _setup_desktop_window(saved: Vector2i):
+	var window := get_window()
+	# Respect the editor, explicit launch resolutions and fullscreen launches.
+	if window.is_embedded() or window.mode!=Window.MODE_WINDOWED or window.size!=window.content_scale_size:
+		return
+	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var available := area.size - (window.get_size_with_decorations() - window.size)
+	# Zero means maximized. Re-evaluate the work area after a monitor change.
+	if saved.x>0 and saved.y>0 and saved.x<=available.x and saved.y<=available.y:
+		window.size = saved
+		var title_bar := window.position - window.get_position_with_decorations()
+		window.position = area.position + (available-saved)/2 + title_bar
+		desktop_size = window.size
+	else:
+		window.mode = Window.MODE_MAXIMIZED
+	# macOS reports a resize before the fullscreen mode change completes.
+	window.size_changed.connect(_track_desktop_size, CONNECT_DEFERRED)
+	tree_exiting.connect(_save_desktop_size.bind(desktop_size))
+
+func _track_desktop_size():
+	var window := get_window()
+	# Fullscreen and minimized bounds must never replace the normal window size.
+	# After F11 the old frame can be back before macOS reports it as maximized.
+	var restored := prior_window_mode==Window.MODE_MAXIMIZED and window.size==prior_frame.size
+	if window.mode==Window.MODE_MAXIMIZED or restored:
+		desktop_size = Vector2i.ZERO
+	elif window.mode==Window.MODE_WINDOWED:
+		desktop_size = window.size
+
+func _save_desktop_size(saved: Vector2i):
+	if desktop_size==saved: return
+	profile.settings.window_size = desktop_size
+	if not profile.commit(profile_path,completed): push_warning("Не удалось сохранить размер окна")
 
 func close_game():
 	# Let the mixer release its playback buffers before shutting down.
@@ -329,13 +380,17 @@ func tap(point):
 		hud.queue_redraw()
 		return
 	var nearest = -1
-	var distance = maxf(48.0, 40.0 * world.zoom)
+	var distance = maxf(48.0, 40.0 * world.zoom) / get_window().content_scale_factor
 	for i in b.map.pads.size():
 		var p = b.map.pads[i]
-		var d = world.project(p).distance_to(point)
+		# Aim at the raised stone disk. Its ground point sits lower in perspective.
+		var center = world.project(p,.18)
+		var d = center.distance_to(point)
 		if b.towers.has(i):
-			var top = world.project(p, 1.8)
-			d = minf(d, Geometry2D.get_closest_point_to_segment(point, top, world.project(p)).distance_to(point))
+			var top = world.project(p, world.tower_height(i))
+			var hit = Geometry2D.get_closest_point_to_segment(point, top, center)
+			# A nearby pad takes priority over the upper floors in front of it.
+			d = hit.distance_to(point) + .25 * hit.distance_to(center)
 		if d < distance:
 			distance = d
 			nearest = i
@@ -461,7 +516,11 @@ func _notification(what):
 	hud.queue_redraw()
 
 func _input(e):
-	if not world or portrait(): return
+	if not world: return
+	if e is InputEventKey and e.pressed and not e.echo:
+		shortcut(e)
+		return
+	if portrait(): return
 	if e is InputEventMouseButton:
 		if e.canceled:
 			cancel_gesture()
@@ -479,8 +538,6 @@ func _input(e):
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW if key in ["","block"] else Input.CURSOR_POINTING_HAND)
 		motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
-	elif e is InputEventKey and e.pressed and not e.echo:
-		shortcut(e)
 
 func shortcut(e: InputEventKey):
 	# Physical key positions also work with the Russian keyboard layout.
@@ -489,11 +546,19 @@ func shortcut(e: InputEventKey):
 	if code == KEY_F11 and OS.has_feature("pc"):
 		var window = get_window()
 		if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]:
-			window.mode = prior_window_mode
+			# The Dock is still hidden when macOS computes the maximized frame.
+			if OS.has_feature("macos") and prior_window_mode==Window.MODE_MAXIMIZED:
+				window.mode = Window.MODE_WINDOWED
+				window.size = prior_frame.size
+				window.position = prior_frame.position
+			else:
+				window.mode = prior_window_mode
 		else:
 			prior_window_mode = window.mode
+			prior_frame = Rect2i(window.position,window.size)
 			window.mode = Window.MODE_FULLSCREEN
 		return
+	if portrait(): return
 	if dialog=="transfer":
 		var key = transfer.shortcut(code)
 		if key!="": action(key)
@@ -527,7 +592,7 @@ func shortcut(e: InputEventKey):
 func _process(delta):
 	hud.hold_preview(delta)
 	var still: bool = campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"]
-	world.atmosphere.set_paused(still)
+	world.set_process(not still)
 	# Skip identical frames. Input, tweens and HUD changes still trigger a draw.
 	if OS.low_processor_usage_mode != still:
 		OS.low_processor_usage_mode = still
@@ -543,7 +608,7 @@ func _process(delta):
 		if event.type == "boss":
 			sound("boss", event.pos.x/32.0)
 			continue
-		world.fx.impact(event)
+		world.impact(event)
 		if event.type=="pulse": sound("pulse%d"%event.kind,event.from.x/16.0)
 		else: sound("hit" if event.type=="kill" else "leak",event.pos.x/16.0)
 	b.events.clear()

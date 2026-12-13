@@ -108,10 +108,12 @@ func remove_at(pos: Vector2) -> void:
 	_burst(pos, GOLD, .32, 5)
 	_ripple(pos, GOLD, 1.13)
 
-func impact(event: Dictionary) -> void:
+func impact(event: Dictionary, start := Vector3.INF) -> void:
 	match event.type:
 		"pulse":
-			_pulse(event.from, event.to, event.kind)
+			if start == Vector3.INF:
+				start = _at(event.from, .86 if event.kind == 3 else _heights.get(event.from, 2.55))
+			_pulse(start, event.to, event.kind)
 		"kill":
 			_burst(event.pos, GOLD, .13, 3)
 		"leak":
@@ -140,8 +142,7 @@ func _ripple(pos: Vector2, tint: Color, size: float) -> void:
 	tween.tween_property(ring, "scale", Vector3.ONE * size, .19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(ring.queue_free)
 
-func _pulse(origin: Vector2, dest: Vector2, kind: int) -> void:
-	var start := _at(origin, .86 if kind == 3 else _heights.get(origin, 2.55))
+func _pulse(start: Vector3, dest: Vector2, kind: int) -> void:
 	var end := _at(dest, .56)
 	var light := Node3D.new()
 	add_child(light)
@@ -150,7 +151,7 @@ func _pulse(origin: Vector2, dest: Vector2, kind: int) -> void:
 	_part(light, "orb", GLOW[kind], Vector3.ONE * size * .82)
 	_part(light, "orb", Color(GLOW[kind], .66), Vector3.ONE * size * .59)
 	var arc := 1.24 if kind == 2 else .42
-	var travel := .07 + origin.distance_to(dest) * .017
+	var travel := .07 + Vector2(start.x,start.z).distance_to(dest) * .017
 	_fly(0.0, light, start, end, arc)
 	var tween := light.create_tween()
 	tween.tween_method(_fly.bind(light, start, end, arc), 0.0, 1.0, travel)

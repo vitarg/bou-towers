@@ -58,6 +58,11 @@ func tap(target):
 
 func play(index):
 	var b = game.b
+	for pad in b.map.pads:
+		var point = game.world.project(pad)
+		check(Rect2(Vector2.ZERO,game.hud.size).has_point(point) and game.hud.action_at(point)=="",
+			"Building site visible and clear of controls: %s"%pad)
+		check(game.world.unproject(point).distance_to(pad)<.03,"Tap hits site at %s"%pad)
 	if game.hud.hits.has("route0"):
 		await tap("route0")
 		check(game.dialog=="routes" and game.roads.index==0, "Inspect a marked entrance")
@@ -85,9 +90,11 @@ func play(index):
 		await tap("start")
 		if wave==0:
 			var point = game.hud.size * Vector2(.42,.53)
+			var anchor = game.world.unproject(point)
 			game.zoom_at(point,1.5)
+			check(game.world.unproject(point).distance_to(anchor)<.03,"Zoom stays anchored to the ground")
 			var previous = game.world.focus
-			await tap("report")
+			await tap("wave" if index==0 else "report")
 			check(game.dialog=="report" and not game.advance(10) and b.time==0, "Inspecting wave freezes the action")
 			await tap("routes")
 			check(game.dialog=="routes" and game.world.zoom==1.0, "See the full route")

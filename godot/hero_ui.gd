@@ -71,11 +71,12 @@ func aiming_guide(b, center):
 	gem(hub,9,tint)
 	gem(hub,4,INK)
 	# Mark opponents currently in range. The cast itself still uses battle time.
+	var ring = 16*game.world.marker_scale()
 	for enemy in b.enemies:
 		if enemy.pos.distance_squared_to(center)>radius*radius: continue
-		var p = game.world.project(enemy.pos,.1)
-		draw_arc(p,16*game.world.zoom,0,TAU,24,INK,5,true)
-		draw_arc(p,16*game.world.zoom,0,TAU,24,tint,2.4,true)
+		var p = game.world.project(b.figure_pos(enemy),.1)
+		draw_arc(p,ring,0,TAU,24,INK,5,true)
+		draw_arc(p,ring,0,TAU,24,tint,2.4,true)
 
 func workshop(b):
 	var world = game.world
@@ -84,7 +85,7 @@ func workshop(b):
 		for pad in b.towers:
 			var spot = b.map.pads[pad]
 			if spot.distance_to(b.hero)>b.CHIME_RADIUS: continue
-			var p = world.project(spot,2.4)-Vector2(0,6+3*sin(6*b.time))
+			var p = world.project(spot,world.tower_height(pad)+1.15)-Vector2(0,6+3*sin(6*b.time))
 			draw_circle(p,15,COPPER)
 			draw_arc(p,15,-PI/2,-PI/2+TAU*b.chime_time/b.CHIME_TIME,30,AMBER,3,true)
 			for i in [-1,1]:

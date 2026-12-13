@@ -2,13 +2,13 @@ extends Control
 ## Canvas primitives in design pixels. All input zones share the same coordinates.
 const HEADING = preload("res://fonts/notoserif-game.ttf")
 const TEXT = preload("res://fonts/notosans-game.ttf")
-const CREAM = Color("fff3d4")
-const GOLD = Color("f5c773")
-const BRASS = Color("bd8c50")
-const INK = Color("101d24")
-const SLATE = Color("192b33")
-const FADE = Color("abb8b4")
-const DARK = Color("36231c")
+const CREAM = Color("fff1d2")
+const GOLD = Color("efc682")
+const BRASS = Color("b59860")
+const INK = Color("0d2021")
+const SLATE = Color("1b302f")
+const FADE = Color("c3ccbd")
+const DARK = Color("35230f")
 const SOFT = Color("08131677")
 const RED = Color("a13c2a")
 var hits = {}
@@ -16,6 +16,7 @@ var barriers = []
 
 func action_at(point):
 	if hits.has("close") and hits.close.has_point(point): return "close"
+	if hits.has("wave") and hits.wave.has_point(point): return "report"
 	for id in hits.keys():
 		if hits[id].has_point(point): return id
 	for rect in barriers:
@@ -49,31 +50,55 @@ func cut(rect, d, fill, border, thick=1.5):
 		poly.append(poly[0])
 		draw_polyline(poly,border,thick,true)
 
+func rim(rect: Rect2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var inset := rect.grow(-radius)
+	var corners := [inset.position, Vector2(inset.end.x,inset.position.y), inset.end, Vector2(inset.position.x,inset.end.y)]
+	for i in 4:
+		for step in 4:
+			points.append(corners[i]+Vector2.from_angle(PI+i*PI/2+step*PI/6)*radius)
+	return points
+
 func panel(rect, hot=false, fill=SLATE, corner=10):
 	barriers.append(rect)
-	var shadow = rect.grow(2)
-	shadow.position.y += 4
-	cut(shadow, corner+2, SOFT, INK, 0)
-	cut(rect,corner,Color("68371a") if hot else INK,GOLD if hot else BRASS,2)
-	cut(rect.grow(-4),corner-2,Color("f6b548") if hot else fill,Color("fff0ba") if hot else Color("ffffff18"),1)
-	draw_line(rect.position+Vector2(corner,1),rect.position+Vector2(rect.size.x-corner,1),Color("fff0b585"),1)
-	if hot:
-		var top = rect.grow(-6)
-		top.size.y *= 0.48
-		cut(top, 4, Color("fff4b73d"),GOLD,0)
+	var edge := rim(rect,corner)
+	var shadow = rect.grow(1)
+	shadow.position.y += 3
+	draw_colored_polygon(rim(shadow,corner+1),SOFT)
+	var top = Color("ffdb88") if hot else fill.lightened(.035)
+	var bottom = Color("e4a344") if hot else fill.darkened(.24)
+	var colors := PackedColorArray()
+	for point in edge:
+		colors.append(top.lerp(bottom,(point.y-rect.position.y)/rect.size.y))
+	draw_polygon(edge,colors)
+	edge.append(edge[0])
+	draw_polyline(edge,Color("ffde8d") if hot else BRASS,1.5,true)
+	var inner := rim(rect.grow(-4),corner-3)
+	inner.append(inner[0])
+	draw_polyline(inner,Color("995a2188") if hot else Color("d4ae6540"),1,true)
 
 func gem(p,r=4,tint=GOLD):
 	shape(p,[0,-1,1,0,0,1,-1,0],tint,r)
 
 func divider(p, h=26):
-	draw_line(p-Vector2(0,h/2),p+Vector2(0,h/2),BRASS,1.3,true)
-	gem(p,4,BRASS)
+	draw_line(p-Vector2(0,h/2),p+Vector2(0,h/2),Color("dcc58c55"),1.2,true)
 
 func rule(p,w):
 	draw_line(p-Vector2(w/2,0),p+Vector2(w/2,0),BRASS,1,true)
 	for j in [-1,0,1]:
 		gem(p+Vector2(j*14,0),6 if j==0 else 4)
 		gem(p+Vector2(j*14,0),3 if j==0 else 2,SLATE)
+
+func crest(p):
+	var shield = [-21,-22,21,-22,21,9,0,23,-21,9]
+	shape(p,shield,GOLD)
+	shape(p,shield,Color("183e3c"),.93)
+	shape(p,shield,BRASS,.84)
+	shape(p,shield,Color("183e3c"),.79)
+	shape(p,[-9,9,-6,-6,6,-6,9,9,3,9,3,4,0,2,-3,4,-3,9],GOLD)
+	shape(p,[-8,-9,0,-17,8,-9],GOLD)
+	draw_rect(Rect2(p+Vector2(-1,-4),Vector2(2,4)),INK)
+	for dx in [-13,13]: gem(p+Vector2(dx,0),2.2)
 
 func banner(p, s=1.0):
 	shape(p,[-30,-50,30,-50,30,31,0,48,-30,31],Color("401f1b"),s)
@@ -88,16 +113,18 @@ func banner(p, s=1.0):
 	draw_rect(Rect2(p+Vector2(-2,-5)*s,Vector2(4,7)*s),RED)
 
 func coin(p,r):
-	draw_circle(p+Vector2(0,1),r+1,Color("77401d"),true,-1,true)
-	draw_circle(p,r,Color("ffde83"),true,-1,true)
-	draw_circle(p,r*.78,Color("d98728"),true,-1,true)
-	gem(p,r*.57,Color("fff1a7"))
+	draw_circle(p+Vector2(0,2),r+1,Color("78491e"),true,-1,true)
+	draw_circle(p,r,Color("ffe198"),true,-1,true)
+	draw_circle(p,r*.87,Color("e9a934"),true,-1,true)
+	draw_circle(p,r*.68,Color("bb6f21"),true,-1,true)
+	shape(p,[0,-.56,.41,0,0,.56,-.41,0],Color("ffdb6c"),r)
 
 func heart(p):
 	var pts = [-16,-5,-14,-11,-10,-14,-5,-14,0,-9,5,-14,10,-14,14,-11,16,-5,15,0,0,14,-15,0]
 	shape(p,pts,GOLD)
-	shape(p,pts,Color("d3493e"),.88)
-	draw_circle(p+Vector2(-7,-7),2.6,Color("ffa268"))
+	shape(p,pts,Color("972f2a"),.9)
+	shape(p-Vector2(0,2),pts,Color("e85a43"),.77)
+	draw_arc(p-Vector2(7,6),4,PI,PI*1.5,8,Color("ffb28b"),2,true)
 
 func play_mark(p, c=CREAM):
 	shape(p,[-7,-11,10,0,-7,11],c)

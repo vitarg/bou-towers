@@ -23,6 +23,7 @@ static func read(path: String) -> Dictionary:
 	var completed := _integer(file,"completed",Battle.STAGE_COUNT)
 	var muted = file.get_value("game","muted",false)
 	var hero = file.get_value("game","hero",0)
+	var window_size = file.get_value("game","window_size",Vector2i.ZERO)
 	var saves := {}
 	var records := {}
 	for i in completed:
@@ -37,6 +38,7 @@ static func read(path: String) -> Dictionary:
 		"completed": completed, "best": records, "saves": saves, "failed": failed,
 		"language": _integer(file,"language",2), "muted": muted is bool and muted,
 		"hero": hero if hero is int and Battle.hero_unlocked(hero, completed) else 0,
+		"window_size": window_size if window_size is Vector2i else Vector2i.ZERO,
 	}
 
 func _write_temp(file: ConfigFile, path: String) -> Error:

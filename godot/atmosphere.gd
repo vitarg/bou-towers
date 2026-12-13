@@ -101,7 +101,6 @@ void fragment() {
 
 var _material := ShaderMaterial.new()
 var _batch := MultiMeshInstance3D.new()
-var _clock := 0.0
 var _wheel: MeshInstance3D
 
 func setup(index: int, map: Dictionary, terrain = null) -> void:
@@ -150,15 +149,10 @@ func setup(index: int, map: Dictionary, terrain = null) -> void:
 		_batch.material_override = _material
 		_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_batch.extra_cull_margin = 7.0
-	_clock = 0.0
-	_material.set_shader_parameter("clock",_clock)
+	_material.set_shader_parameter("clock",0.0)
 	_material.set_shader_parameter("season",index)
 	_batch.multimesh = field
 
-func set_paused(value: bool) -> void:
-	set_process(not value)
-
-func _process(delta: float) -> void:
-	_clock += delta
-	if _wheel: _wheel.rotation.z = -_clock * .64
-	_material.set_shader_parameter("clock",_clock)
+func animate(clock: float) -> void:
+	if _wheel: _wheel.rotation.z = -clock * .64
+	_material.set_shader_parameter("clock",clock)

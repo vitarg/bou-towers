@@ -43,9 +43,9 @@ func run():
 	else:
 		var size := high-low
 		print("Габариты XYZ ",size,", низ Y ",low.y,", треугольники ",triangles,", поверхности с текстурой ",textured)
-		# Procedural towers span X/Z 1.68–1.93, Y 2.45–3.70. Allow small variations.
-		if size.y<2.2 or size.y>4.05 or minf(size.x,size.z)<1.25 or maxf(size.x,size.z)>2.15:
-			reject("Проверьте масштаб и оси. Вверх +Y, высота 2,2–4,05, ширина и глубина 1,25–2,15.")
+		# Allow both the old compact models and the new galleries and poles.
+		if size.y<2.2 or size.y>5.8 or minf(size.x,size.z)<1.25 or maxf(size.x,size.z)>2.8:
+			reject("Проверьте масштаб и оси. Вверх +Y, высота 2,2–5,8, ширина и глубина 1,25–2,8.")
 		var center := (low+high)*.5
 		if absf(low.y)>.03 or maxf(absf(center.x),absf(center.z))>.12:
 			reject("Совместите центр основания с (0, 0, 0).")
@@ -112,6 +112,7 @@ func render(model: Node3D, folder: String):
 			for node in world.get_children():
 				if node is Node3D and node!=world.camera and not node is Light3D: node.hide()
 			var focus := model.position+Vector3.UP*high.y*.5
+			world.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 			world.camera.size=high.y+1.1
 			world.camera.position=focus+Vector3(0,3,12)
 			world.camera.look_at(focus)

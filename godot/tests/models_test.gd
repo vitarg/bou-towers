@@ -29,15 +29,43 @@ func run():
 			check((model is MeshInstance3D)!=custom,"Load correct model "+key)
 			var reference = world.kit.reference_tower(kind,level)
 			var height = world.fx._heights[b.map.pads[kind]]-model.position.y
-			check(height>=2.2 and height<=4.1,"Roof height "+key)
+			check(height>=2.2 and height<=5.8,"Roof height "+key)
+			var point: Vector2 = b.map.pads[kind]
+			check(world.crews.has(point)!=custom,"Only built-in towers get a crew")
 			if not custom:
 				check(absf(height-reference.get_aabb().end.y)<0.001,"Use mesh bounds")
+				var crew = world.crews[point]
+				check(crew.get_parent()==model,"Replace the crew on upgrade")
+				var cast = crew.pulse(1.0,Vector2.RIGHT)
+				check(cast.y>world.tower_height(kind) and cast.y<model.position.y+height,"Cast from the gallery")
 			else:
 				print("Imported ",key," · height ",height)
 			reference.free()
 		check(b.sell(kind),"Sell tower")
 		world.update_pad(kind,false)
 		check(not world.fx._heights.has(b.map.pads[kind]),"Clean up after selling")
+		check(not world.crews.has(b.map.pads[kind]),"Remove crew after selling")
+	for kind in 5:
+		b._spawn({"kind":kind,"route":0})
+		var enemy = b.enemies.back()
+		world.sync()
+		var pawn: Skeleton3D = world.figures[enemy.id]
+		var offset := Vector2(pawn.position.x,pawn.position.z)-Vector2(enemy.pos)
+		check(offset.length()>.18 and absf(offset.dot(enemy.dir))<.001,"Stagger figures across the road")
+		var leg := pawn.get_bone_count()-2
+		var pose := pawn.get_bone_pose(leg)
+		world.sync()
+		check(pawn.get_bone_pose(leg)==pose,"Stationary pose")
+		b._advance(enemy)
+		world.sync()
+		check(not pawn.get_bone_pose(leg).is_equal_approx(pose),"Moving legs %d"%kind)
+		world.impact({"type":"kill","pos":b.figure_pos(enemy),"id":enemy.id})
+		b.enemies.clear()
+		world.sync()
+		world._process(.34)
+		check(world.figures.is_empty() and not pawn.is_queued_for_deletion(),"Allow the fall to finish")
+		world._process(.35)
+		check(pawn.is_queued_for_deletion(),"Remove the fallen pawn")
 	world.free()
-	if not failed: print("Tower model checks passed")
+	if not failed: print("Tower and unit model checks passed")
 	quit(1 if failed else 0)

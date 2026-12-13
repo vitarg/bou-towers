@@ -350,6 +350,13 @@ func _advance(enemy: Dictionary, mist_active := false) -> bool:
 	enemy.pos = pos
 	return true
 
+# Stagger the two files on the road for the figures, markers and effects.
+# Range checks and movement still use the centreline, including on bridges.
+func figure_pos(enemy: Dictionary) -> Vector2:
+	var side := 1.0 if enemy.id%2 else -1.0
+	var offset := .19 if enemy.kind==3 else .31
+	return enemy.pos + enemy.dir.orthogonal() * side * signf(map.village.x) * offset
+
 # The beacon depends on the affected unit, including each member of a group.
 func _damage(power: int, pos: Vector2) -> int:
 	if hero_kind == IDRIS and beacon_time > 0.0 and beacon.distance_squared_to(pos) <= BEACON_RADIUS * BEACON_RADIUS:
@@ -367,7 +374,7 @@ func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 				target = enemy
 	if target.is_empty():
 		return false
-	events.append({"type": "pulse", "kind": kind, "from": origin, "to": target.pos})
+	events.append({"type": "pulse", "kind": kind, "from": origin, "to": figure_pos(target)})
 	var power: int = 18 if kind == HERO else POWER[kind][level - 1]
 	if kind == AREA:
 		var center: Vector2 = target.pos
@@ -492,7 +499,7 @@ func tick() -> void:
 		if enemy.hp <= 0:
 			enemies.remove_at(i)
 			kills += 1
-			events.append({"type": "kill", "pos": enemy.pos})
+			events.append({"type": "kill", "pos": figure_pos(enemy), "id": enemy.id})
 		elif _advance(enemy,mist_active):
 			enemies.remove_at(i)
 			breaches[enemy.kind] += 1

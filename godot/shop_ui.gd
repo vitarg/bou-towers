@@ -115,27 +115,31 @@ func shop(b,pad):
 		coverage(pad,b.radius(preview_kind,1),false)
 		specs(b,center,preview_kind,1,false)
 	elif game.toast=="":
-		var x = 186 if center.x>size.x*.5 else size.x-186
-		panel(Rect2(x-149,center.y-44,298,88))
-		label(Vector2(x,center.y-17),t("inspect"),20,GOLD,266,true)
-		label(Vector2(x,center.y+16),t("hold"),18,CREAM,272)
-	draw_circle(p,44*world.zoom,Color("ffdf7738"))
-	draw_arc(p,44*world.zoom,0,TAU,64,GOLD,3,true)
+		var tip = Vector2(size.x/2,size.y-63)
+		panel(Rect2(tip-Vector2(161,39),Vector2(322,78)))
+		label(tip-Vector2(0,15),t("inspect"),19,GOLD,285,true)
+		label(tip+Vector2(0,13),t("hold"),18,CREAM,288)
+	var radius = 44*world.marker_scale()
+	draw_circle(p,radius,Color("ffdf7738"))
+	draw_arc(p,radius,0,TAU,64,GOLD,3,true)
 	if hold_time>=HOLD_TIME:
 		draw_texture_rect(TOWER[preview_kind],Rect2(p-Vector2(45,55),Vector2(90,90)),false)
 		return
 	if p!=center: draw_line(p,center,GOLD,2,true)
 	var r = 112 if placed else 122
-	draw_circle(center,r,Color("0a1823a6"),true,-1,true)
-	for j in [r,r-5]: draw_arc(center,j,0,TAU,96,GOLD,1.7,true)
+	draw_circle(center,r,Color("0d202191"),true,-1,true)
+	draw_arc(center,r,0,TAU,96,GOLD,1.5,true)
 	if not placed:
 		for k in 3:
 			var pt = center+BUILD_POS[k]
 			var cost = b.cost(k,1)
-			if k==preview_kind: draw_circle(pt-Vector2(0,27),60,MINT,true,-1,true)
-			circle(pt-Vector2(0,27),54,TINT[k])
-			draw_texture_rect(TOWER[k],Rect2(pt-Vector2(49,83),Vector2(98,98)),false)
-			panel(Rect2(pt-Vector2(83,-4),Vector2(166,84)),false,SLATE,7)
+			var plate = Rect2(pt-Vector2(80,51),Vector2(160,139))
+			panel(plate,false,SLATE.lerp(TINT[k],.38))
+			if k==preview_kind:
+				var border = rim(plate,10)
+				border.append(border[0])
+				draw_polyline(border,MINT,3,true)
+			draw_texture_rect(TOWER[k],Rect2(pt-Vector2(48,85),Vector2(96,96)),false)
 			label(pt+Vector2(0,22),t("tower%d"%k),21,CREAM,149,true)
 			label(pt+Vector2(0,45),t("role%d"%k),18,FADE,153)
 			coin(pt+Vector2(-23,68),9)

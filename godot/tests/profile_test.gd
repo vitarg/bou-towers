@@ -32,6 +32,11 @@ class ShortWrite extends Profile:
 func run():
 	var a = boot()
 	var b = boot()
+	check(Profile.read(path).window_size==Vector2i.ZERO,"Start maximized without window settings")
+	a.desktop_size = Vector2i(1776,1000)
+	a._save_desktop_size(Vector2i.ZERO)
+	b._save_desktop_size(Vector2i.ZERO)
+	check(Profile.read(path).window_size==a.desktop_size,"An unchanged window keeps the other instance's size")
 	a.action("map0")
 	a.selected = 2
 	a.action("build0")
@@ -48,6 +53,9 @@ func run():
 	b.action("language")
 	var data = Profile.read(path)
 	check(data.muted and data.language==1 and data.saves[0].wave==2,"Stale settings keep newer wave")
+	check(data.window_size==a.desktop_size,"Game saves retain the window size")
+	b._save_desktop_size(a.desktop_size)
+	check(Profile.read(path).window_size==Vector2i.ZERO,"Remember returning to maximized mode")
 	a.completed = 2
 	a.action("menu")
 	a.action("map2")
@@ -98,11 +106,13 @@ func run():
 	file.set_value("game","muted",1)
 	file.set_value("game","hero",["bad"])
 	file.set_value("game","language",{})
+	file.set_value("game","window_size","bad")
 	file.set_value("game","completed",99)
 	file.set_value("best","1",999)
 	file.set_value("other","future","keep")
 	file.save(path)
 	data = Profile.read(path)
+	check(data.window_size==Vector2i.ZERO,"Ignore a malformed window size")
 	check(data.best.is_empty() and not data.muted and data.hero==0 and data.language==0 and data.completed==Battle.STAGE_COUNT,"Validate preferences")
 	var writer = Profile.new()
 	writer.settings.language = 2

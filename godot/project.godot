@@ -20,6 +20,9 @@ window/handheld/orientation=0
 pointing/emulate_mouse_from_touch=false
 
 [rendering]
+anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d.mobile=0
+lights_and_shadows/directional_shadow/size=2048
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

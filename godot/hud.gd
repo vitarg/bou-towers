@@ -1,8 +1,10 @@
 extends "res://shop_ui.gd"
 
 var notice_text := ""
+var notice_px := 0
 var notice_rows := []
 var notice_half_width := 0.0
+var compact := false
 
 const UNITS = [preload("res://icons/unit0.png"), preload("res://icons/unit1.png"), preload("res://icons/unit2.png"), preload("res://icons/unit3.png"), preload("res://icons/unit4.png")]
 func _draw():
@@ -22,6 +24,7 @@ func _draw():
 	if game.dialog=="routes":
 		game.roads.draw(self,b)
 		return
+	compact = not DisplayServer.is_touchscreen_available() and get_window().size.y>=640
 	if game.aiming and game.preview_point.is_finite(): aiming_guide(b,game.preview_point)
 	markers(b)
 	if game.level>0: hero_marker(b)
@@ -44,59 +47,81 @@ func _draw():
 	if game.dialog == "restart": confirm_restart()
 
 func header(b):
-	panel(Rect2(24,18,350,72))
-	banner(Vector2(68,51))
-	label(Vector2(112,38),t("challenge").to_upper() if game.level>=game.CHAPTERS else t("level").to_upper()+" %d"%(game.level+1),14,GOLD,112,false,0)
-	rule(Vector2(276,38),128)
-	label(Vector2(112,65),t("map%d"%game.level),24,CREAM,248,true,0)
+	var width = 283 if compact else 328
+	var top = 22 if compact else 18
+	var height = 58 if compact else 66
+	var offset = 89 if compact else 98
+	panel(Rect2(24,top,width,height))
+	crest(Vector2(56 if compact else 61,51))
+	var chapter = t("challenge") if game.level>=game.CHAPTERS else t("level")+" %d"%(game.level+1)
+	label(Vector2(offset,38),chapter.to_upper(),13 if compact else 14,GOLD,188,false,0)
+	label(Vector2(offset,60),t("map%d"%game.level),20 if compact else 23,CREAM,width-offset+10,true,0)
 	var cx = size.x/2
-	panel(Rect2(cx-145,18,290,64))
-	heart(Vector2(cx-110,50))
-	label(Vector2(cx-56,50),"%d/%d"%[b.hp,b.max_hp],24,CREAM,82)
-	divider(Vector2(cx,50))
-	coin(Vector2(cx+38,50),13)
-	label(Vector2(cx+88,50),b.gold,25,CREAM,76)
+	panel(Rect2(cx-195,top,390,height))
+	hits.wave = Rect2(cx+65,18,130,66)
+	heart(Vector2(cx-160,52))
+	divider(Vector2(cx-65,51),36)
+	coin(Vector2(cx-34,51),13)
+	divider(Vector2(cx+65,51),36)
+	var flag = Vector2(cx+96,51)
+	draw_line(flag+Vector2(-10,-13),flag+Vector2(-10,14),GOLD,3,true)
+	shape(flag,[-9,-10,-3,-12,7,-9,13,-10,11,-4,13,3,7,5,-3,2,-9,4],GOLD)
+	var names = ["village","coins","wave"]
+	var stats = [b.hp,b.gold,b.wave]
+	for j in 3:
+		var x = cx-134+127*j
+		label(Vector2(x,38),t(names[j]).to_upper(),13,GOLD,77,false,0)
+		var number_size = 22 if compact else 24
+		label(Vector2(x,60),stats[j],number_size,Color("ffdb88") if j==1 else CREAM,77,false,0)
+		if j!=1:
+			var left = x+TEXT.get_string_size(str(stats[j]),0,-1,number_size).x+3
+			label(Vector2(left,62),"/ %d"%(b.max_hp if j==0 else b.wave_count),16,FADE,44,false,0)
 	var x = size.x-118
-	panel(Rect2(x-160,18,254,64))
+	panel(Rect2(x-160,21,254,58))
 	draw_sound(Vector2(x-128,50))
 	divider(Vector2(x-96,50))
 	divider(Vector2(x+32,50))
 	divider(Vector2(x-32,50))
-	label(Vector2(x-64,50),"?",28,GOLD,50,true)
+	draw_arc(Vector2(x-64,50),13,0,TAU,32,CREAM,2,true)
+	label(Vector2(x-64,49),"?",19,CREAM,22)
 	hits.help = Rect2(x-96,18,64,64)
-	label(Vector2(x,50),"%d×"%game.speed,23,CREAM,56)
+	for dx in [-22,-13]:
+		shape(Vector2(x+dx,50),[0,-7,9,0,0,7],CREAM)
+	label(Vector2(x+11,50),"%d×"%game.speed,18,CREAM,28)
 	hits.speed = Rect2(x-32,18,64,64)
 	if b.paused: play_mark(Vector2(x+62,50),GOLD)
 	else:
-		for dx in [53,65]: draw_rect(Rect2(x+dx,39,6,22),CREAM)
+		for dx in [57,69]:
+			draw_line(Vector2(x+dx,40),Vector2(x+dx,60),CREAM,5,true)
 	hits.pause = Rect2(x+32,18,62,64)
 
 func wave_bar(b):
 	var top = size.y-102
 	var active = b.state=="active"
-	var rect = Rect2(24,top,410,78)
+	var rect = Rect2(24,top,262,78)
 	panel(rect)
 	hits.report = rect
-	label(Vector2(111,top+29),"%s %d %s %d"%[t("wave").to_upper(),b.wave,t("of").to_upper(),b.wave_count],18,GOLD,148)
-	var w = 132.0/b.wave_count
-	for j in b.wave_count:
-		draw_rect(Rect2(45+w*j,top+50,w-3,6),GOLD if j < b.wave else Color("556164"))
-	divider(Vector2(194,top+39),40)
+	divider(Vector2(222,top+39),40)
 	var counts = b.preview()
 	var total = counts.reduce(func(x, y): return x+y,0)
+	var center = Vector2(253,top+39)
 	if active:
-		label(Vector2(282,top+23),t("remaining"),16,FADE,142)
-		label(Vector2(282,top+49),"%d / %d"%[b.remaining(),total],23,CREAM,140)
-		draw_arc(Vector2(387,top+39),22,-PI/2,-PI/2+TAU*(1-float(b.remaining())/total),48,GOLD,3,true)
+		label(Vector2(123,top+23),t("remaining"),16,GOLD,176)
+		label(Vector2(123,top+49),"%d / %d"%[b.remaining(),total],23,CREAM,176)
+		draw_arc(center,22,-PI/2,-PI/2+TAU*(1-float(b.remaining())/total),48,GOLD,3,true)
+	elif counts.count(0)==4:
+		var kind = counts.find(total)
+		draw_texture_rect(UNITS[kind],Rect2(37,top+11,56,56),false)
+		label(Vector2(150,top+25),t("unit%d"%kind),18,FADE,121)
+		label(Vector2(150,top+50),"× %d"%total,21,CREAM,121)
 	else:
 		var step = minf(54,158.0/(5-counts.count(0)))
-		var x = 280-(4-counts.count(0))*step*.5
+		var x = 123-(4-counts.count(0))*step*.5
 		for k in 5:
 			if counts[k]==0: continue
 			draw_texture_rect(UNITS[k],Rect2(x-18,top+5,37,37),false)
 			label(Vector2(x,top+55),str(counts[k]),18,CREAM,31)
 			x += step
-	var center = Vector2(387,top+39)
 	draw_circle(center,17,INK,true,-1,true)
 	draw_arc(center,17,0,TAU,32,BRASS,1.5,true)
 	label(center,"i",21,GOLD,24,true)
@@ -121,25 +146,35 @@ func markers(b):
 	var world = game.world
 	if not b.paused and game.selected == -1 and b.state == "ready" and world.zoom<1.2:
 		var incoming = b.route_counts()
-		var positions = [world.project(b.map.village,3.8)]
-		for path in b.map.paths: positions.append(world.project(path[0].lerp(path[1],0.5),1.6))
+		# Keep the village flag and roof in view, even on the mirrored winter map.
+		var village = world.project(b.map.village,5.1)
+		village.x += (122 if b.map.village.x < 0 else -122) / get_window().content_scale_factor
+		village.y = maxf(village.y,114)
+		if game.level==3: village += Vector2(-30,60)
+		var positions = [village]
+		for path in b.map.paths: positions.append(world.project(path[0].lerp(path[1],0.5),2.1))
 		for j in positions.size():
 			var p = positions[j]
-			if game.level==3 and j==0: p += Vector2(-176,42)
-			if p.y<76 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
+			if p.y<106 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
 			p.x = clampf(p.x,95,size.x-95)
-			var w = 96 if j == 0 else 158
-			panel(Rect2(p-Vector2(w/2,20),Vector2(w,40)),false,Color("214645") if j==0 else Color("783529"),7)
+			var w = 110 if j == 0 else 158
+			panel(Rect2(p-Vector2(w/2,19),Vector2(w,38)),false,Color("20504a") if j==0 else Color("8b3e2c"),7)
 			var caption = t("village") if not j else entrance(j-1)
 			if j:
 				hits["route%d"%(j-1)]=Rect2(p-Vector2(81,32),Vector2(162,64))
 				var count = incoming[j-1].reduce(func(x, y): return x+y,0)
 				caption += " · %d"%count
-			label(p,caption,18,CREAM,w-16)
-			shape(p,[-6,21,6,21,0,27],BRASS)
+				label(p,caption,18,CREAM,w-16)
+			else:
+				var emblem = p-Vector2(31,0)
+				shape(emblem,[-10,-7,0,-10,10,-7,8,4,0,11,-8,4],CREAM)
+				shape(emblem,[-7,-5,0,-7,7,-5,6,3,0,8,-6,3],INK)
+				gem(emblem,4)
+				label(p+Vector2(12,0),caption,18,CREAM,66)
+			shape(p,[-6,19,6,19,0,25],BRASS)
 	for e in b.enemies:
 		if e.hp == e.max_hp and e.kind<4: continue
-		var point = world.project(e.pos,2.4 if e.kind>2 else 1.65)
+		var point = world.project(b.figure_pos(e),2.4 if e.kind>2 else 1.65)
 		if e.kind==4:
 			panel(Rect2(point-Vector2(56,35),Vector2(112,29)),false,Color("773428"),6)
 			label(point-Vector2(0,21),t("unit4"),16,CREAM,100)
@@ -161,11 +196,11 @@ static func opening_advice(b):
 func first_steps(b):
 	var key = opening_advice(b)
 	if key=="": return
-	notice(t(key))
+	notice(t(key),not b.paused)
 	if key=="beginNow" or game.world.zoom>1.2: return
 	var index = 5 if b.towers.has(2) else 2
 	var p = game.world.project(b.map.pads[index])
-	var radius = 48*game.world.zoom
+	var radius = 48*game.world.marker_scale()
 	if p.y<235 or p.y>size.y-160: return
 	for j in 4:
 		var start = PI/2*j+0.12
@@ -190,18 +225,21 @@ static func notice_lines(s: String) -> Array:
 			best = width
 	return lines
 
-func notice(s):
-	if s!=notice_text:
+func notice(s, opening=false):
+	var px = 18 if compact else 21
+	if s!=notice_text or notice_px!=px:
 		notice_text = s
+		notice_px = px
 		notice_rows = notice_lines(s)
-		notice_half_width = 165.0
+		notice_half_width = 100.0
 		for line in notice_rows:
-			notice_half_width = maxf(notice_half_width,TEXT.get_string_size(line,0,-1,23).x/2+19)
-		notice_half_width = minf(notice_half_width,270)
-	var h = 50 if notice_rows.size()==1 else 77
-	panel(Rect2(size.x/2-notice_half_width,93,notice_half_width*2,h),false,INK,8)
+			notice_half_width = maxf(notice_half_width,TEXT.get_string_size(line,0,-1,px).x/2+19)
+	var row_height = px+5
+	var h = (42 if compact else 50)+(notice_rows.size()-1)*row_height
+	var y = size.y-63-h/2 if opening else 96
+	panel(Rect2(size.x/2-notice_half_width,y,notice_half_width*2,h),false,INK,8)
 	for i in notice_rows.size():
-		label(Vector2(size.x/2,118+i*27),notice_rows[i],23,GOLD,notice_half_width*2-30)
+		label(Vector2(size.x/2,y+(21 if compact else 25)+i*row_height),notice_rows[i],px,CREAM if opening else GOLD,notice_half_width*2-30)
 
 func outcome(b):
 	hits.clear()

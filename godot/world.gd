@@ -2,15 +2,20 @@ extends Node3D
 
 const Terrain=preload("res://terrain.gd")
 const Models=preload("res://models.gd")
+const Defenders=preload("res://defenders.gd")
 var camera=Camera3D.new()
 var kit=Models.new()
 var fx = preload("res://effects.gd").new()
 var atmosphere = preload("res://atmosphere.gd").new()
 var figures={}
+var _falling := {}
 var ferry: MeshInstance3D
 var terrain=Terrain.new()
 var shadow = CylinderMesh.new()
 var towers={}
+var crews: Dictionary[Vector2, Defenders] = {}
+var village_flag: MeshInstance3D
+var _clock := 0.0
 var pads=[]
 var battle
 var zoom=1.0
@@ -22,6 +27,10 @@ func ground(p:Vector2, h:=0.0)->Vector3:
 func project(p:Vector2, h:=0.0)->Vector2:
 	return camera.unproject_position(ground(p,h))
 
+# Markers attached to 3D objects keep their size relative to the terrain.
+func marker_scale() -> float:
+	return zoom / get_window().content_scale_factor
+
 func unproject(p:Vector2)->Vector2:
 	var origin=camera.project_ray_origin(p)
 	var dir=camera.project_ray_normal(p)
@@ -30,11 +39,15 @@ func unproject(p:Vector2)->Vector2:
 
 func adjust_camera():
 	var size=get_viewport().get_visible_rect().size
-	camera.size=maxf(18.5,33.6*size.y/size.x)/zoom
+	# Frame both southern entrances as well as the village on narrow screens.
+	var span = maxf(20.0,38.0*size.y/size.x)
+	var distance = span/(2.0*tan(deg_to_rad(camera.fov)*.5)*zoom)
+	var pitch = deg_to_rad(48.0-5.0*(zoom-1.0))
 	var limit=Vector2(16.8,11)*(1.0-1.0/zoom)
 	focus=focus.clamp(-limit,limit)
-	camera.position=ground(focus)+Vector3(0,26,17)
-	camera.look_at(ground(focus))
+	var center = ground(focus + Vector2(0,-.3))
+	camera.position=center+Vector3(0,sin(pitch),cos(pitch))*distance
+	camera.look_at(center)
 
 func setup(index:int,b):
 	battle=b
@@ -50,24 +63,31 @@ func setup(index:int,b):
 	sky.background_mode=Environment.BG_COLOR
 	sky.background_color=Color("#182a30")
 	sky.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_color=Color("#d9e7ff")
-	sky.ambient_light_energy=0.38
+	sky.ambient_light_color=Color("#dbeaff")
+	sky.ambient_light_energy=0.39
 	camera.environment=sky
-	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.fov=32.0
+	camera.near=.35
+	camera.far=125.0
 	add_child(camera)
 	adjust_camera()
 	var sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-49,-39,0)
-	sun.light_color=Color("#fff4dd")
-	sun.light_energy=0.58
+	sun.rotation_degrees=Vector3(-44,-57,0)
+	sun.light_color=Color("#ffefd3")
+	sun.light_energy=.45
+	sun.shadow_enabled=true
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance=72.0
+	sun.shadow_bias=.09
+	sun.shadow_normal_bias=.8
 	add_child(sun)
-	var rim=DirectionalLight3D.new()
-	rim.rotation_degrees=Vector3(-30,150,0)
-	rim.light_color=Color("#bfe9ff")
-	rim.light_energy=0.34
-	add_child(rim)
 	add_child(terrain)
 	terrain.setup(index,battle.map)
+	village_flag = Defenders.create_flag(0)
+	village_flag.position = terrain.flag_anchor()
+	village_flag.scale = Vector3.ONE * .8
+	if battle.map.village.x < 0: village_flag.rotation.y = PI
+	terrain.add_child(village_flag)
 	if index==Terrain.SPRING:
 		ferry=terrain.make_ferry()
 		_sync_ferry()
@@ -80,7 +100,9 @@ func setup(index:int,b):
 		pads.append(pad)
 
 func update_pad(i:int,animate:=true):
+	var point: Vector2 = battle.map.pads[i]
 	if towers.has(i):
+		crews.erase(point)
 		towers[i].queue_free()
 		towers.erase(i)
 	if battle.towers.has(i):
@@ -92,8 +114,46 @@ func update_pad(i:int,animate:=true):
 		towers[i]=model
 		if animate: fx.construct(model,data.kind)
 		else: fx.register(model)
+		# Custom GLBs supply their own roof and decorations.
+		if model is MeshInstance3D:
+			var crew := Defenders.new()
+			model.add_child(crew)
+			crew.setup(data.kind,data.level,i)
+			crews[point] = crew
 	else:
-		fx.remove_at(battle.map.pads[i])
+		fx.remove_at(point)
+
+func tower_height(i: int) -> float:
+	var point: Vector2 = battle.map.pads[i]
+	if crews.has(point):
+		# Stop at the gallery, so a flag cannot steal taps on a pad behind it.
+		var data = battle.towers[i]
+		return towers[i].position.y + Models.platform_height(data.kind,data.level)
+	return fx._heights[point]
+
+func _process(delta: float) -> void:
+	_clock += delta
+	atmosphere.animate(_clock)
+	village_flag.material_override.set_shader_parameter("clock",_clock)
+	for crew in crews.values(): crew.animate(_clock)
+	for pawn in _falling.keys():
+		var age: float = _clock - _falling[pawn]
+		if age < .68:
+			pawn.fall(age)
+		else:
+			_falling.erase(pawn)
+			pawn.queue_free()
+
+func impact(event: Dictionary) -> void:
+	var start := Vector3.INF
+	if event.type=="pulse" and event.kind!=battle.HERO and crews.has(event.from):
+		start = crews[event.from].pulse(_clock,event.to-event.from)
+	elif event.type=="kill" and figures.has(event.id):
+		var pawn = figures[event.id]
+		pawn.position = ground(event.pos,.076)
+		_falling[pawn] = _clock
+		figures.erase(event.id)
+	fx.impact(event,start)
 
 func _sync_ferry():
 	var pos: Vector2 = battle.hero
@@ -111,19 +171,16 @@ func sync():
 	for e in battle.enemies:
 		alive[e.id]=true
 		if not figures.has(e.id):
-			var model=Node3D.new()
+			var model=kit.unit(e.kind)
 			add_child(model)
-			model.add_child(kit.unit(e.kind))
 			var contact = MeshInstance3D.new()
 			contact.mesh = shadow
 			contact.scale = Vector3(.86,1,1.55 if e.kind==3 else .85)
 			model.add_child(contact)
 			figures[e.id]=model
 		var m=figures[e.id]
-		m.position=ground(e.pos,.076)
-		var step = battle.time * (14 if e.kind in [1,3] else 9) + e.id
-		m.get_child(0).position.y = absf(sin(step))*.095
-		m.get_child(0).rotation.z = cos(step)*.09
+		m.position=ground(battle.figure_pos(e),.076)
+		m.march(-e.remaining,e.id,e.hp,battle.time)
 		m.rotation.y=atan2(e.dir.x,e.dir.y)
 	for id in figures.keys():
 		if not alive.has(id):
