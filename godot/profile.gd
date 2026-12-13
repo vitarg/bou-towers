@@ -39,6 +39,9 @@ static func read(path: String) -> Dictionary:
 		"hero": hero if hero is int and Battle.hero_unlocked(hero, completed) else 0,
 	}
 
+func _write_temp(file: ConfigFile, path: String) -> Error:
+	return file.save(path)
+
 func commit(path: String, completed: int) -> bool:
 	var file := ConfigFile.new()
 	if FileAccess.file_exists(path) and file.load(path) != OK: return false
@@ -52,8 +55,12 @@ func commit(path: String, completed: int) -> bool:
 		# Setting null removes a checkpoint, including on an explicit restart.
 		file.set_value("waves",str(i),slots[i])
 	var tmp := "%s.%d.%d.tmp" % [path,OS.get_process_id(),get_instance_id()]
-	if file.save(tmp) != OK: return false
 	var absolute := ProjectSettings.globalize_path(tmp)
+	# ConfigFile can report OK on a short write. Never replace the last
+	# readable profile or discard pending edits until the bytes match.
+	if _write_temp(file,tmp) != OK or FileAccess.get_file_as_bytes(tmp) != file.encode_to_text().to_utf8_buffer():
+		if FileAccess.file_exists(tmp): DirAccess.remove_absolute(absolute)
+		return false
 	if DirAccess.rename_absolute(absolute,ProjectSettings.globalize_path(path)) != OK:
 		DirAccess.remove_absolute(absolute)
 		return false

@@ -58,6 +58,15 @@ func tap(target):
 
 func play(index):
 	var b = game.b
+	if game.hud.hits.has("route0"):
+		await tap("route0")
+		check(game.dialog=="routes" and game.roads.index==0, "Inspect a marked entrance")
+		if b.map.paths.size()>1:
+			await tap("route1")
+			check(game.roads.index==1, "Switch entrance")
+		await tap("routes")
+		check(game.dialog=="" and b.state=="ready", "Dismiss routes without starting")
+
 	var n = 0
 	for wave in b.wave_count:
 		while n < ORDERS[index].size():
@@ -75,9 +84,18 @@ func play(index):
 			n += 1
 		await tap("start")
 		if wave==0:
+			var point = game.hud.size * Vector2(.42,.53)
+			game.zoom_at(point,1.5)
+			var previous = game.world.focus
 			await tap("report")
 			check(game.dialog=="report" and not game.advance(10) and b.time==0, "Inspecting wave freezes the action")
+			await tap("routes")
+			check(game.dialog=="routes" and game.world.zoom==1.0, "See the full route")
+			check(not game.advance(5) and b.time==0, "Inspecting routes freezes the action")
 			await tap("report")
+			check(game.dialog=="report" and game.world.focus==previous and game.world.zoom==1.5, "Restore camera")
+			await tap("report")
+			game.zoom_at(point,0.5)
 		if index>0 and wave==0:
 			await tap(game.world.project(GOALS[index]))
 			await tap("jump")

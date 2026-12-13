@@ -19,6 +19,9 @@ func _draw():
 		if game.dialog=="transfer": game.transfer.draw(self)
 		else: map_select()
 		return
+	if game.dialog=="routes":
+		game.roads.draw(self,b)
+		return
 	if game.aiming and game.preview_point.is_finite(): aiming_guide(b,game.preview_point)
 	markers(b)
 	if game.level>0: hero_marker(b)
@@ -129,6 +132,7 @@ func markers(b):
 			panel(Rect2(p-Vector2(w/2,20),Vector2(w,40)),false,Color("214645") if j==0 else Color("783529"),7)
 			var caption = t("village") if not j else entrance(j-1)
 			if j:
+				hits["route%d"%(j-1)]=Rect2(p-Vector2(81,32),Vector2(162,64))
 				var count = incoming[j-1].reduce(func(x, y): return x+y,0)
 				caption += " · %d"%count
 			label(p,caption,18,CREAM,w-16)
@@ -450,4 +454,5 @@ func report(b):
 	label(Vector2(left+11,footer),t("reward"),22,CREAM,144,false,0)
 	coin(Vector2(left+176,footer),12)
 	label(Vector2(left+237,footer),"+%d"%b.wave_reward(b.wave),23,GOLD,90)
-	button("report",Vector2(c.x+251,footer),Vector2(254,63),t("close"),true)
+	button("routes",Vector2(c.x+13,footer),Vector2(185,63),t("roads"))
+	button("report",Vector2(c.x+249,footer),Vector2(226,63),t("close"),true)

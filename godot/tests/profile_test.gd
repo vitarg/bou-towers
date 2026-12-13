@@ -21,6 +21,14 @@ func boot():
 	game.set_process(false)
 	return game
 
+class ShortWrite extends Profile:
+	func _write_temp(file: ConfigFile, path: String) -> Error:
+		var writer := FileAccess.open(path,FileAccess.WRITE)
+		if writer == null: return FileAccess.get_open_error()
+		writer.store_string(file.encode_to_text().left(12))
+		writer.close()
+		return OK
+
 func run():
 	var a = boot()
 	var b = boot()
@@ -56,6 +64,13 @@ func run():
 	a.action("sound")
 	data = Profile.read(path)
 	check(not data.muted and data.language==1 and not data.saves.has(0),"Do not revive deleted slots")
+	var old := FileAccess.get_file_as_bytes(path)
+	var interrupted = ShortWrite.new()
+	interrupted.settings.muted = true
+	interrupted.slots[2] = null
+	check(not interrupted.commit(path,3),"Reject a silently truncated file")
+	check(FileAccess.get_file_as_bytes(path)==old,"Preserve previous profile on short write")
+	check(interrupted.settings.has("muted") and interrupted.slots.has(2),"Keep edits for retry")
 	a.free()
 	b.free()
 	var file = ConfigFile.new()

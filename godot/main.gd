@@ -39,6 +39,7 @@ var elapsed = 0.0
 var selected = -1
 var selection_point = Vector2.INF
 var dialog = ""
+var roads = preload("res://route_view.gd").new()
 var reward = 0
 var toast = ""
 var timeout = 0.0
@@ -188,17 +189,22 @@ func message(key):
 func sound(key, pan=0.0):
 	if audio: audio.play_fx(key,pan)
 
+const DIALOG_LINKS = {
+	"heroes": ["hero0","hero1","hero2"],
+	"restart": ["again"],
+	"help": ["keys"],
+	"keys": ["help"],
+	"routes": ["report","route0","route1"],
+	"report": ["routes"],
+}
+
 func action(key):
 	cancel_gesture()
 	if key == "block": return
 	if campaign and (key=="transfer" or dialog=="transfer"):
 		transfer.act(self,key)
 		return
-	if dialog != "" and dialog != key:
-		var choosing = dialog=="heroes" and key in ["hero0","hero1","hero2"]
-		var resetting = dialog=="restart" and key=="again"
-		var help_page = dialog in ["help","keys"] and key in ["help","keys"]
-		if not choosing and not resetting and not help_page: return
+	if dialog != "" and dialog != key and key not in DIALOG_LINKS.get(dialog,[]): return
 	var purchased = false
 	if key != "jump": aiming = false
 	var map_key = key.begins_with("map") and key.substr(3).is_valid_int()
@@ -265,7 +271,20 @@ func action(key):
 				sound("wave")
 		"speed": speed = 3 - speed
 		"pause", "unpause": b.paused = not b.paused
-		"help", "keys", "report": dialog = "" if dialog == key else key
+		"routes", "route0", "route1":
+			if campaign or b.state in ["won","lost"]: return
+			var route = 1 if key=="route1" else 0
+			if route>=b.map.paths.size(): return
+			if dialog!="routes":
+				roads.open(world,route)
+				dialog = "routes"
+			elif key=="routes":
+				roads.close(world)
+				dialog = ""
+			else: roads.index = route
+		"help", "keys", "report":
+			if dialog=="routes": roads.close(world)
+			dialog = "" if dialog == key else key
 		"build0", "build1", "build2": purchased = b.build(selected, int(key[-1]))
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
@@ -480,7 +499,7 @@ func shortcut(e: InputEventKey):
 		if key!="": action(key)
 		return
 	if dialog != "":
-		if code in [KEY_ESCAPE,KEY_SPACE] or (code==KEY_TAB and dialog=="report"):
+		if code in [KEY_ESCAPE,KEY_SPACE] or (code==KEY_TAB and dialog in ["report","routes"]):
 			action(dialog)
 		return
 	if code == KEY_M:

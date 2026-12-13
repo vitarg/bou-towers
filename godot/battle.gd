@@ -207,6 +207,25 @@ func route_counts() -> Array:
 			result[e.route][e.kind] += 1
 	return result
 
+static func _departure_tick(group: Array, member: int) -> int:
+	return roundi((group[2]+member*group[4])*60.0)
+
+# A row represents the first member still due from a scheduled group.
+# Several groups can have the same kind or start on the same simulation tick.
+func upcoming(route: int) -> Array:
+	var result := []
+	if not _playing(): return result
+	var now := _wave_tick if state=="active" else 0
+	for group in _waves[wave-1]:
+		if group[1]!=route: continue
+		for i in group[3]:
+			var delta := _departure_tick(group,i)-now
+			if delta>=0:
+				result.append({"kind":group[0],"tick":delta,"count":group[3]-i})
+				break
+	result.sort_custom(func(a,b): return a.tick<b.tick)
+	return result
+
 func _playing() -> bool:
 	return state == "ready" or state == "active"
 
@@ -280,7 +299,7 @@ func start_wave() -> bool:
 		for i in group[3]:
 			_spawn_queue.append({
 				"kind": group[0], "route": group[1],
-				"tick": roundi((group[2] + i * group[4]) * 60.0),
+				"tick": _departure_tick(group,i),
 			})
 	_spawn_queue.sort_custom(func(a, b): return a.tick < b.tick)
 	return true
