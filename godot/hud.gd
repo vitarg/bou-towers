@@ -33,7 +33,8 @@ func _draw():
 		var extra = "   +%d"%game.reward if game.toast=="cleared" else ""
 		notice(t(game.toast)+extra)
 	if b.state in ["won","lost"]: outcome(b)
-	if game.help_open: help()
+	if game.dialog == "help": help()
+	if game.dialog == "report": report(b)
 
 func header(b):
 	panel(Rect2(24,18,350,72))
@@ -65,49 +66,62 @@ func header(b):
 
 func wave_bar(b):
 	var top = size.y-102
-	var kinds = b.preview()
-	var many = kinds.count(0)<4
-	var width = 170+(5-kinds.count(0))*61 if many else 362
-	panel(Rect2(24,top,width,78))
-	label(Vector2(105,top+29),"%s %d %s %d"%[t("wave").to_upper(),b.wave,t("of").to_upper(),b.wave_count],17,GOLD,138)
-	var w = 119.0/b.wave_count
+	var active = b.state=="active"
+	var rect = Rect2(24,top,410,78)
+	panel(rect)
+	hits.report = rect
+	label(Vector2(111,top+29),"%s %d %s %d"%[t("wave").to_upper(),b.wave,t("of").to_upper(),b.wave_count],18,GOLD,148)
+	var w = 132.0/b.wave_count
 	for j in b.wave_count:
-		draw_rect(Rect2(46+w*j,top+50,w-3,6),GOLD if j < b.wave else Color("556164"))
-	divider(Vector2(181,top+39),40)
-	var x = 186
-	for k in 5:
-		if kinds[k]==0: continue
-		if many:
-			draw_texture_rect(UNITS[k],Rect2(x+10,top+5,37,37),false)
-			label(Vector2(x+28,top+55),"×%d"%kinds[k],18,CREAM,52)
-		else:
-			draw_texture_rect(UNITS[k],Rect2(x+4,top+12,51,51),false)
-			label(Vector2(x+117,top+39),"%s × %d"%[t("unit%d"%k),kinds[k]],20,CREAM,126)
-		x+=61
+		draw_rect(Rect2(45+w*j,top+50,w-3,6),GOLD if j < b.wave else Color("556164"))
+	divider(Vector2(194,top+39),40)
+	var counts = b.preview()
+	var total = counts.reduce(func(x, y): return x+y,0)
+	if active:
+		label(Vector2(282,top+23),t("remaining"),16,FADE,142)
+		label(Vector2(282,top+49),"%d / %d"%[b.remaining(),total],23,CREAM,140)
+		draw_arc(Vector2(387,top+39),22,-PI/2,-PI/2+TAU*(1-float(b.remaining())/total),48,GOLD,3,true)
+	else:
+		var step = minf(54,158.0/(5-counts.count(0)))
+		var x = 280-(4-counts.count(0))*step*.5
+		for k in 5:
+			if counts[k]==0: continue
+			draw_texture_rect(UNITS[k],Rect2(x-18,top+5,37,37),false)
+			label(Vector2(x,top+55),str(counts[k]),18,CREAM,31)
+			x += step
+	var center = Vector2(387,top+39)
+	draw_circle(center,17,INK,true,-1,true)
+	draw_arc(center,17,0,TAU,32,BRASS,1.5,true)
+	label(center,"i",21,GOLD,24,true)
 	if b.paused and game.selected<0:
 		button("menu",Vector2(size.x/2-38,size.y-63),Vector2(189,77),t("menu"))
 		button("again",Vector2(size.x/2+167,size.y-63),Vector2(189,77),t("again"))
 		button("pause",size-Vector2(156,63),Vector2(266,77),t("resume"),true)
 		hits.unpause = Rect2(size.x-86,18,62,64)
 	elif b.state=="ready" and not b.paused:
-		var rect = Rect2(size-Vector2(288,102),Vector2(264,78))
-		panel(rect,true)
-		play_mark(rect.get_center()-Vector2(101,0),DARK)
-		label(rect.get_center()+Vector2(13,0),t("start"),26,DARK,204,true)
-		hits.start = rect
+		var start_zone = Rect2(size-Vector2(288,102),Vector2(264,78))
+		panel(start_zone,true)
+		play_mark(start_zone.get_center()-Vector2(101,0),DARK)
+		label(start_zone.get_center()+Vector2(13,0),t("start"),26,DARK,204,true)
+		hits.start = start_zone
 
 func markers(b):
 	var world = game.world
-	if not b.paused and game.selected == -1 and b.state == "ready" and b.wave == 1:
+	if not b.paused and game.selected == -1 and b.state == "ready" and world.zoom<1.2:
+		var incoming = b.route_counts()
 		var positions = [world.project(b.map.village,3.8)]
 		for path in b.map.paths: positions.append(world.project(path[0].lerp(path[1],0.5),1.6))
 		for j in positions.size():
 			var p = positions[j]
 			if p.y<76 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
 			p.x = clampf(p.x,95,size.x-95)
-			var w = 96 if j == 0 else 134
+			var w = 96 if j == 0 else 158
 			panel(Rect2(p-Vector2(w/2,20),Vector2(w,40)),false,Color("214645") if j==0 else Color("783529"),7)
-			label(p,t(["village","pass","ford"][j]),17,CREAM,w-16)
+			var caption = t(["village","pass","ford"][j])
+			if j:
+				var count = incoming[j-1].reduce(func(x, y): return x+y,0)
+				caption += " · %d"%count
+			label(p,caption,18,CREAM,w-16)
 			shape(p,[-6,21,6,21,0,27],BRASS)
 	for e in b.enemies:
 		if e.hp == e.max_hp and e.kind<4: continue
@@ -199,14 +213,14 @@ func help():
 	hits.clear()
 	var p = size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
-	var rows = 6 if game.level>0 else 3
+	var rows = 7 if game.level>0 else 4
 	var h = 118 + 25 * rows
 	panel(Rect2(p-Vector2(491,h),Vector2(982,h*2)))
 	label(p+Vector2(0,49-h),t("defend"),34,CREAM,790,true)
 	rule(p+Vector2(0,91-h),218)
 	for i in rows:
-		var tint = CREAM if i < 3 else GOLD
-		label(p+Vector2(0,126-h+i*50),t("tutorial%d"%(i+1)),24,tint,923)
+		var tint = CREAM if i < 4 else GOLD
+		label(p+Vector2(0,126-h+i*50),t("infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)),24,tint,923)
 	button("help",p+Vector2(0,h-59),Vector2(220,65),t("close"),true)
 
 func hero_marker(b):
@@ -309,3 +323,43 @@ func draw_sound(p):
 		for d in [-5,5]: draw_line(p+Vector2(4,d),p+Vector2(14,-d),Color("ff8970"),3,true)
 	else:
 		for r in [9,15]: draw_arc(p,r,-.72,.72,12,CREAM,2.4,true)
+
+func report(b):
+	hits.clear()
+	draw_rect(Rect2(Vector2.ZERO,size),Color("06161bc6"))
+	var c = size/2
+	var routes = b.route_counts()
+	var kinds = b.preview()
+	var rows = 5-kinds.count(0)
+	var height = 265+64*rows
+	var y = c.y-height/2
+	panel(Rect2(c.x-413,y,826,height),false,SLATE,16)
+	label(Vector2(c.x,y+46),t("army") if b.state=="ready" else t("remaining"),33,CREAM,600,true)
+	rule(Vector2(c.x-210,y+93),196)
+	rule(Vector2(c.x+210,y+93),196)
+	label(Vector2(c.x,y+93),"%s %d / %d"%[t("wave"),b.wave,b.wave_count],20,GOLD,210)
+	var left = c.x-375
+	var entrance_x = [c.x-37] if routes.size()==1 else [c.x-100,c.x+20]
+	label(Vector2(left+10,y+140),t("enemy"),18,FADE,180,false,0)
+	for j in routes.size():
+		label(Vector2(entrance_x[j],y+140),t("pass" if j==0 else "ford"),18,FADE,114)
+	label(Vector2(c.x+160,y+140),t("health"),18,FADE,120)
+	label(Vector2(c.x+302,y+140),t("loss"),18,FADE,145)
+	var row = 0
+	for k in 5:
+		if kinds[k]==0: continue
+		var line = y+196+row*64
+		cut(Rect2(left,line-30,750,60),6,INK if row%2==0 else Color("14242d"),INK,0)
+		draw_texture_rect(UNITS[k],Rect2(left+4,line-28,56,56),false)
+		label(Vector2(left+69,line),t("unit%d"%k),21,GOLD if k==4 else CREAM,145,false,0)
+		for j in routes.size():
+			var count = routes[j][k]
+			label(Vector2(entrance_x[j],line),str(count) if count else "–",22,GOLD if count else FADE,100)
+		label(Vector2(c.x+160,line),str(b.max_health(k)),21,CREAM,90)
+		label(Vector2(c.x+302,line),str(b.LEAK[k]),21,Color("ffb29c"),90)
+		row+=1
+	var footer = y+height-54
+	label(Vector2(left+11,footer),t("reward"),22,CREAM,144,false,0)
+	coin(Vector2(left+176,footer),12)
+	label(Vector2(left+237,footer),"+%d"%b.wave_reward(b.wave),23,GOLD,90)
+	button("report",Vector2(c.x+251,footer),Vector2(254,63),t("close"),true)

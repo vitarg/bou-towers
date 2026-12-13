@@ -71,6 +71,10 @@ func play(index):
 			if failed: return
 			n += 1
 		await tap("start")
+		if wave==0:
+			await tap("report")
+			check(game.dialog=="report" and not game.advance(10) and b.time==0, "Inspecting wave freezes the action")
+			await tap("report")
 		if index>0 and wave==0:
 			await tap(game.world.project(GOALS[index]))
 			await tap("jump")

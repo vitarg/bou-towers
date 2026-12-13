@@ -3,6 +3,7 @@ extends RefCounted
 ## Fixed-step campaign simulation. Coordinates are map (x, z) in world units.
 const Maps = preload("res://maps.gd")
 const STEP := 1.0 / 60.0
+const STAGE_COUNT := 3
 const SLOW := 0
 const FAR := 1
 const AREA := 2
@@ -105,6 +106,33 @@ func preview() -> Array:
 		counts[group[0]] += group[3]
 	return counts
 
+func wave_reward(number: int) -> int:
+	return 100 + (12 + 2 * _stage) * number + 28 * _stage
+
+func max_health(kind: int) -> int:
+	var scale := 1.0 + _stage * 0.08 + (wave - 1) * (0.12 - 0.01 * _stage)
+	return roundi(HEALTH[kind] * scale)
+
+func remaining() -> int:
+	return _spawn_queue.size() - _next_spawn + enemies.size()
+
+# Split opponents by entrance. During battle this includes both approaching
+# groups and live units, but never a unit that has already left the map.
+func route_counts() -> Array:
+	var result := []
+	for path in map.paths:
+		result.append([0, 0, 0, 0, 0])
+	if state == "ready":
+		for group in _waves[wave - 1]:
+			result[group[1]][group[0]] += group[3]
+	else:
+		for i in range(_next_spawn, _spawn_queue.size()):
+			var entry = _spawn_queue[i]
+			result[entry.route][entry.kind] += 1
+		for e in enemies:
+			result[e.route][e.kind] += 1
+	return result
+
 func _playing() -> bool:
 	return state == "ready" or state == "active"
 
@@ -165,8 +193,7 @@ func start_wave() -> bool:
 
 func _spawn(entry: Dictionary) -> void:
 	var path: PackedVector2Array = map.paths[entry.route]
-	var scale := 1.0 + _stage * 0.08 + (wave - 1) * (0.12 - 0.01 * _stage)
-	var health := roundi(HEALTH[entry.kind] * scale)
+	var health := max_health(entry.kind)
 	enemies.append({
 		"id": wave * 1000 + _next_spawn, "kind": entry.kind,
 		"route": entry.route, "segment": 1, "remaining": _lengths[entry.route],
@@ -290,7 +317,7 @@ func tick() -> void:
 				state = "lost"
 				return
 	if enemies.is_empty() and _next_spawn == _spawn_queue.size():
-		gold += 100 + (12 + 2 * _stage) * wave + 28 * _stage
+		gold += wave_reward(wave)
 		if wave == wave_count:
 			state = "won"
 		else:

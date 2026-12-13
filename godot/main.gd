@@ -22,7 +22,7 @@ var level = 0
 var speed = 1
 var elapsed = 0.0
 var selected = -1
-var help_open = false
+var dialog = ""
 var reward = 0
 var toast = ""
 var timeout = 0.0
@@ -69,7 +69,7 @@ func load_map(index):
 		remove_child(world)
 		world.queue_free()
 	campaign = false
-	help_open = false
+	dialog = ""
 	aiming = false
 	level = index
 	b = Battle.new(index)
@@ -97,7 +97,7 @@ func sound(key, pan=0.0):
 	if audio: audio.play_fx(key,pan)
 
 func action(key):
-	if key == "block": return
+	if key == "block" or (dialog != "" and dialog != key): return
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
@@ -116,7 +116,7 @@ func action(key):
 			save()
 		"menu":
 			campaign = true
-			help_open = false
+			dialog = ""
 		"next":
 			if b.state == "won" and level+1 < LEVELS: load_map(level+1)
 		"again": load_map(level)
@@ -133,7 +133,7 @@ func action(key):
 				sound("wave")
 		"speed": speed = 3 - speed
 		"pause", "unpause": b.paused = not b.paused
-		"help": help_open = not help_open
+		"help", "report": dialog = "" if dialog == key else key
 		"build0", "build1", "build2": purchased = b.build(selected, int(key[-1]))
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
@@ -143,7 +143,7 @@ func action(key):
 		elif completed==0: message("hint")
 		if audio: audio.setup(level)
 	if audio:
-		audio.set_paused(help_open or campaign or b.paused)
+		audio.set_paused(dialog != "" or campaign or b.paused)
 	if purchased:
 		world.update_pad(selected)
 		sound("build" if key.begins_with("build") else key)
@@ -159,7 +159,7 @@ func tap(point):
 	if key != "":
 		action(key)
 		return
-	if campaign or help_open or b.state in ["lost", "won"]: return
+	if campaign or dialog != "" or b.state in ["lost", "won"]: return
 	var spot = world.unproject(point)
 	var outside = absf(spot.x)>16 or absf(spot.y)>8
 	if aiming:
@@ -194,7 +194,7 @@ func tap(point):
 	hud.queue_redraw()
 
 func zoom_at(pos, ratio):
-	if campaign or help_open: return
+	if campaign or dialog != "": return
 	var before = world.unproject(pos)
 	world.zoom = clampf(world.zoom * ratio, 1.0, 2.6)
 	world.adjust_camera()
@@ -212,7 +212,7 @@ func pointer(id, pos, down):
 		if not dragged and origin.distance_to(pos) < 10: tap(pos)
 
 func motion(id, pos):
-	if campaign or help_open or not pointers.has(id): return
+	if campaign or dialog != "" or not pointers.has(id): return
 	var previous = pointers[id]
 	pointers[id] = pos
 	if not dragged and origin.distance_to(pos) < 10: return
@@ -246,11 +246,13 @@ func _input(e):
 		if campaign or b.state in ["won","lost"]: return
 		match e.keycode:
 			KEY_SPACE, KEY_ESCAPE:
-				action("help" if help_open else ("close" if selected >= 0 or aiming else "pause"))
+				action(dialog if dialog != "" else ("close" if selected >= 0 or aiming else "pause"))
+			KEY_TAB:
+				if dialog != "help": action("report")
 			KEY_ENTER, KEY_KP_ENTER:
-				if not help_open and b.state=="ready" and not b.paused: action("start")
+				if dialog == "" and b.state=="ready" and not b.paused: action("start")
 			KEY_F:
-				if not help_open: action("speed")
+				if dialog == "": action("speed")
 			KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
 
 func _process(delta):
@@ -269,7 +271,7 @@ func _process(delta):
 	hud.queue_redraw()
 
 func advance(delta):
-	if campaign or help_open or b.paused or portrait(): return false
+	if campaign or dialog != "" or b.paused or portrait(): return false
 	if b.state == "ready" and level > 0 and not b.hero.is_equal_approx(target):
 		elapsed += delta * speed
 		while elapsed >= Battle.STEP:

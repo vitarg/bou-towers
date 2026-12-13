@@ -67,6 +67,14 @@ func _finish_wave(b: Battle, assist := false) -> void:
 	for count in b.preview():
 		expected += count
 	var before := b.kills
+	var routes := b.route_counts()
+	var totals := b.preview()
+	for kind in totals.size():
+		var count := 0
+		for row in routes: count += row[kind]
+		_check(totals[kind] == count, "Forecast totals by route")
+	var initial_gold := b.gold
+	var award := b.wave_reward(b.wave)
 	var leaks := 0
 	var bosses := {}
 	while b.state == "active" and b.time < limit:
@@ -76,6 +84,14 @@ func _finish_wave(b: Battle, assist := false) -> void:
 		for event in b.events:
 			if event.type == "leak":
 				leaks += 1
+		if b.state=="active" and b._wave_tick % 120 == 1:
+			var count := 0
+			for row in b.route_counts():
+				for number in row: count += number
+			_check(count == expected - (b.kills - before) - leaks, "Live forecast includes reinforcements")
+			_check(count == b.remaining(), "Correct remaining count")
+			for unit in b.enemies:
+				_check(unit.max_hp==b.max_health(unit.kind),"Correct unit health")
 		if final_wave:
 			for enemy in b.enemies:
 				if enemy.kind == 4:
@@ -83,6 +99,7 @@ func _finish_wave(b: Battle, assist := false) -> void:
 		b.events.clear()
 	_check(b.state != "active", "Wave timeout")
 	if b.state != "lost":
+		_check(b.gold-initial_gold==award, "Forecast reward paid once")
 		_check(b.kills - before + leaks == expected, "Wave preview matches actual count")
 		_check(bosses.size() == expected_bosses,
 				"Boss reached play only on the last wave of the campaign")
