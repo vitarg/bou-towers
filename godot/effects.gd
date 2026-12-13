@@ -48,12 +48,14 @@ func _at(p: Vector2, height: float) -> Vector3:
 
 # The temporary masonry belongs to the model. Replacing a tower mid-build
 # frees its blocks and cancels all outstanding animation on that model.
+func register(model: Node3D) -> void:
+	var pos := model.position
+	var height: float = model.get_aabb().end.y * model.scale.y if model is MeshInstance3D else 2.45
+	_heights[Vector2(pos.x,pos.z)] = pos.y + height
+
 func construct(model: Node3D, kind: int) -> void:
-	var origin := model.position
-	var site := Vector2(origin.x, origin.z)
+	register(model)
 	var initial := model.scale
-	var height: float = model.get_aabb().end.y * initial.y if model is MeshInstance3D else 2.45
-	_heights[site] = origin.y + height
 	var work := Node3D.new()
 	model.add_child(work)
 	work.top_level = true

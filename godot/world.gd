@@ -72,7 +72,7 @@ func setup(index:int,b):
 		pad.position=ground(point,.02)
 		pads.append(pad)
 
-func update_pad(i:int):
+func update_pad(i:int,animate:=true):
 	if towers.has(i):
 		towers[i].queue_free()
 		towers.erase(i)
@@ -83,7 +83,8 @@ func update_pad(i:int):
 		model.rotation_degrees.y=-26
 		add_child(model)
 		towers[i]=model
-		fx.construct(model,data.kind)
+		if animate: fx.construct(model,data.kind)
+		else: fx.register(model)
 	else:
 		fx.remove_at(battle.map.pads[i])
 

@@ -65,6 +65,8 @@ const TEXT = {
 	"health": ["Здоровье", "Health", "Могушалла"],
 	"loss": ["Урон аулу", "Village damage", "Юртан зен"],
 	"infoHint": ["Нажмите на волну, чтобы увидеть состав отрядов.", "Tap the wave panel to inspect the incoming units.", "ТалгӀе тӀетаӀае, бӀу ган."],
+	"retry": ["С начала волны", "Retry wave", "ТалгӀе юха йолае"],
+	"restored": ["Волна восстановлена", "Wave restored", "ТалгӀе юха меттахӀоттийна"],
 	"army": ["Состав волны", "Wave lineup", "ТалгӀен бӀу"],
 	"defend": ["Защитите аул", "Defend the village", "Юрт ларъе"],
 	"remaining": ["Осталось", "Remaining", "Дисина"],

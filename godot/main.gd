@@ -4,7 +4,9 @@ const Battle = preload("res://battle.gd")
 const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 
-const LEVELS = 3
+const LEVELS = Battle.STAGE_COUNT
+const Checkpoint = preload("res://checkpoint.gd")
+var saves = {}
 var profile_path = "user://campaign.cfg"
 var completed = 0
 var save_error = false
@@ -47,9 +49,17 @@ func _ready():
 	get_viewport().size_changed.connect(resized)
 	var prefs = ConfigFile.new()
 	if prefs.load(profile_path) == OK:
-		completed = clampi(int(prefs.get_value("game","completed",0)),0,LEVELS)
-		language = clampi(int(prefs.get_value("game","language",0)),0,2)
-		muted = bool(prefs.get_value("game","muted",false))
+		var value = prefs.get_value("game","completed",0)
+		if value is int: completed = clampi(value,0,LEVELS)
+		value = prefs.get_value("game","language",0)
+		if value is int: language = clampi(value,0,2)
+		value = prefs.get_value("game","muted",false)
+		if value is bool: muted = value
+		for i in mini(completed+1,LEVELS):
+			var data = prefs.get_value("waves",str(i),{})
+			var restored = Checkpoint.restore(data,completed)
+			if not restored.is_empty() and restored.index==i:
+				saves[i] = data
 	load_map(mini(completed,LEVELS-1))
 	if DisplayServer.get_name() != "headless":
 		audio = preload("res://audio.gd").new()
@@ -62,9 +72,35 @@ func save():
 	prefs.set_value("game","completed",completed)
 	prefs.set_value("game","language",language)
 	prefs.set_value("game","muted",muted)
-	save_error = prefs.save(profile_path) != OK or (OS.has_feature("web") and not OS.is_userfs_persistent())
+	for i in saves:
+		prefs.set_value("waves",str(i),saves[i])
+	# Write completely before replacing the previous profile.
+	var temp = profile_path + ".tmp"
+	save_error = prefs.save(temp) != OK
+	if not save_error:
+		save_error = DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(profile_path)) != OK
+	if OS.has_feature("web") and not OS.is_userfs_persistent(): save_error = true
+	if save_error: message("nosave")
 
-func load_map(index):
+func remember_wave():
+	if b.state!="ready": return
+	saves[level] = Checkpoint.capture(b,level,target)
+	save()
+
+func return_to_map(index):
+	if index==level and b.paused:
+		campaign = false
+	elif saves.has(index):
+		var restored = Checkpoint.restore(saves[index],completed)
+		load_map(index,restored)
+		if not restored.is_empty(): message("restored")
+	elif fresh and index==level:
+		campaign = false
+	else:
+		load_map(index)
+	fresh = false
+
+func load_map(index, restored = {}):
 	if world:
 		remove_child(world)
 		world.queue_free()
@@ -72,11 +108,12 @@ func load_map(index):
 	dialog = ""
 	aiming = false
 	level = index
-	b = Battle.new(index)
+	b = Battle.new(index) if restored.is_empty() else restored.battle
 	world = World.new()
 	add_child(world)
 	world.setup(index, b)
-	target = b.hero
+	target = b.hero if restored.is_empty() else restored.target
+	for pad in b.towers: world.update_pad(pad,false)
 	speed = 1
 	elapsed = 0.0
 	selected = -1
@@ -104,9 +141,7 @@ func action(key):
 		"map0", "map1", "map2":
 			var index = int(key[-1])
 			if index > completed: return
-			if index == level and (fresh or b.paused): campaign = false
-			else: load_map(index)
-			fresh = false
+			return_to_map(index)
 		"language":
 			language = (language+1)%3
 			save()
@@ -118,8 +153,13 @@ func action(key):
 			campaign = true
 			dialog = ""
 		"next":
-			if b.state == "won" and level+1 < LEVELS: load_map(level+1)
-		"again": load_map(level)
+			if b.state == "won" and level+1 < LEVELS: return_to_map(level+1)
+		"retry":
+			if b.state != "lost" or not saves.has(level): return
+			return_to_map(level)
+		"again":
+			if saves.erase(level): save()
+			load_map(level)
 		"boost":
 			if b.use_skill(0,b.hero): sound("skill")
 		"jump":
@@ -128,8 +168,10 @@ func action(key):
 				aiming = not aiming
 		"close": pass
 		"start":
+			if b.state!="ready" or b.paused: return
+			toast = ""
+			remember_wave()
 			if b.start_wave():
-				toast = ""
 				sound("wave")
 		"speed": speed = 3 - speed
 		"pause", "unpause": b.paused = not b.paused
@@ -138,14 +180,16 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
-	if key in ["map0","map1","map2","again","next"] and not b.paused:
-		if level > 0: message("heroHint")
-		elif completed==0: message("hint")
+	if key in ["map0","map1","map2","again","next","retry"] and not b.paused:
+		if toast=="":
+			if level > 0: message("heroHint")
+			elif completed==0: message("hint")
 		if audio: audio.setup(level)
 	if audio:
 		audio.set_paused(dialog != "" or campaign or b.paused)
 	if purchased:
 		world.update_pad(selected)
+		remember_wave()
 		sound("build" if key.begins_with("build") else key)
 	elif key.begins_with("build") or key == "upgrade":
 		message("price")
@@ -187,6 +231,7 @@ func tap(point):
 	if selected < 0 and nearest < 0 and level > 0 and not outside:
 		target = spot
 		b.move_hero(target)
+		remember_wave()
 	selected = nearest if selected != nearest else -1
 	if selected >= 0:
 		toast = ""
@@ -289,11 +334,13 @@ func advance(delta):
 		selected = -1
 		aiming = false
 		if b.state == "won":
+			saves.erase(level)
 			completed = maxi(completed,level+1)
 			save()
 			sound("victory")
 		elif b.state == "ready":
 			reward = b.gold - before
 			message("cleared")
+			remember_wave()
 		else: sound("loss")
 	return true

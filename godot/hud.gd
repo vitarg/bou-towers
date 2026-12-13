@@ -207,6 +207,9 @@ func outcome(b):
 	label(p+Vector2(0,34),summary,20,CREAM,492)
 	button("menu",p+Vector2(-120,105),Vector2(216,67),t("menu"))
 	var key = "next" if next else "again"
+	if not win and game.saves.has(game.level):
+		key = "retry"
+		button("again",p+Vector2(0,217),Vector2(252,59),t("again"))
 	button(key,p+Vector2(120,105),Vector2(216,67),t(key),true)
 
 func help():
@@ -300,13 +303,18 @@ func map_select():
 		miniature(p-Vector2(321,36),i)
 		var color = DARK if current else (FADE if locked else CREAM)
 		label(p+Vector2(-190,-15),t("map%d"%i),25,color,423,true,0)
-		label(p+Vector2(-190,18),t("resume") if game.b.paused and current else t("desc%d"%i),20,DARK if current else FADE,418,false,0)
+		var caption = t("desc%d"%i)
+		var resume = game.saves.has(i) or (game.b.paused and current)
+		if resume:
+			var number = game.b.wave if game.b.paused and current else game.saves[i].wave
+			caption = "%s  ·  %s %d"%[t("resume"),t("wave"),number]
+		label(p+Vector2(-190,18),caption,20,DARK if current else (GOLD if resume else FADE),418,false,0)
 		var edge = p+Vector2(282,0)
 		if locked:
 			draw_arc(edge-Vector2(0,4),9,PI,TAU,32,FADE,4,true)
 			cut(Rect2(edge-Vector2(14,5),Vector2(28,22)),4,FADE,INK,1)
 			gem(edge+Vector2(0,5),4,SLATE)
-		elif current: play_mark(edge,DARK)
+		elif current or resume: play_mark(edge,DARK if current else GOLD)
 		else:
 			draw_polyline(PackedVector2Array([edge+Vector2(-13,0),edge+Vector2(-4,10),edge+Vector2(14,-12)]),GOLD,5,true)
 		if not locked: hits["map%d"%i] = rect
