@@ -2,7 +2,7 @@ extends Node3D
 ## A single batched draw for scenery. Each billboard has its own phase, rate
 ## and size. Only the local clock changes after setup, so pausing freezes
 ## even the glints and firefly pulses without relying on engine-wide TIME.
-const COUNT := [46, 58, 174, 76]
+const COUNT := [46, 58, 174, 76, 57]
 const GLINTS := 66
 const MATERIAL_CODE := """
 shader_type spatial;
@@ -24,7 +24,12 @@ void vertex() {
 	float fade = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.76, 1.0, age));
 
 	vec2 coord = VERTEX.xy;
-	if (water > 0.5) {
+	if (water > 0.5 && season == 4) {
+		// Slow bands of reflected sky on still water.
+		float shine = sin(PI * fract(t * 0.43 + phase));
+		VERTEX = vec3(coord.x * (0.28 + scale * 0.45) + 0.11 * sin(wave), 0.0, coord.y * 0.108);
+		tint = vec4(0.94, 1.0, 0.99, shine * shine * shine * 0.90);
+	} else if (water > 0.5) {
 		// Local +Z follows the river tangent. A short travel distance keeps
 		// the tips between both banks even at the tightest bends.
 		float flow = fract(t * 0.82 + phase);
@@ -34,14 +39,18 @@ void vertex() {
 		tint = vec4(0.87, 1.0, 0.99, shine * shine * 0.78);
 	} else {
 		vec3 drift = vec3(0.0);
-		if (season == 1) {
-			// Fluttering leaves descend in small arcs from the tree line.
+		if (season == 1 || season == 4) {
+			// Fluttering leaves and petals descend in small arcs from the tree line.
 			drift = vec3((age-0.5) * 1.9 + sin(wave*2.35) * 0.51,
 				(1.0 - age) * 3.75, cos(wave*1.7) * 0.34);
 			float tilt = wave * 2.4 + sin(wave) * 1.6;
 			coord *= vec2(0.13 + 0.085 * sin(tilt), 0.32) * (0.77 + scale * 0.5);
 			coord = mat2(vec2(cos(tilt),sin(tilt)), vec2(-sin(tilt),cos(tilt))) * coord;
 			tint = vec4(mix(vec3(0.8,0.2,0.045), vec3(1.0,0.86,0.22), speed), fade * 0.98);
+			if (season == 4) {
+				coord *= vec2(0.76, 0.58);
+				tint = vec4(1.0, 0.71 + speed * 0.26, 0.84, fade);
+			}
 		} else if (season == 2) {
 			drift = vec3((age-0.5) * 2.8 + sin(wave*1.3) * 0.35,
 				(1.0-age) * 6.1, age * 1.25);
@@ -71,7 +80,7 @@ void fragment() {
 	ALBEDO = tint.rgb;
 	if (water > 0.5) {
 		alpha = 1.0 - smoothstep(0.65, 1.0, abs(p.y) + abs(p.x));
-	} else if (season == 1) {
+	} else if (season == 1 || season == 4) {
 		alpha = 1.0 - smoothstep(0.78, 1.0, abs(p.x) + 0.96 * pow(abs(p.y),1.4));
 		if (p.x < 0.0) { ALBEDO *= 0.78; }
 	} else if (season == 3) {
@@ -94,12 +103,15 @@ func setup(index: int, map: Dictionary, terrain = null) -> void:
 	field.transform_format = MultiMesh.TRANSFORM_3D
 	field.use_custom_data = true
 	field.mesh = QuadMesh.new()
-	var water := GLINTS if index == 0 and terrain != null else 0
+	var water := GLINTS if index in [0,4] and terrain != null else 0
 	field.instance_count = COUNT[index] + water
 	for i in field.instance_count:
 		var pose := Transform3D.IDENTITY
 		var ripple := i < water
-		if ripple:
+		if ripple and index == 4:
+			var spot: Vector2 = terrain._lake_point(i % terrain.SHORE, sqrt(rng.randf()) * 0.81)
+			pose.origin = Vector3(spot.x,0.008,spot.y)
+		elif ripple:
 			var z := lerpf(-8.1, 10.1, (i + rng.randf()) / water)
 			var x: float = terrain._river_x(z)
 			var tangent: float = (terrain._river_x(z + 0.1) - terrain._river_x(z - 0.1)) / 0.2

@@ -1,16 +1,17 @@
 extends Node3D
-## Deterministic scenery. All opaque faces are baked into a single draw; soft
-## contact shadows use a second draw. No per-frame work or shadow maps.
+## One static mesh for opaque scenery, one for contact shadows. The optional
+## ferry is separate so it can follow the banner across the lake.
 
 const SUMMER := 0
 const AUTUMN := 1
 const WINTER := 2
 const DUSK := 3
-const LOAM := [Color("507642"), Color("825438"), Color("84a1c0"),Color("223154")]
-const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff"),Color("327879")]
-const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5"),Color("69545d")]
-const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82"),Color("a57368")]
-const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b"),Color("6d6483")]
+const SPRING := 4
+const LOAM := [Color("507642"), Color("825438"), Color("84a1c0"),Color("223154"),Color("3c825d")]
+const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff"),Color("327879"),Color("bfdc67")]
+const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5"),Color("69545d"),Color("d0c077")]
+const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82"),Color("a57368"),Color("e1b688")]
+const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b"),Color("6d6483"),Color("95928d")]
 const LIGHT := Vector3(-0.56, 0.67, 0.49)
 const CLEAR := Color(0,0,0,0)
 const TAU_6 := TAU / 6.0
@@ -41,7 +42,10 @@ func setup(index: int, map: Dictionary) -> void:
     _pads = map.pads
     _cache_distances()
     _meadow()
-    _river()
+    if _season==SPRING:
+        _lake()
+    else:
+        _river()
     for i in _paths.size():
         _road(_paths[i], i)
     _ridges()
@@ -91,7 +95,7 @@ func _mark(p: Vector2, radius: float) -> void:
 func _clearance(x: float, z: float) -> float:
     return _clearances[(roundi(z*SCALE) + ROWS/2) * STRIDE + roundi(x*SCALE) + STRIDE/2]
 
-func _bake(shadow: bool) -> void:
+func _bake(shadow: bool) -> MeshInstance3D:
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = _points
@@ -115,6 +119,7 @@ func _bake(shadow: bool) -> void:
     add_child(node)
     _points = PackedVector3Array()
     _colors = PackedColorArray()
+    return node
 
 func _rand(a: float, b: float) -> float:
     return _rng.randf_range(a, b)
@@ -219,6 +224,11 @@ func _crag(center: Vector3, size: Vector3, tint: Color, snowline: float, mist: f
         shaded = shaded.lerp(color_fog, mist*0.30)
         col = col.lerp(color_fog,mist*1.35)
         summit = summit.lerp(Color("d4e4ee"),mist*1.37)
+        if _season==SPRING and crown.z< -4.0:
+            var frost := smoothstep(.47,2.4,level)
+            shaded = Color("20394a")
+            col = col.lerp(Color("98acc4"),.35*frost)
+            summit = summit.lerp(Color("f0f9ff"),.76*frost)
         if _season==DUSK:
             var alpenglow := smoothstep(.72,4.4,crown.y) if crown.z < -2.0 else .09
             var rose := clampf((power+.36)*.91+.26, .0,1.0)*alpenglow
@@ -247,8 +257,11 @@ func _ridges() -> void:
         var z := _rand(-11.1,-9.71)
         var r := _rand(1.7,3.8)
         var h := _rand(2.6,6.9) * (1.0 if _season!=AUTUMN else .70)
+        if _season==SPRING:
+            h*=.58
+            z+=.58
         var hue := Color("506472").lerp(Color("c3beb4"),_rand(.12,.79))
-        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7,3.6][_season],.28)
+        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7,3.6,1.85][_season],.28)
         _ao(x,z+1.47,3.5,.48)
     for i in range(-14,15):
         for side in [-1.0,1.0]:
@@ -269,6 +282,13 @@ func _half_width(z: float) -> float:
     return 1.02+.11*sin(z*1.46)+.085*cos(z*2.7)+.12*smoothstep(-5,7,z)
 
 func _bank(x: float, z: float) -> float:
+    if _season==SPRING:
+        var d := (Vector2(x,z)-LAKE_CENTER)/LAKE_SIZE
+        if d.length_squared()>4.: return 4.
+        var f := fposmod(d.angle()/TAU,1.0)*SHORE
+        var i := floori(f)
+        var r := lerpf(_shore[i%SHORE],_shore[(i+1)%SHORE],f-i)
+        return LAKE_SIZE.y*(d.length()-r)
     return absf(x-_river_x(z))-_half_width(z)
 
 func _river() -> void:
@@ -357,8 +377,9 @@ func _road(path: PackedVector2Array, branch: int) -> void:
     var coincident := -1
     var bridge_start := -1
     # Incoming track continues under the rock walls past the spawn.
-    var extended := (path[0]-path[1]).normalized()*4.5
-    var normal := Vector2(-extended.y,extended.x).normalized()
+    var entry_dir := path[0].direction_to(path[1])
+    var extended := -entry_dir*8.0
+    var normal := Vector2(-entry_dir.y,entry_dir.x)
     for edge in [-.84,-.71,-.52,-.37,.37,.52,.71,.84]:
         var start: Vector2 = path[0]+extended+normal*edge
         prev.append(Vector3(start.x,.009,start.y))
@@ -483,6 +504,8 @@ func _pine(p: Vector3,h: float) -> void:
     var base := Color("20573e").lerp(Color("406e46"),_rng.randf())
     if _season==WINTER:
         base=base.lerp(Color("32607c"),.56)
+    if _season==SPRING:
+        base=base.lerp(Color("166d70"),.51)
     if _season==DUSK:
         base=base.lerp(Color("00557f"),.61)
     var phase := _rand(-PI,PI)
@@ -532,6 +555,9 @@ func _tree(x: float,z: float,h: float,broad: bool) -> void:
         leafy=Color("b13920").lerp(Color("ffaa30"),_rng.randf())
     if _season==DUSK:
         leafy=Color("783867").lerp(Color("ed7647"),_rng.randf())
+    if _season==SPRING:
+        _blossom(p,h)
+        return
     leafy=_shade(leafy,_edge_light(x,z))
     for i in 3:
         var offset := Vector3((i-1)*.178,.25+(.15 if i==1 else 0),_rand(-.16,.16))
@@ -549,7 +575,7 @@ func _woodland() -> void:
             if _rng.randf()>density*1.10+.074:
                 continue
             var h := _rand(.92,2.14)+density*_rand(.47,1.74)
-            var broad: bool = _rng.randf() < [.17,.54,.0,.27][_season]
+            var broad: bool = _rng.randf() < [.17,.54,.0,.27,.39][_season]
             var r := h*(.35 if broad else .24)
             if not _free(x,z,r) or not _free(x,z-h*.36,r) or not _free(x,z-h*.62,r*.36):
                 continue
@@ -569,11 +595,11 @@ func _underbrush() -> void:
             if r>.20:
                 _stone(x+r,z+r*.61,r*.51,BOULDER[_season])
         else:
-            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489"),Color("6b3976")][_season]
+            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489"),Color("6b3976"),Color("73ae47")][_season]
             _ao(x,z,r*1.8,.47)
             _lump(Vector3(x,0,z),Vector3(r,r*1.39,r),leaf,_season==WINTER)
             _lump(Vector3(x+r*.61,0,z+r*.54),Vector3(r*.61,r*.89,r*.52),leaf.lightened(.11),_season==WINTER)
-    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0"),Color("7ad4c0")][_season]
+    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0"),Color("7ad4c0"),Color("e6f290")][_season]
     for i in 2600:
         var x := _rand(-17.5,17.5)
         var z := _rand(-10,11.11)
@@ -587,6 +613,14 @@ func _underbrush() -> void:
             h*=.86
         var p := Vector3(x,.002,z)
         var bloom := _rng.randf()<.075 and _season!=WINTER
+        if _season==SPRING:
+            var field := sin(x*1.72-z*.97)+cos(z*2.7+x*.73)
+            if field>.46 or bloom:
+                var hue := Color("fb7e7b") if sin(x+z)>.42 else Color("fff3dc")
+                for k in 4:
+                    var petal := p+Vector3(_rand(-.21,.21),.09,_rand(-.21,.21))
+                    var r := _rand(.028,.075)
+                    _tri(petal+Vector3(-r,0,0),petal+Vector3(r,0,0),petal+Vector3(0,r,-r),hue)
         for k in [-1,0,1]:
             var a := p+Vector3(k*h*.32,0,0)
             var b := a+Vector3(h*.42,0,0)
@@ -847,3 +881,175 @@ func _aura(center: Vector3, up: Vector3, radius: float, color: Color) -> void:
         _tri(a,center+previous,b,bright,edge,bright)
         _tri(center+previous,center+outer,b,edge,edge,bright)
         previous=outer
+
+# An irregular shoreline shared by the water, the drift of glints and
+# the vegetation clearance. Pull the shore back near roads and building sites.
+const LAKE_CENTER := Vector2(-8,-.4)
+const LAKE_SIZE := Vector2(5.34,3.50)
+const SHORE := 72
+var _shore := PackedFloat32Array()
+
+func _lake_point(i: int, radius: float) -> Vector2:
+    return LAKE_CENTER + LAKE_SIZE*Vector2.from_angle(TAU*i/SHORE)*radius*_shore[i]
+
+func _lake() -> void:
+    _shore.resize(SHORE)
+    for i in SHORE:
+        var a := TAU*i/SHORE
+        _shore[i] = 1.+.069*cos(3*a+1.6)+.06*sin(5*a)-.06*cos(8*a+.36)+_rand(-.027,.027)
+        var p := _lake_point(i,1.)
+        while _clearance(p.x,p.y)<.64 and _shore[i]>.57:
+            _shore[i]-=.022
+            p=_lake_point(i,1.)
+    _basin()
+    _shoreline()
+    _landing()
+
+func _basin() -> void:
+    # Irregular triangles through the deep water keep the reflection from
+    # radiating out like spokes. The surrounding strips form the shallows.
+    var water := PackedVector2Array()
+    var colors := PackedColorArray()
+    for i in SHORE:
+        water.append(_lake_point(i,.81))
+    for j in range(-10,11):
+        for i in range(-7,8):
+            var p := LAKE_CENTER+Vector2(i*.62+_rand(-.24,.24),j*.30+_rand(-.095,.095))
+            if _bank(p.x,p.y)<-1.08: water.append(p)
+    for p in water:
+        var facet := sin(p.y*6.2+p.x*.47)*.073+_rand(-.056,.056)
+        var deep := smoothstep(.5,3.8,-_bank(p.x,p.y))
+        var col := Color("11bfcf").lerp(Color("1d66b3"),deep)
+        var pine := 1.-smoothstep(-2.8,-.25,p.y-.41*cos(p.x*3.))
+        col = col.lerp(Color("135d89"),pine*.68)
+        colors.append(_shade(col.lerp(Color("4cede0"),.18*smoothstep(-1.,1.6,p.y)),1.+facet))
+    var triangles := Geometry2D.triangulate_delaunay(water)
+    var vertices := PackedVector3Array()
+    for p in water:
+        vertices.append(Vector3(p.x,.002,p.y))
+    for j in range(0,triangles.size(),3):
+        var a := triangles[j]
+        var b := triangles[j+1]
+        var c := triangles[j+2]
+        var center := (water[a]+water[b]+water[c])/3.
+        if _bank(center.x,center.y)<-.40:
+            _tri(vertices[a],vertices[b],vertices[c],colors[a],colors[b],colors[c])
+    for ring in [.9,.974,.989,1.,1.029,1.069]:
+        var row := PackedVector3Array()
+        var tints := PackedColorArray()
+        for i in SHORE:
+            var p := _lake_point(i,ring)
+            var h := .0025
+            var col := Color("44d6cd").lerp(Color("b0f2d6"),smoothstep(.88,.985,ring))
+            if ring>=1.:
+                h = .004 if ring==1. else (.078 if ring==1.029 else -.004)
+                col = Color("93b9a2") if ring==1. else Color("beae85")
+            elif ring==.989:
+                col=col.lerp(Color("effff8"),_rand(.15,.83))
+            row.append(Vector3(p.x,h,p.y))
+            tints.append(_shade(col,_rand(.85,1.11)))
+        for i in SHORE:
+            var k := (i+1)%SHORE
+            _tri(row[i],row[k],vertices[k],tints[i],tints[k],colors[k])
+            _tri(vertices[i],vertices[k],row[i],colors[i],colors[k],tints[i])
+        vertices=row
+        colors=tints
+    # Short, tapered strokes of sky on the surface, carried almost horizontally.
+    for i in 122:
+        var p := _lake_point(i%SHORE, sqrt(_rng.randf())*.92)
+        var a := Vector3(p.x,.004,p.y)
+        var length := _rand(.055,.34)
+        var tint := Color("4793ce").lerp(Color("b6f9fa"),_rand(.02,.85))
+        _tri(a-Vector3(length,0,0),a+Vector3(length,0,.026),a+Vector3(0,0,_rand(.03,.09)),tint)
+
+func _shoreline() -> void:
+    for i in SHORE:
+        var p := _lake_point(i,_rand(.99,1.06))
+        if i%7<4 and i not in [17,18,19]:
+            var r := _rand(.09,.30)
+            _stone(p.x,p.y,r,BOULDER[SPRING])
+            _stone(p.x+r,p.y+r*.48,r*.51,BOULDER[SPRING])
+        if i%13<3:
+            for j in 9:
+                var toe := Vector3(p.x+_rand(-.15,.15),.009,p.y+_rand(-.11,.11))
+                var tip := toe+Vector3(_rand(-.13,.19),_rand(.21,.56),0)
+                _tri(toe,toe+Vector3(.064,0,0),tip,Color("457845"),Color("599049"),Color("d9ea73"))
+
+    # Flowering plum groves frame the water without hiding the roads.
+    _tree(-12.40,2.10,2.10,true)
+    _tree(-11.57,2.38,1.5,false)
+    _tree(-2.51,-2.27,1.62,true)
+    _tree(-3.39,-2.95,1.05,false)
+    _tree(-14.21,-2.23,1.59,false)
+    _stone(-8.05,-3.36,.38,Color("798687"))
+    _stone(-7.49,-3.55,.37,Color("8b9289"))
+    _tree(-8.40,-3.83,1.38,false)
+
+func _landing() -> void:
+    var root := Vector3(-7.84,.12,3.8)
+    var oak := Color("7e422a")
+    var cedar := Color("bf7740")
+    var yaw := -.183
+    var along := Vector3.FORWARD.rotated(Vector3.UP,yaw)
+    var across := Vector3(-along.z,0,along.x)
+    _box(root+along*.92,Vector3(.72,.087,2.0),oak,yaw)
+    for i in 10:
+        var center := root+along*(i*.20)+Vector3.UP*.064
+        _box(center,Vector3(_rand(.79,.87),.074,.185),_shade(cedar,_rand(.84,1.1)),yaw)
+    for i in 3:
+        for side in [-.42,.42]:
+            var post: Vector3 = root+along*(i*.86)+across*side
+            _box(post,Vector3(.117,.55,.119),oak,yaw)
+            _box(post+Vector3.UP*.281,Vector3(.119,.021,.12),Color("e4b978"),yaw)
+            _ao(post.x,post.z,.32,.61)
+    # Moored skiff. A single tapered hull, with a bright rail and two benches.
+    var hull := root+along*1.56-across*.91
+    _ao(hull.x,hull.z,.76,.63)
+    _skiff(hull,yaw)
+
+func make_ferry() -> MeshInstance3D:
+    _skiff(Vector3.ZERO,0.)
+    var ferry := _bake(false)
+    ferry.name = "Ferry"
+    ferry.visible = false
+    return ferry
+
+func _skiff(hull: Vector3, yaw: float) -> void:
+    var along := Vector3.FORWARD.rotated(Vector3.UP,yaw)
+    var across := Vector3(-along.z,0,along.x)
+    var oak := Color("7e422a")
+    var lip := Vector3.UP*.19
+    var rail := Color("ffb757")
+    var end := hull-along*.73
+    _tri(end-across*.16,end+across*.16,hull,oak)
+    _quad(end-lip-across*.16,end-lip+across*.16,end+lip+across*.16,end+lip-across*.16,Color("713a2a"))
+    _box(end+lip,Vector3(.34,.025,.06),rail,yaw)
+    for hand in [-1,1]:
+        var stern: Vector3 = end+across*.16*hand
+        for edge in [Vector2(-.42,.30),Vector2(.23,.32),Vector2(.61,.20),Vector2(.91,0)]:
+            var tip: Vector3 = hull+along*edge.x+across*(edge.y*hand)
+            _tri(stern,tip,hull,oak)
+            _quad(stern-lip,tip-lip,tip+lip,stern+lip,Color("9b452d"))
+            _quad(stern+lip,tip+lip,tip.lerp(hull,.135)+lip,stern.lerp(hull,.135)+lip,rail)
+            stern=tip
+    for offset in [-.36,.23]:
+        _box(hull+along*offset+Vector3.UP*.113,Vector3(.59,.051,.157),Color("df9f63"),yaw)
+
+func _blossom(p: Vector3, h: float) -> void:
+    var bloom := Color("ef7fa2").lerp(Color("fff2e4"),_rng.randf())
+    var shade := _edge_light(p.x,p.z)
+    for i in 6:
+        var a := i*TAU/5.0
+        var offset := Vector3(.20*cos(a),_rand(.31,.44),.17*sin(a))
+        if i==5:
+            offset = Vector3(0,.51,0)
+            bloom=bloom.lerp(Color("fff7dd"),.47)
+        var tint := _shade(bloom,shade*_rand(.89,1.08))
+        var center := p+offset*h
+        var stem := p+Vector3.UP*h*.25
+        _tri(stem-Vector3.RIGHT*h*.037,stem+Vector3.RIGHT*h*.037,center,Color("824327"))
+        _lump(center,Vector3(.193,.266,.21)*h,tint,false)
+        var tip := center+Vector3.UP*h*.26
+        for k in 2:
+            var leaf := tip+Vector3(.062*cos(k*TAU/3+a),-.021,.068*sin(k*TAU/3+a))*h
+            _tri(leaf,leaf+Vector3(.046,0,0)*h,leaf+Vector3(.018,.012,.05)*h,_shade(Color("ffeee3"),shade))

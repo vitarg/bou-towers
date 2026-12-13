@@ -38,13 +38,14 @@ func run():
 			"Debounce one skill without blocking the other")
 	check(mixer._pool[3].volume_db < Mixer.CUES.pulse1[1], "Soften pulses around a skill")
 	mixer.set_muted(true)
-	for stage in [2,3]:
+	for stage in range(2,Battle.STAGE_COUNT):
 		var b := Battle.new(stage)
 		b.wave = b.wave_count
+		b.hp = 1000 # Keep the undefended village alive until both entries fire.
 		var expected: int = b.preview()[4]
 		var count := 0
 		b.start_wave()
-		for tick in 60*20:
+		for tick in 60*38:
 			b.tick()
 			for e in b.events:
 				if e.type=="boss": count+=1

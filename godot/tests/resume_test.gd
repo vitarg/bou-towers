@@ -89,6 +89,31 @@ func run():
 	check(game.target==goal and game.b.mist_time>0 and game.b.post_time>0, "Mist does not redirect hero")
 	game.action("heroes")
 	check(game.dialog=="","No hero switching in battle")
+	game.advance(6.01)
+	game.action("pause")
+	game.selected = 2
+	game.action("build1")
+	game.action("speed")
+	game.zoom_at(Vector2(650,320),1.25)
+	var current = game.b
+	var time = game.b.time
+	var frame = game.elapsed
+	var cash_before = game.b.gold
+	game.action("menu")
+	game.action("map1")
+	game.action("heroes")
+	game.action("hero0")
+	game.action("pause")
+	game.action("menu")
+	check(game.paused_battle(2)==current,"Offscreen battle stays in memory")
+	game.action("map2")
+	check(current==game.b and game.b.time==time and game.b.paused and game.b.gold==cash_before,
+		"Return to exact paused moment")
+	check(game.world.towers.has(2) and game.b.towers.has(2) and game.speed==2 and game.elapsed==frame
+		and game.world.zoom==1.25 and game.world.figures.size()==game.b.enemies.size(),"Restore paused purchases, units and view")
+	game.action("again")
+	check(game.b.hero_kind==1 and game.hero_choice==0,"Restart keeps this battle's hero")
+	check(not game.paused_games.has(2) and game.paused_games.has(1),"Independent pause slots")
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if not failed: print("Profile resumption checks passed")
 	quit(1 if failed else 0)

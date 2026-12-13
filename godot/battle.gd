@@ -3,8 +3,8 @@ extends RefCounted
 ## Fixed-step campaign simulation. Coordinates are map (x, z) in world units.
 const Maps = preload("res://maps.gd")
 const STEP := 1.0 / 60.0
-const STAGE_COUNT := 4
-const VILLAGE_HP := [20, 18, 16, 14]
+const STAGE_COUNT := 5
+const VILLAGE_HP := [20, 18, 16, 14, 12]
 const SLOW := 0
 const FAR := 1
 const AREA := 2
@@ -68,6 +68,19 @@ const DUSK := [
 	[[0,0,0,12,1.1], [2,1,0,8,2], [4,1,9,1,0], [3,0,10,10,1.6], [4,0,13,1,0], [2,0,14,11,1.9], [3,1,16,10,1.7], [2,1,19,10,1.9], [3,0,25,11,1.6], [1,1,27,17,1.0], [1,0,33,12,1]],
 ]
 
+# Lake Kezenoy. Pressure switches shores each wave. On the last wave,
+# the north chief has the longer route and starts well before the south chief.
+const LAKE := [
+	[[0,0,0,10,1.35], [1,1,7,8,1.5], [2,0,8,5,2.5], [3,0,18,6,2.1], [0,1,25,7,1.8], [1,0,33,9,1.25]],
+	[[2,1,0,7,2.2], [3,0,1,7,2], [0,1,11,12,1.3], [1,1,18,12,1.1], [2,0,20,6,2.2], [3,1,30,9,1.6]],
+	[[3,0,0,10,1.5], [2,0,3,9,2.0], [1,1,8,11,1.15], [0,0,14,14,1.1], [3,1,22,10,1.7], [2,0,23,9,2.0], [1,0,30,12,1]],
+	[[0,1,0,13,1.1], [3,1,1,10,1.5], [2,0,6,9,2.1], [1,1,13,14,1], [0,0,19,12,1.2], [2,1,19,12,1.9], [3,1,28,12,1.45]],
+	[[2,0,0,11,1.8], [0,0,0,15,1.1], [3,1,4,10,1.6], [1,0,10,16,1.1], [2,1,13,11,2], [3,0,19,14,1.4], [0,1,24,12,1.2], [1,0,30,14,1]],
+	[[3,1,0,13,1.4], [2,1,0,12,1.9], [1,0,2,15,1.1], [0,1,10,16,1.05], [2,0,14,12,2], [3,1,18,14,1.5], [1,1,26,15,1.1], [0,0,29,14,1.05]],
+	[[2,0,0,13,1.8], [3,0,0,13,1.35], [0,1,1,14,1.1], [1,0,5,16,1], [3,1,10,12,1.6], [0,0,14,15,1], [2,1,15,13,1.8], [2,0,20,12,1.8], [1,1,27,16,1], [3,0,28,12,1.3]],
+	[[2,0,0,11,1.8], [3,1,0,14,1.4], [4,0,5,1,0], [0,1,6,15,1], [1,0,8,14,1.1], [2,1,13,12,1.9], [3,0,17,13,1.5], [0,0,20,15,1], [3,1,24,14,1.3], [4,1,32,1,0], [1,1,32,17,1], [2,1,33,10,1.8]],
+]
+
 var map: Dictionary
 var gold: int
 var max_hp: int
@@ -110,13 +123,13 @@ var _hero_wait := 0
 func _init(index: int, kind := 0) -> void:
 	_stage = index
 	map = Maps.get_map(index)
-	gold = [260, 360, 480, 440][index]
+	gold = [260, 360, 480, 440, 460][index]
 	max_hp = VILLAGE_HP[index]
 	hp = max_hp
-	_waves = [SUMMER, AUTUMN, WINTER, DUSK][index]
+	_waves = [SUMMER, AUTUMN, WINTER, DUSK, LAKE][index]
 	if _stage > 0:
 		hero_kind = LEYLA if kind == LEYLA else 0
-		hero = [Vector2(9.8, 2.3), Vector2(-10.1, 2.0), Vector2(0, 1.45)][index-1]
+		hero = [Vector2(9.8, 2.3), Vector2(-10.1, 2.0), Vector2(0, 1.45), Vector2(6.2, 1.9)][index-1]
 		_hero_goal = hero
 	wave_count = _waves.size()
 	for path: PackedVector2Array in map.paths:
@@ -141,7 +154,7 @@ func wave_reward(number: int) -> int:
 	return 100 + (12 + 2 * _stage) * number + 28 * _stage
 
 func max_health(kind: int) -> int:
-	var growth: float = [0.12, 0.11, 0.08, 0.13][_stage]
+	var growth: float = [0.12, 0.11, 0.08, 0.13, 0.14][_stage]
 	var scale := 1.0 + _stage * 0.08 + (wave - 1) * growth
 	return roundi(HEALTH[kind] * scale)
 
@@ -212,7 +225,7 @@ func advice() -> String:
 		for tower in towers.values():
 			if tower.kind==AREA: return ""
 		return "junction"
-	if wave==wave_count and _stage==3: return "twoChiefs"
+	if wave==wave_count and _stage in [3,4]: return "twoChiefs"
 	return ""
 
 func greatest_threat() -> int:

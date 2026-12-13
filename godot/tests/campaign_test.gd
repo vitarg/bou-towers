@@ -3,8 +3,9 @@ extends SceneTree
 const Plans = preload("res://tests/battle_test.gd")
 const Scene = preload("res://main.tscn")
 const Valley = preload("res://tests/highland_test.gd")
-const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS]
-const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8)]
+const Lake = preload("res://tests/lake_test.gd")
+const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS, Lake.PLAN]
+const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8), Lake.HERO_GOAL]
 var path = "user://test-%d.cfg" % OS.get_process_id()
 var game
 var failed = false

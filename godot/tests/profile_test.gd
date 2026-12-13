@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Scene = preload("res://main.tscn")
+const Battle = preload("res://battle.gd")
 const Profile = preload("res://profile.gd")
 var path = "user://parallel-%d.cfg" % OS.get_process_id()
 var failed = false
@@ -58,6 +59,17 @@ func run():
 	a.free()
 	b.free()
 	var file = ConfigFile.new()
+	file.set_value("game","completed",4)
+	file.set_value("game","hero",1)
+	file.set_value("best","3",6)
+	file.save(path)
+	var returning = boot()
+	check(returning.challenges and returning.completed==4,"Old Valley victories unlock the lake")
+	returning.action("map4")
+	check(returning.level==4 and not returning.campaign and returning.b.hero_kind==1 and returning.profile.best[3]==6,
+		"Keep hero and previous best on unlock")
+	returning.free()
+	file.clear()
 	file.set_value("game","muted",1)
 	file.set_value("game","hero",["bad"])
 	file.set_value("game","language",{})
@@ -66,7 +78,7 @@ func run():
 	file.set_value("other","future","keep")
 	file.save(path)
 	data = Profile.read(path)
-	check(data.best.is_empty() and not data.muted and data.hero==0 and data.language==0 and data.completed==4,"Validate preferences")
+	check(data.best.is_empty() and not data.muted and data.hero==0 and data.language==0 and data.completed==Battle.STAGE_COUNT,"Validate preferences")
 	var writer = Profile.new()
 	writer.settings.language = 2
 	check(not writer.commit("user://absent-folder-%d/p.cfg"%OS.get_process_id(),0),"Report write failure")

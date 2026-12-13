@@ -4,8 +4,9 @@ extends SceneTree
 const Plans = preload("res://tests/battle_test.gd")
 const Scene = preload("res://main.tscn")
 const Valley = preload("res://tests/highland_test.gd")
-const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS]
-const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8)]
+const Lake = preload("res://tests/lake_test.gd")
+const ORDERS = [Plans.GORGE_A, Plans.FOREST, Plans.PASS, Valley.FLANKS, Lake.PLAN]
+const GOALS = [Vector2.ZERO, Vector2(7,3), Vector2(-7.3,3.8), Vector2(0,3.8), Lake.HERO_GOAL]
 var path = "user://replay-%d.cfg" % OS.get_process_id()
 var game
 var failed = false
@@ -119,6 +120,9 @@ func inspect_shop():
 func run():
 	await boot()
 	check(game.completed==0 and not game.hud.hits.has("map1"),"Fresh profile")
+	await tap("challenges")
+	check(not game.hud.hits.has("map3") and not game.hud.hits.has("map4"),"Both challenges start locked")
+	await tap("chapters")
 	await tap("map0")
 	await tap("help")
 	await tap("help")
@@ -131,6 +135,10 @@ func run():
 	await tap(6)
 	await tap("sell")
 	check(game.b.paused and game.b.gold==260 and game.b.towers.is_empty(),"Paused shop")
+	await tap("restart")
+	check(game.dialog=="restart" and game.hud.hits.has("again"),"Warn before clearing the slot")
+	await tap("restart")
+	check(game.dialog=="" and game.b.paused and game.saves.has(0),"Cancel preserves game")
 	await tap("menu")
 	await tap("language")
 	await tap("map0")
@@ -141,17 +149,70 @@ func run():
 		if failed: break
 		if index+1<game.LEVELS: await tap("next")
 	await boot()
+	check(game.hud.hits.has("map4"),"Both challenges unlocked")
+	await tap("map4")
+	var water = Vector2(-8,-.5)
+	await tap(game.world.project(water))
+	# Projecting onto a scaled viewport can shift a tap by a fraction of a pixel.
+	var landing = game.target
+	check(landing.distance_to(water)<0.03,"Tap lands at lake center")
+	game.advance(4.0)
+	game.world.sync()
+	check(game.world.ferry.visible and game.b.hero.is_equal_approx(landing),"Embark at the shore")
+	await boot()
+	await tap("map4")
+	check(game.world.ferry.visible and game.b.hero.is_equal_approx(landing),"Reload the ferry on the lake")
+	await tap(game.world.project(Lake.HERO_GOAL))
+	game.advance(4.0)
+	game.world.sync()
+	check(not game.world.ferry.visible,"Return to land")
+	await tap("pause")
+	await tap("menu")
+	await tap("chapters")
 	await tap("map2")
 	await tap("heroes")
 	await tap("hero1")
 	check(game.b.hero_kind==1 and game.dialog=="","Select Leyla")
 	await tap("start")
+	var finger = game.hud.hits.jump.get_center()
+	game.pointer(7,finger,true)
+	game.action("pause")
+	await RenderingServer.frame_post_draw
+	game.pointer(7,finger,false)
+	check(game.dialog=="" and game.b.paused and game.saves.has(2),"Holding a skill across pause cannot restart")
+	await tap("pause")
 	await tap("boost")
 	await tap("jump")
 	await tap(game.world.project(Vector2(0,0)))
 	check(game.b.posts.size()==2 and game.b.mist_time>0,"Use support abilities")
 	await boot()
 	check(game.completed==game.LEVELS and game.language==1,"Saved campaign and language")
+	await tap("chapters")
+	await tap("map0")
+	await tap("start")
+	game.advance(100.0)
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await tap("start")
+	var button_under_finger = game.hud.size/2+Vector2(0,232)
+	game.pointer(1,button_under_finger,true)
+	game.advance(100.0)
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	game.pointer(1,button_under_finger,false)
+	check(game.b.state=="lost" and game.dialog=="" and game.saves.has(0),"A late release after defeat cannot erase a game")
+	await tap("restart")
+	var click = InputEventMouseButton.new()
+	click.position = game.hud.hits.again.get_center()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	click.canceled = true
+	click.pressed = false
+	game._input(click)
+	check(game.dialog=="restart" and game.saves.has(0),"Canceled mouse event preserves checkpoint")
+	await tap("again")
+	check(game.b.wave==1 and not game.saves.has(0),"Deliberate restart clears just this slot")
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if not failed: print("Rendered HUD replay passed")
 	quit(1 if failed else 0)

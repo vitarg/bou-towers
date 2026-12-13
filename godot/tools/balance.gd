@@ -5,7 +5,7 @@ extends SceneTree
 ## godot --headless -s tools/balance.gd -- 0 2 0 4 cheap,spread,upgrade,flex idle
 ## Arguments: first sample, sample count, first map (0-based), number of maps,
 ## comma-separated plans or "all", comma-separated hero modes or "all".
-## Defaults: 0 1 0 4 all idle. Each JSON row describes one full game. The "map"
+## Defaults: 0 1 0 (all maps) all idle. Each JSON row describes one full game. The "map"
 ## field is 1-based. "bank" is gold after shopping, "hp" is HP after each wave.
 ## Sample 0 uses exact coverage. Later samples perturb pad ranking and rotate the
 ## starting tower. The results are sensitivity checks, not human win rates.
@@ -53,7 +53,7 @@ func _initialize() -> void:
 						return
 					cases += 1
 	if cases == 0:
-		push_error("Map 1 has no hero. Include idle or choose maps 2-4.")
+		push_error("Map 1 has no hero. Include idle or choose a map with a hero.")
 	quit(0 if cases else 2)
 
 

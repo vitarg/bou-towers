@@ -7,6 +7,8 @@ var kit=Models.new()
 var fx = preload("res://effects.gd").new()
 var atmosphere = preload("res://atmosphere.gd").new()
 var figures={}
+var ferry: MeshInstance3D
+var terrain=Terrain.new()
 var shadow = CylinderMesh.new()
 var towers={}
 var pads=[]
@@ -64,9 +66,11 @@ func setup(index:int,b):
 	rim.light_color=Color("#bfe9ff")
 	rim.light_energy=0.34
 	add_child(rim)
-	var terrain=Terrain.new()
 	add_child(terrain)
 	terrain.setup(index,battle.map)
+	if index==Terrain.SPRING:
+		ferry=terrain.make_ferry()
+		_sync_ferry()
 	add_child(atmosphere)
 	atmosphere.setup(index,battle.map,terrain)
 	for point in battle.map.pads:
@@ -91,7 +95,18 @@ func update_pad(i:int,animate:=true):
 	else:
 		fx.remove_at(battle.map.pads[i])
 
+func _sync_ferry():
+	var pos: Vector2 = battle.hero
+	var water := -terrain._bank(pos.x,pos.y)
+	ferry.visible = water>0.0
+	if not ferry.visible: return
+	var dir: Vector2 = pos.direction_to(battle._hero_goal)
+	if dir!=Vector2.ZERO: ferry.rotation.y = atan2(-dir.x,-dir.y)
+	ferry.position = ground(pos,.14+.024*sin(battle.time*3.0))
+	ferry.scale = Vector3.ONE*lerpf(.25,1.33,smoothstep(0.0,.62,water))
+
 func sync():
+	if ferry: _sync_ferry()
 	var alive={}
 	for e in battle.enemies:
 		alive[e.id]=true

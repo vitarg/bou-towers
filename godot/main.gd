@@ -5,15 +5,20 @@ const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 
 const LEVELS = Battle.STAGE_COUNT
+const CHAPTERS = 3
 const Checkpoint = preload("res://checkpoint.gd")
 var profile = preload("res://profile.gd").new()
 var saves = {}
+# In-memory pauses include the active wave and purchases. Only preparations
+# are written to disk. A paused battle owns no render or sound nodes.
+var paused_games = {}
 var profile_path = "user://campaign.cfg"
 var completed = 0
 var improved = false
 var first_win = false
 var save_error = false
 var campaign = true
+var challenges = false
 var aiming = false
 var target = Vector2.ZERO
 var b
@@ -35,6 +40,7 @@ var timeout = 0.0
 var pointers = {}
 var origin = Vector2.ZERO
 var dragged = false
+var press_target = ""
 
 func t(key):
 	return preload("res://words.gd").TEXT[key][language]
@@ -50,7 +56,7 @@ func _ready():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.game = self
-	get_viewport().size_changed.connect(resized)
+	get_viewport().size_changed.connect(_viewport_changed)
 	var prefs = profile.read(profile_path)
 	completed = prefs.completed
 	profile.best = prefs.best
@@ -60,11 +66,22 @@ func _ready():
 	saves = prefs.saves
 	save_error = prefs.failed or (OS.has_feature("web") and not OS.is_userfs_persistent())
 	load_map(mini(completed,LEVELS-1))
+	challenges = completed>=CHAPTERS
 	if DisplayServer.get_name() != "headless":
 		audio = preload("res://audio.gd").new()
 		add_child(audio)
 		audio.set_muted(muted)
+		if OS.has_feature("pc"):
+			get_tree().auto_accept_quit = false
+			get_window().close_requested.connect(close_game, CONNECT_ONE_SHOT)
 	campaign = true
+
+func close_game():
+	# Let the mixer release its playback buffers before shutting down.
+	audio.set_muted(true)
+	await get_tree().create_timer(0.1, true, false, true).timeout
+	await get_tree().process_frame
+	get_tree().quit()
 
 func save():
 	save_error = not profile.commit(profile_path,completed)
@@ -82,9 +99,20 @@ func remember_wave():
 	profile.slots[level] = saves[level]
 	save()
 
+func paused_battle(index):
+	if level==index and b.paused: return b
+	if paused_games.has(index): return paused_games[index].battle
+	return null
+
 func return_to_map(index):
+	if index!=level and b.paused:
+		paused_games[level] = {"battle":b, "target":target, "elapsed":elapsed,
+			"speed":speed, "zoom":world.zoom, "focus":world.focus}
 	if index==level and b.paused:
 		campaign = false
+	elif paused_games.has(index):
+		load_map(index,paused_games[index])
+		paused_games.erase(index)
 	elif saves.has(index):
 		var restored = Checkpoint.restore(saves[index],completed)
 		load_map(index,restored)
@@ -96,7 +124,7 @@ func return_to_map(index):
 	fresh = false
 
 func load_map(index, restored = {}):
-	hud.clear_preview()
+	cancel_gesture()
 	if world:
 		remove_child(world)
 		world.queue_free()
@@ -110,16 +138,27 @@ func load_map(index, restored = {}):
 	world.setup(index, b)
 	target = b.hero if restored.is_empty() else restored.target
 	for pad in b.towers: world.update_pad(pad,false)
-	speed = 1
-	elapsed = 0.0
+	speed = restored.get("speed",1)
+	elapsed = restored.get("elapsed",0.0)
+	if b.paused:
+		world.zoom = restored.zoom
+		world.focus = restored.focus
+		world.adjust_camera()
+		world.sync()
 	selected = -1
 	toast = ""
 	hud.queue_redraw()
 
+func cancel_gesture():
+	pointers.clear()
+	press_target = ""
+	if hud: hud.clear_preview()
+
+func _viewport_changed():
+	cancel_gesture()
+	resized()
+
 func resized():
-	if portrait():
-		pointers.clear()
-		hud.clear_preview()
 	if world: world.adjust_camera()
 	hud.queue_redraw()
 
@@ -132,16 +171,21 @@ func sound(key, pan=0.0):
 	if audio: audio.play_fx(key,pan)
 
 func action(key):
-	hud.clear_preview()
+	cancel_gesture()
 	if key == "block": return
 	if dialog != "" and dialog != key:
-		if dialog!="heroes" or key not in ["hero0","hero1"]: return
+		var choosing = dialog=="heroes" and key in ["hero0","hero1"]
+		var resetting = dialog=="restart" and key=="again"
+		if not choosing and not resetting: return
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
-		"map0", "map1", "map2", "map3":
+		"chapters", "challenges":
+			if not campaign: return
+			challenges = key=="challenges"
+		"map0", "map1", "map2", "map3", "map4":
 			var index = int(key[-1])
-			if index > completed: return
+			if index >= LEVELS or index > completed: return
 			return_to_map(index)
 		"language":
 			language = (language+1)%3
@@ -153,6 +197,7 @@ func action(key):
 			if audio: audio.set_muted(muted)
 			save()
 		"menu":
+			challenges = level >= CHAPTERS or (b.state=="won" and level+1==CHAPTERS)
 			campaign = true
 			dialog = ""
 		"next":
@@ -160,9 +205,13 @@ func action(key):
 		"retry":
 			if b.state != "lost" or not saves.has(level): return
 			return_to_map(level)
+		"restart":
+			dialog = "" if dialog=="restart" else "restart"
 		"again":
+			var hero = b.hero_kind
 			forget_wave()
 			load_map(level)
+			b.hero_kind = hero
 		"heroes":
 			if level==0 or b.wave!=1 or b.state!="ready": return
 			dialog = "heroes" if dialog=="" else ""
@@ -197,9 +246,9 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
-	if key in ["map0","map1","map2","map3","again","next","retry"] and not b.paused:
+	if key in ["map0","map1","map2","map3","map4","again","next","retry"]:
 		if save_error: message("nosave")
-		elif toast=="":
+		elif toast=="" and not b.paused:
 			if level > 0: message("leylaHint" if b.hero_kind else "heroHint")
 			elif completed==0: message("hint")
 		if audio: audio.setup(level)
@@ -268,16 +317,20 @@ func zoom_at(pos, ratio):
 # Treat a multi-touch gesture as one interaction, even when fingers lift separately.
 func pointer(id, pos, down):
 	if down:
-		if pointers.is_empty(): origin = pos
+		if pointers.is_empty():
+			origin = pos
+			press_target = hud.action_at(pos)
 		pointers[id] = pos
 		dragged = pointers.size() > 1
 		if dragged: hud.clear_preview()
-		elif selected>=0: hud.begin_preview(hud.action_at(pos))
+		elif selected>=0: hud.begin_preview(press_target)
 	elif pointers.has(id):
 		pointers.erase(id)
 		var inspect = hud.hold_time>=hud.HOLD_TIME
 		hud.clear_preview()
-		if not dragged and not inspect and origin.distance_to(pos) < 10: tap(pos)
+		# Never release onto a button that appeared under a stationary finger.
+		if not dragged and not inspect and origin.distance_to(pos)<10 and press_target==hud.action_at(pos):
+			tap(pos)
 
 func motion(id, pos):
 	if campaign or dialog != "" or not pointers.has(id): return
@@ -300,8 +353,7 @@ func portrait():
 func _notification(what):
 	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: return
 	# A release can be lost when the OS switches tabs during a gesture.
-	pointers.clear()
-	if hud: hud.clear_preview()
+	cancel_gesture()
 	if campaign or not b or b.paused or b.state!="active": return
 	b.paused = true
 	aiming = false
@@ -312,13 +364,14 @@ func _notification(what):
 func _input(e):
 	if not world or portrait(): return
 	if e is InputEventMouseButton:
+		if e.canceled:
+			cancel_gesture()
+			return
 		if e.button_index == MOUSE_BUTTON_LEFT: pointer(-1, e.position, e.pressed)
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom_at(e.position, 1.16 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.16)
 	elif e is InputEventScreenTouch:
-		if e.canceled:
-			pointers.erase(e.index)
-			hud.clear_preview()
+		if e.canceled: cancel_gesture()
 		else: pointer(e.index, e.position, e.pressed)
 	elif e is InputEventMouseMotion:
 		var key = hud.action_at(e.position)
@@ -378,7 +431,7 @@ func advance(delta):
 		elapsed -= Battle.STEP
 	if b.state != "active":
 		elapsed = 0
-		hud.clear_preview()
+		cancel_gesture()
 		selected = -1
 		aiming = false
 		if b.state == "won":
