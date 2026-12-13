@@ -46,7 +46,7 @@ func run():
 	game.action("jump")
 	game.pointer(1,center,true)
 	game.pointer(1,center,false)
-	check(game.b.mist_time>0 and game.b.cooldowns[1]>0,"Fresh cast after resume")
+	check(game.b.mist_time>0 and game.b.cooldowns[1]>0,"New roadblock after resume")
 	for kind in 3:
 		game.hero_choice = kind
 		game.load_map(3)
@@ -65,8 +65,8 @@ func run():
 		game.motion(1,point+Vector2(10,10))
 		game.pointer(1,point,false)
 		check(not game.aiming and not game.preview_point.is_finite() and game.b.cooldowns[1]==0,
-			"Pinch cannot cast")
-		# No cast over the initiating button or beyond the map.
+			"Pinch cannot trigger a skill")
+		# Ignore releases over the initiating button or beyond the map.
 		for discard in [skill_button, game.world.project(Vector2(17,0))]:
 			game.pointer(3,skill_button,true)
 			game.motion(3,point)
@@ -82,7 +82,7 @@ func run():
 		game.motion(5,point)
 		check(game.world.focus==focus and game.b.cooldowns[1]==0,"No pan or cooldown during preview")
 		game.pointer(5,point,false)
-		var actual = [game.b.hero,game.b.mist,game.b.beacon][kind]
+		var actual = [game.target,game.b.mist,game.b.beacon][kind]
 		check(game.b.cooldowns[1]>0 and not game.aiming and actual.distance_to(goal)<0.001,
 			"One release applies the skill at the previewed position")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.profile_path))

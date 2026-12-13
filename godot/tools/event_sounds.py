@@ -1,4 +1,4 @@
-"""Rebuild the five original mono event sounds (Python 3, NumPy).
+"""Rebuild mono battle and event sounds (Python 3, NumPy).
 No downloaded samples or runtime synthesis. Keep the existing sell.wav for
 the coin timbre in the wave-reward sound.
 """
@@ -74,13 +74,61 @@ def cleared():
     save("cleared", y, .072)
 
 
-def jump():
-    # Brief rush of air, silence, and a dry footfall at the destination.
+def wood(t, start, hz):
+    # Short, fixed resonances of a board and the initial contact.
+    x = np.maximum(0, t - start)
+    phase = 2 * np.pi * hz * x
+    body = np.sin(phase) + .55 * np.sin(2.36 * phase) + .29 * np.sin(4.14 * phase)
+    y = .68 * body * (1 - np.exp(-x/.001)) * np.exp(-x/.015)
+    y += .65 * air(t, hz, .49) * puff(t, start+.015, .014)
+    return y + .49 * air(t, 1340, .87) * puff(t, start+.007, .005)
+
+
+def flutter(t, start):
+    # Two folds of cloth snapping open.
+    flaps = puff(t, start, .019) + .64 * puff(t, start+.078, .025)
+    y = air(t, 276, .62) * flaps
+    y += .39 * air(t, 1310, .92) * (flaps + puff(t, start+.02, .009))
+    return y
+
+
+def steps(t, strides):
+    # A sole lands, then scuffs loose grit with the toe.
+    heel, sole, grit = air(t, 132, .48), air(t, 510), air(t, 1830, .82)
+    y = np.zeros_like(t)
+    for start, weight in strides:
+        y += weight * (heel * puff(t, start, .019)
+                       + .47 * sole * puff(t, start+.012, .012)
+                       + .30 * grit * puff(t, start+.042, .022))
+    return y
+
+
+def actions():
+    t = seconds(.21)
+    save("pulse0", wood(t, .012, 248) + .62 * wood(t, .087, 180), .092)
+    t = seconds(.22)
+    save("pulse1", flutter(t, .047), .095)
+
+    # A short rockslide with separate stones bouncing on the trail.
+    t = seconds(.42)
+    y = .76 * air(t, 124, .52) * puff(t, .119, .066)
+    y += .42 * air(t, 604, .85) * puff(t, .172, .085)
+    for start, hz in [(.031, 436), (.072, 865), (.133, 382), (.216, 1196), (.307, 726)]:
+        y += .72 * air(t, hz, .38) * puff(t, start, .012)
+        y += .34 * air(t, 2120) * puff(t, start+.009, .004)
+    save("pulse2", y, .072)
+
+    t = seconds(.17)
+    save("pulse3", steps(t, [(.046, 1)]), .085)
+
+
+def movement():
+    # Accelerating footfalls for boost. A long stride and a firm landing for jump.
+    t = seconds(.62)
+    save("skill", steps(t, [(.046, 1), (.234, .79), (.385, 1), (.51, .84)]), .074)
     t = seconds(.45)
-    y = .24 * air(t, 590) * puff(t, .054, .021)
-    y += .18 * air(t, 1870) * puff(t, .092, .021)
-    y += .78 * knock(t, .168, 161, .074)
-    y += .17 * air(t, 595, 1.1) * puff(t, .198, .03)
+    y = steps(t, [(.058, .83), (.287, 1)])
+    y += .48 * air(t, 620, .9) * puff(t, .337, .034)
     save("jump", y, .078)
 
 
@@ -88,24 +136,23 @@ def watch():
     # Distinct hollow wooden taps for Leyla's two posts.
     t = seconds(.47)
     y = .16 * air(t, 710) * puff(t, .093, .045)
-    for start, hz in [(.044, 313), (.189, 282)]:
-        y += knock(t, start, hz, .063)
-        y += .19 * air(t, 1690) * puff(t, start+.01, .012)
+    y += wood(t, .055, 318) + wood(t, .251, 291)
     save("post", y, .077)
 
 
 def mist():
-    # Soft cloud spreading outward and losing its high end as it settles.
-    t = seconds(.81)
-    y = .54 * air(t, 1900, .54) * puff(t, .145, .055)
-    y += .75 * air(t, 880, .68) * puff(t, .231, .092)
-    y += .82 * air(t, 301, .51) * puff(t, .382, .14)
+    # Boards slide into place and settle against their supports.
+    t = seconds(.51)
+    y = .27 * air(t, 680, .84) * puff(t, .12, .071)
+    y += wood(t, .173, 165) + .82 * wood(t, .228, 213) + .66 * wood(t, .345, 122)
+    y += .62 * air(t, 115, .52) * puff(t, .256, .064)
     save("mist", y, .073)
 
 
 if __name__ == "__main__":
     boss()
     cleared()
-    jump()
+    movement()
     watch()
     mist()
+    actions()

@@ -374,7 +374,7 @@ func tap(point):
 			return
 		if b.use_skill(1,spot):
 			toast = ""
-			if not b.hero_kind: target = b.hero
+			if not b.hero_kind: target = spot
 			sound(hud.HEROES[b.hero_kind].skills[1], spot.x/32.0)
 		aiming = false
 		hud.queue_redraw()

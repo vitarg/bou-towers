@@ -18,7 +18,7 @@ const PERIOD := [[30, 25, 21], [88, 75, 62], [104, 93, 82]] # ticks
 const SPEED := [1.65, 2.85, 1.23, 2.38, 1.1]
 const HEALTH := [72, 53, 162, 119, 1900]
 const LEAK := [1, 1, 2, 2, 8]
-const FROST_TICKS := 96 # 1.6 seconds
+const SLOW_TICKS := 96 # 1.6 seconds
 const COOLDOWN := [24.0, 16.0]
 const BOOST_TIME := 6.0
 const LEYLA := 1
@@ -119,6 +119,7 @@ var events: Array[Dictionary] = []
 var hero := Vector2.ZERO
 var cooldowns := [0.0, 0.0]
 var boost := 0.0
+var on_trail := false
 var hero_kind := 0
 var posts := PackedVector2Array()
 var post_anchor := Vector2.ZERO
@@ -314,7 +315,7 @@ func _spawn(entry: Dictionary) -> void:
 		"route": entry.route, "segment": 1, "remaining": _lengths[entry.route],
 		"pos": path[0], "dir": path[0].direction_to(path[1]),
 		"hp": health, "max_hp": health, "slow": 0.0, "pace": 1.0,
-		"frost_until": Vector3i.ZERO,
+		"slow_until": Vector3i.ZERO,
 	})
 
 func _advance(enemy: Dictionary, mist_active := false) -> bool:
@@ -326,9 +327,9 @@ func _advance(enemy: Dictionary, mist_active := false) -> bool:
 		enemy.slow = _decay(enemy.slow)
 		if enemy.slow == 0.0:
 			# The current step still gets the old effect.
-			_select_frost(enemy, _wave_tick + 1)
+			_select_slow(enemy, _wave_tick + 1)
 	if mist_active and mist.distance_squared_to(enemy.pos) <= MIST_RADIUS * MIST_RADIUS:
-		# Only the strongest effect applies. Mist leaves tower slow timers intact.
+		# Only the strongest effect applies. Roadblocks leave tower slow timers intact.
 		pace = minf(pace, 0.8 if enemy.kind == 4 else 0.5)
 	distance *= pace
 	enemy.remaining -= distance
@@ -357,7 +358,7 @@ func figure_pos(enemy: Dictionary) -> Vector2:
 	var offset := .19 if enemy.kind==3 else .31
 	return enemy.pos + enemy.dir.orthogonal() * side * signf(map.village.x) * offset
 
-# The beacon depends on the affected unit, including each member of a group.
+# Check the flag's range separately for each member of a group.
 func _damage(power: int, pos: Vector2) -> int:
 	if hero_kind == IDRIS and beacon_time > 0.0 and beacon.distance_squared_to(pos) <= BEACON_RADIUS * BEACON_RADIUS:
 		return roundi(power * 1.2)
@@ -385,26 +386,26 @@ func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 	else:
 		target.hp -= _damage(power, target.pos)
 		if kind == SLOW:
-			var until: Vector3i = target.frost_until
-			until[level - 1] = _wave_tick + FROST_TICKS
-			target.frost_until = until
-			_select_frost(target, _wave_tick)
+			var until: Vector3i = target.slow_until
+			until[level - 1] = _wave_tick + SLOW_TICKS
+			target.slow_until = until
+			_select_slow(target, _wave_tick)
 	return true
 
 # Each tier refreshes only its own expiry. Recheck on a hit or expiry, so
 # a weaker hit neither cancels nor extends the stronger effect.
-static func _select_frost(enemy: Dictionary, tick: int) -> void:
-	var until: Vector3i = enemy.frost_until
+static func _select_slow(enemy: Dictionary, tick: int) -> void:
+	var until: Vector3i = enemy.slow_until
 	for i in range(2, -1, -1):
 		if until[i] > tick:
 			enemy.slow = (until[i] - tick) * STEP
 			enemy.pace = 0.8 if enemy.kind == 4 else 0.7 - 0.08 * (i + 1)
 			return
 	enemy.pace = 1.0
-	enemy.frost_until = Vector3i.ZERO
+	enemy.slow_until = Vector3i.ZERO
 
 func _tower_actions() -> void:
-	# The aura moves with the hero. All towers share the 2, 1, 2, 1 cadence.
+	# Towers in earshot of the bell share the 2, 1, 2, 1 cadence.
 	var ticks := _support_ticks(IDRIS, 0, CHIME_TIME)
 	var extra := ticks > 0 and ticks % 2 == 0
 	for pad in towers:
@@ -419,13 +420,14 @@ func move_hero(pos: Vector2) -> bool:
 	if _stage == 0 or not _playing() or not pos.is_finite():
 		return false
 	_hero_goal = pos.clamp(Vector2(-16, -8), Vector2(16, 8))
+	on_trail = false
 	return true
 
 func _support_ticks(kind: int, skill: int, duration: float) -> int:
 	if hero_kind != kind: return 0
 	return maxi(0, roundi((duration + cooldowns[skill] - COOLDOWN[skill]) / STEP))
 
-func summon_posts(center: Vector2) -> void:
+func post_guards(center: Vector2) -> void:
 	post_anchor = center
 	# Near the edge turn one post inwards, keeping both distinct and on-map.
 	var inward := Vector2(0, -1.6 if center.y > 0 else 1.6)
@@ -439,13 +441,13 @@ func use_skill(i: int, pos: Vector2) -> bool:
 	if i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0:
 		return false
 	if i == 0:
-		if hero_kind == LEYLA: summon_posts(hero)
+		if hero_kind == LEYLA: post_guards(hero)
 		elif hero_kind == 0: boost = BOOST_TIME
 		# Chime starts when its cooldown is set below.
 	elif hero_kind == 0:
 		if not move_hero(pos):
 			return false
-		hero = _hero_goal
+		on_trail = true
 	else:
 		if not pos.is_finite() or absf(pos.x) > 16 or absf(pos.y) > 8:
 			return false
@@ -471,7 +473,7 @@ func _hero_action() -> void:
 	_hero_wait = maxi(_hero_wait - (2 if boost > 0.0 else 1), 0)
 	if _hero_wait == 0 and _pulse(hero, HERO, 1):
 		_hero_wait = 32
-	# Towers and the hero must both benefit on the beacon's final tick.
+	# Towers and the hero must both benefit on the flag's final tick.
 	for i in cooldowns.size():
 		cooldowns[i] = _decay(cooldowns[i])
 	boost = _decay(boost)
@@ -481,7 +483,9 @@ func tick() -> void:
 		return
 	if _stage > 0:
 		var speed := 10.4 if state == "active" and boost > 0.0 else 5.2
+		if on_trail: speed = 15.6
 		hero = hero.move_toward(_hero_goal, speed * STEP)
+		if hero == _hero_goal: on_trail = false
 	if state != "active":
 		return
 	while _next_spawn < _spawn_queue.size() and _spawn_queue[_next_spawn].tick <= _wave_tick:
@@ -509,6 +513,7 @@ func tick() -> void:
 				state = "lost"
 				return
 	if enemies.is_empty() and _next_spawn == _spawn_queue.size():
+		on_trail = false
 		gold += wave_reward(wave)
 		if wave == wave_count:
 			state = "won"

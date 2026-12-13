@@ -36,8 +36,11 @@ func run():
 				check(absf(height-reference.get_aabb().end.y)<0.001,"Use mesh bounds")
 				var crew = world.crews[point]
 				check(crew.get_parent()==model,"Replace the crew on upgrade")
-				var cast = crew.pulse(1.0,Vector2.RIGHT)
-				check(cast.y>world.tower_height(kind) and cast.y<model.position.y+height,"Cast from the gallery")
+				world.impact({"type":"pulse","kind":kind,"from":point,"to":point+Vector2.RIGHT*2})
+				crew.animate(world._clock+.15)
+				check(crew._arms[0].rotation.x < -.9,"Raise the signal flag")
+				crew.animate(world._clock+.6)
+				check(absf(crew._arms[0].rotation.x) < .1,"Lower the signal flag")
 			else:
 				print("Imported ",key," · height ",height)
 			reference.free()

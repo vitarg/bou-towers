@@ -8,9 +8,6 @@ const IVORY := Color("ffe6ae")
 const SKIN := Color("db9b6b")
 const INK := Color("202330")
 const BOOT := Color("39232a")
-const GLOW := [Color("97fff4"), Color("ffdbad"), Color("fff498")]
-const SPARK := [Vector3(-.092,.014,.390), Vector3(.026,.034,.399), Vector3(0,-.013,.32)]
-const LIFT := [.70,.47,.86]
 static var _figures := {}
 static var _banners := {}
 
@@ -20,8 +17,8 @@ var _chests: Array[MeshInstance3D] = []
 var _arms: Array[MeshInstance3D] = []
 var _phase: float
 var _kind: int
-var _caster := -1
-var _last_pulse := -10.0
+var _signaller := -1
+var _last_signal := -10.0
 var _yaw := 0.0
 
 func setup(kind: int, level: int, seed_id: int) -> void:
@@ -32,7 +29,7 @@ func setup(kind: int, level: int, seed_id: int) -> void:
 	if level>1: _flag.scale = Vector3.ONE*1.18
 	add_child(_flag)
 	if not _figures.has(kind):
-		_figures[kind] = [_legs(), _coat(kind), _sleeves(kind)]
+		_figures[kind] = [_legs(), _coat(kind), _signal_arm(kind)]
 	var parts: Array = _figures[kind]
 	for i in mini(level,2):
 		var stance := 0.0 if level==1 else (2*i-1)*(.33 if kind==0 else .44)
@@ -40,23 +37,23 @@ func setup(kind: int, level: int, seed_id: int) -> void:
 		var chest := _place(feet,parts[1],Vector3(0,.382,0))
 		_feet.append(feet)
 		_chests.append(chest)
-		_arms.append(_place(chest,parts[2],Vector3(0,.276,0)))
+		_arms.append(_place(chest,parts[2],Vector3(-.155,.276,0)))
 	animate(0.0)
 
-func pulse(time: float, direction: Vector2) -> Vector3:
-	_caster = (_caster+1)%_feet.size()
-	_last_pulse = time
+func signal_crew(time: float, direction: Vector2) -> void:
+	_signaller = (_signaller+1)%_feet.size()
+	_last_signal = time
 	_yaw = wrapf(atan2(direction.x,direction.y)-get_parent().rotation.y,-PI,PI)
 	animate(time)
-	return _arms[_caster].to_global(SPARK[_kind])
 
 func animate(time: float) -> void:
 	_flag.material_override.set_shader_parameter("clock",time+_phase)
-	var age := time-_last_pulse
+	var age := time-_last_signal
 	var rest := smoothstep(.6,1.42,age)
+	var lift := smoothstep(0,.11,age)*(1.0-smoothstep(.22,.47,age))
 	for i in _feet.size():
 		var breath := sin(time*2.7+_phase+2.6*i)
-		var cast := 1.0-smoothstep(.04,.44,age) if i==_caster else 0.0
+		var raised := lift if i==_signaller else 0.0
 		# Pass around the red tower's central roof to face a target behind it.
 		if _kind==1:
 			var side := signf(_yaw) if _feet.size()==1 else float(i*2-1)
@@ -65,8 +62,11 @@ func animate(time: float) -> void:
 			_feet[i].position.x = lerpf(front,.86*side,smoothstep(0,.5,travel))
 			_feet[i].position.z = lerpf(.84,-.43,smoothstep(.5,1,travel))
 		_feet[i].rotation.y = lerp_angle(_yaw,.35+_feet[i].position.x*.7,rest)
-		_chests[i].rotation.x = .023*breath-.135*cast
-		_arms[i].rotation.x = .16+.041*breath-LIFT[_kind]*cast
+		# Mirror the second watchman so both flags rest outside the pair.
+		var torso := Basis(Vector3.RIGHT,.023*breath-.072*raised)
+		if i==1: torso.x = -torso.x
+		_chests[i].basis = torso
+		_arms[i].rotation.x = .035*breath-1.08*raised
 
 static func _place(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -117,37 +117,27 @@ static func _coat(kind: int) -> ArrayMesh:
 	for i in 10:
 		var a := i*TAU/10
 		g.part(.113*sin(a),.502,.023+.113*cos(a),.062,.093,.062,fur,1.1,6)
+	_sleeve(g,kind,Vector3(.155,.276,0),Vector3(.204,.113,.053),Vector3(.11,.065,.158))
 	return _mesh(g)
 
-static func _sleeves(kind: int) -> ArrayMesh:
+static func _sleeve(g: Geometry, kind: int, shoulder: Vector3, elbow: Vector3, hand: Vector3) -> void:
+	g.link(COATS[kind],shoulder,elbow,.068,.052)
+	g.link(Models.COAT[kind],elbow,hand,.055,.041)
+	g.link(Models.GOLD,hand.move_toward(elbow,.068),hand.move_toward(elbow,.048),.046,.046)
+	g.part(hand.x,hand.y,hand.z,.089,.092,.092,SKIN,.94,7)
+
+static func _signal_arm(kind: int) -> ArrayMesh:
 	var g := Geometry.new()
-	var spark: Vector3 = SPARK[kind]
-	for s in [-1,1]:
-		var elbow := Vector3(s*.21,-.135,.09)
-		var hand := spark+Vector3(s*.095,-.066,-.03)
-		if kind==0:
-			# One palm under the ice, one hand over the heart.
-			hand = spark-Vector3.UP*.1 if s<0 else Vector3(.036,-.104,.146)
-		elif kind==1:
-			elbow.y = -.062
-			hand.x += s*.016
-		g.link(COATS[kind],Vector3(s*.155,0,0),elbow,.068,.052)
-		g.link(Models.COAT[kind],elbow,hand,.055,.041)
-		g.link(Models.GOLD,hand.move_toward(elbow,.068),hand.move_toward(elbow,.048),.046,.046)
-		g.part(hand.x,hand.y,hand.z,.089,.092,.092,SKIN,.94,7)
-	g.frame.origin = spark
-	if kind==0:
-		g.part(0,-.019,0,.041,.092,.041,GLOW[0],3.6,6)
-		g.part(0,.096,0,.148,.138,.148,GLOW[0],.07,6)
-	elif kind==1:
-		for s in [-1,1]:
-			g.link(GLOW[1],Vector3.ZERO,Vector3(s*.198,.1,0),.044,.006,4)
-			g.link(Models.GOLD,Vector3(0,-.036,0),Vector3(s*.14,.009,0),.027,.007,4)
-	else:
-		g.part(0,0,0,.184,.146,.184,GLOW[2],.94,8)
-		for s in [-1,1]:
-			g.part(0,s*.081,0,.192,.042,.192,Models.GOLD,.96,8)
-		g.part(0,.136,0,.132,.076,.132,GLOW[2],.18,8)
+	var hand := Vector3(-.082,-.215,.177)
+	_sleeve(g,kind,Vector3.ZERO,Vector3(-.071,-.154,.027),hand)
+	g.frame = Transform3D(Basis(Vector3.RIGHT,.97)*Basis(Vector3.BACK,.13),hand)
+	g.part(0,.143,0,.023,.47,.023,Models.WOOD,1,6)
+	# A folded cloth with a contrasting hem on the top and bottom edges.
+	for j in 2:
+		if j==1:
+			g.frame = g.frame.translated_local(Vector3(-.147,0,0)).rotated_local(Vector3.UP,.42)
+		g.part(-.0735,.243,0,.148,.164,.012,Models.COAT[kind])
+		for y in [.151,.335]: g.part(-.0735,y,0,.148,.02,.012,IVORY)
 	return _mesh(g)
 
 static func create_flag(kind: int) -> MeshInstance3D:

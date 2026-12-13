@@ -27,7 +27,7 @@ func _chime() -> void:
 	var edge: Vector2 = b.map.pads[8] + Vector2(4.5, 0)
 	b.move_hero(edge)
 	for i in 60: b.tick()
-	check(b.hero == edge and not b.use_skill(0, edge), "No casts during preparation")
+	check(b.hero == edge and not b.use_skill(0, edge), "No signals during preparation")
 	check(b.build(8, Battle.FAR) and b.build(0, Battle.FAR), "Two distant towers")
 	for t in b.towers.values(): t.wait = 88
 	b.start_wave()
@@ -39,7 +39,7 @@ func _chime() -> void:
 	check(b.towers[0].wait == 84, "Unchanged cadence outside chime")
 	b.move_hero(edge + Vector2.RIGHT)
 	b.tick()
-	check(b.towers[8].wait == 81, "Aura leaves the tower as Idris moves")
+	check(b.towers[8].wait == 81, "Tower falls out of earshot as Idris moves")
 	b.move_hero(edge)
 	b.tick()
 	b.tick()
@@ -55,13 +55,13 @@ func _beacon() -> void:
 	var b := Battle.new(1, Battle.IDRIS)
 	b.start_wave()
 	for point in [Vector2(NAN, 1), Vector2(0, 8.1), Vector2(-16.1, 0)]:
-		check(not b.use_skill(1, point), "Reject invalid beacon")
+		check(not b.use_skill(1, point), "Reject invalid flag position")
 	var center := Vector2(-5, 1)
 	var goal := Vector2(6, 3)
 	b.move_hero(goal)
-	check(b.use_skill(1, center) and b.beacon == center and b.beacon_time == 5, "Start beacon")
+	check(b.use_skill(1, center) and b.beacon == center and b.beacon_time == 5, "Plant flag")
 	check(b._hero_goal == goal and b.mist_time == 0 and b.posts.is_empty(), "Keep hero course")
-	check(not b.use_skill(1, goal) and b.cooldowns == [0.0, 16.0], "No repeated cast")
+	check(not b.use_skill(1, goal) and b.cooldowns == [0.0, 16.0], "No repeated signal")
 	b.use_skill(0, b.hero)
 	b.paused = true
 	for i in 100: b.tick()
@@ -81,7 +81,7 @@ func _beacon() -> void:
 	for i in 2:
 		outside.remaining = 11 - 2*i
 		var hp := [inside.hp, outside.hp]
-		check(b._pulse(center, Battle.AREA, 1), "Thunder hit")
+		check(b._pulse(center, Battle.AREA, 1), "Rockfall hit")
 		check(hp[0] - inside.hp == 35 and hp[1] - outside.hp == 29, "Check each unit in the group")
 
 func _final_tick() -> void:
@@ -146,7 +146,7 @@ func _checkpoint() -> void:
 	if loaded.is_empty(): return
 	var other: Battle = loaded.battle
 	check(other.hero_kind == Battle.IDRIS and other.beacon == b.beacon and other.mist == Vector2.ZERO,
-		"Keep beacon separate from mist")
+		"Keep flag separate from roadblock")
 	check(other.cooldowns == b.cooldowns and b.chime_time == other.chime_time, "Exact chime phase")
 	b.start_wave()
 	other.start_wave()

@@ -11,7 +11,7 @@ func _initialize() -> void:
 	_staggered(true, false)
 	_staggered(true, true)
 	if not failed:
-		print("Frost checks passed")
+		print("Outpost checks passed")
 	quit(1 if failed else 0)
 
 func _check(ok: bool, label: String) -> void:
@@ -29,9 +29,9 @@ func _setup() -> Battle:
 	return b
 
 func _build(b: Battle, pad: int, tier: int) -> void:
-	_check(b.build(pad, Battle.SLOW), "Build Frost")
+	_check(b.build(pad, Battle.SLOW), "Build Outpost")
 	for i in range(1, tier):
-		_check(b.upgrade(pad), "Upgrade Frost")
+		_check(b.upgrade(pad), "Upgrade Outpost")
 
 func _step(b: Battle, e: Dictionary, pace: float) -> void:
 	var before: float = e.remaining
@@ -61,7 +61,7 @@ func _staggered(chief: bool, mist: bool) -> void:
 	if chief:
 		e.kind = 4
 	if mist:
-		_check(b.use_skill(1, e.pos), "Cast mist over Frost")
+		_check(b.use_skill(1, e.pos), "Place a roadblock in Outpost range")
 	# Individual hits on ticks 0, 12 and 24. Each lasts exactly 96 ticks.
 	for tick in 121:
 		if tick in [0, 12, 24]:
@@ -77,4 +77,4 @@ func _staggered(chief: bool, mist: bool) -> void:
 			b.paused = true
 			for i in 120: b.tick()
 			b.paused = false
-	_check(e.slow == 0.0, "Frost expires independently of mist")
+	_check(e.slow == 0.0, "Outpost slowdown expires independently of the roadblock")

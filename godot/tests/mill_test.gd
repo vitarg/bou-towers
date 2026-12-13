@@ -102,7 +102,7 @@ func _play(plan: Array, assist: bool) -> void:
 			_check(false, "Start wave %d" % wave)
 			return
 		if assist and wave == 1:
-			_check(b.use_skill(1, HERO_GOAL), "Jump to the crossroads")
+			_check(b.use_skill(1, HERO_GOAL), "Run to the crossroads")
 		# Like the HUD replay, check boost once per simulated second.
 		var elapsed := 0.0
 		for second in 120:

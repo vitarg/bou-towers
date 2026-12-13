@@ -15,7 +15,7 @@ var _failed := false
 func _initialize() -> void:
 	var probe := Battle.new(1)
 	probe.wave = 5
-	_check(probe.advice()=="junction","Forest advice without Thunder")
+	_check(probe.advice()=="junction","Forest advice without Rockfall")
 	probe.build(4,Battle.AREA)
 	_check(probe.advice()=="","Hide redundant tip")
 	probe.breaches=[4,0,3,0,0]
@@ -133,28 +133,33 @@ func _hero_skills() -> void:
 	unboosted.tick()
 	_check(b.hero.distance_to(start) > 1.9 * unboosted.hero.distance_to(start),
 			"Boost doubles movement speed")
-	var jump: Vector2 = b.map.paths[0][0]
+	var trail: Vector2 = b.map.paths[0][0]
+	var departure := b.hero
 	var remaining: float = b.cooldowns[0]
-	_check(b.use_skill(1, jump) and b.hero == jump and b.cooldowns[0] == remaining,
-			"Teleport immediately after boost")
-	_check(unboosted.use_skill(1, jump) and unboosted.cooldowns[0] == 0.0,
-			"Teleport only")
-	_check(not b.use_skill(0, jump) and not b.use_skill(1, goal), "Independent lockouts")
+	_check(b.use_skill(1, trail) and b.hero == departure and b.cooldowns[0] == remaining,
+			"Trail starts at the current position and preserves the boost")
+	_check(unboosted.use_skill(1, trail) and unboosted.cooldowns[0] == 0.0,
+			"Trail without boost")
+	_check(not b.use_skill(0, trail) and not b.use_skill(1, goal), "Independent lockouts")
 	b.paused = true
 	for i in 60:
 		b.tick()
-	_check(b.hero == jump and b.cooldowns[0] == remaining and b.cooldowns[1] == Battle.COOLDOWN[1],
-			"Pause freezes cooldowns")
+	_check(b.hero == departure and b.cooldowns[0] == remaining and b.cooldowns[1] == Battle.COOLDOWN[1],
+			"Pause freezes travel and cooldowns")
 	b.paused = false
-	for i in 80:
+	for i in 150:
 		b.tick()
 		unboosted.tick()
+		if i == 0:
+			_check(b.hero.is_equal_approx(departure.move_toward(trail,15.6 * Battle.STEP)),
+					"Trail moves one step toward the chosen spot")
 	_check(b.kills == 1 and unboosted.kills == 0, "Boost accelerates automatic actions")
-	_check(b.hero == jump, "Teleport clears previous destination")
-	for i in 880:
+	_check(b.hero == trail and unboosted.hero == trail and not b.on_trail, "Arrive and stop running")
+	for i in 810:
 		b.tick()
 	_check(b.boost == 0.0 and b.cooldowns[0] > 0.0 and b.use_skill(1, goal),
-			"Teleport recovers independently")
+			"Trail recovers independently")
+	_check(b.move_hero(start) and not b.on_trail, "A new order cancels the run")
 	for i in 480:
 		b.tick()
 	_check(b.cooldowns[1] > 0.0 and b.use_skill(0, goal), "Boost recovers independently")

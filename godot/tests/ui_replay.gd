@@ -109,7 +109,7 @@ func play(index):
 			await tap(game.hud.size/2-Vector2(0,game.hud.size.y/2-50))
 			check(game.aiming and b.cooldowns[1]==0.0,"HUD intercepts skill tap")
 			await tap(game.world.project(GOALS[index]))
-			check(b.cooldowns[1]>0.0,"Teleport")
+			check(b.cooldowns[1]>0.0,"Mountain trail")
 		for second in 125:
 			if b.state!="active": break
 			if index>0 and b.cooldowns[0]==0.0: await tap("boost")
@@ -337,7 +337,7 @@ func run():
 	finger_down.pressed = false
 	game._input(finger_down)
 	await RenderingServer.frame_post_draw
-	check(game.target==goal and game.b.beacon.distance_to(beacon)<0.03,"Beacon does not move the hero")
+	check(game.target==goal and game.b.beacon.distance_to(beacon)<0.03,"Flag does not move the hero")
 	await tap("pause")
 	check(game.b.chime_time==6 and game.b.beacon_time==5 and not game.advance(3),"Pause both effects")
 	await tap("pause")

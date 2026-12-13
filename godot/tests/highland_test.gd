@@ -82,7 +82,7 @@ func _play(plan: Array, assist: bool) -> void:
 			_check(false,"Wave %d did not start"%wave)
 			return
 		if assist and wave == 1:
-			_check(b.use_skill(1, Vector2(0,3.8)),"Jump to the southern bend")
+			_check(b.use_skill(1, Vector2(0,3.8)),"Run to the southern bend")
 		for tick in 120*60:
 			if b.state != "active": break
 			if assist and b.cooldowns[0] <= 0.0:

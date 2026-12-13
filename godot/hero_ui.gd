@@ -41,8 +41,8 @@ func hero_marker(b):
 	if b.hero_kind==b.IDRIS:
 		workshop(b)
 	elif b.hero_kind==b.LEYLA:
-		if b.mist_time>0: haze(b)
-		for point in b.posts: outpost(world.project(point), b.post_time)
+		if b.mist_time>0: roadblock(b)
+		for point in b.posts: pennant(world.project(point),VIOLET,LILAC,b.post_time/b.POST_TIME)
 	var p = world.project(b.hero,0.2)
 	if not game.target.is_equal_approx(b.hero):
 		var dest = world.project(game.target)
@@ -52,25 +52,31 @@ func hero_marker(b):
 		draw_arc(dest,13,0,TAU,32,mark,3,true)
 	standard(p,b.hero_kind,1.0,b.boost>0)
 
-func field(center, radius, tint, edge, seconds):
+func field(center, radius, tint, preview=false):
 	var path = PackedVector2Array()
 	for i in 64:
 		path.append(game.world.project(center+Vector2.from_angle(i*TAU/64)*radius))
-	var alpha = minf(1.0,seconds*2.0)
-	draw_colored_polygon(path,tint*Color(1,1,1,alpha))
-	path.append(path[0])
-	draw_polyline(path,Color(INK,alpha*.8),5,true)
-	draw_polyline(path,Color(edge,alpha),2.5,true)
+	if preview:
+		draw_colored_polygon(path,Color(tint,.13))
+		path.append(path[0])
+		draw_polyline(path,Color(INK,.8),5,true)
+		draw_polyline(path,tint,2.5,true)
+	else:
+		# Each pair of points is one dash on the map.
+		draw_multiline(path,Color(INK,.7),4,true)
+		draw_multiline(path,tint,2,true)
 
 func aiming_guide(b, center):
 	var radius = [b.HERO_RADIUS,b.MIST_RADIUS,b.BEACON_RADIUS][b.hero_kind]
 	var tint = HEROES[b.hero_kind].mark
-	field(center,radius,Color(tint,.13),tint,1.0)
+	field(center,radius,tint,true)
 	var hub = game.world.project(center)
+	if b.hero_kind==0:
+		draw_dashed_line(game.world.project(b.hero,.2),hub,tint,3,7,true,true)
 	gem(hub,14,INK)
 	gem(hub,9,tint)
 	gem(hub,4,INK)
-	# Mark opponents currently in range. The cast itself still uses battle time.
+	# Mark opponents currently in range.
 	var ring = 16*game.world.marker_scale()
 	for enemy in b.enemies:
 		if enemy.pos.distance_squared_to(center)>radius*radius: continue
@@ -81,44 +87,43 @@ func aiming_guide(b, center):
 func workshop(b):
 	var world = game.world
 	if b.chime_time>0:
-		field(b.hero,b.CHIME_RADIUS,Color("ffc03526"),AMBER,b.chime_time)
+		field(b.hero,b.CHIME_RADIUS,AMBER)
 		for pad in b.towers:
 			var spot = b.map.pads[pad]
 			if spot.distance_to(b.hero)>b.CHIME_RADIUS: continue
-			var p = world.project(spot,world.tower_height(pad)+1.15)-Vector2(0,6+3*sin(6*b.time))
+			var p = world.project(spot,world.tower_height(pad)+1.15)-Vector2(0,6)
 			draw_circle(p,15,COPPER)
 			draw_arc(p,15,-PI/2,-PI/2+TAU*b.chime_time/b.CHIME_TIME,30,AMBER,3,true)
 			for i in [-1,1]:
 				shape(p+Vector2(0,i*4),[-8,4,0,-3,8,4,8,-1,0,-8,-8,-1],AMBER)
 	if b.beacon_time>0:
-		field(b.beacon,b.BEACON_RADIUS,Color("ff693634"),Color("ff9c6a"),b.beacon_time)
-		var pin = world.project(b.beacon)
-		draw_arc(pin,20,-PI/2,-PI/2+TAU*b.beacon_time/b.BEACON_TIME,48,CREAM,3,true)
-		var light = pin-Vector2(0,48)
-		draw_line(pin,light,COPPER,5,true)
-		draw_line(pin,light,CREAM,2,true)
-		gem(light,18,COPPER)
-		gem(light,11,AMBER)
-		gem(light,6,CREAM)
+		field(b.beacon,b.BEACON_RADIUS,Color("ff9c6a"))
+		pennant(world.project(b.beacon),COPPER,AMBER,b.beacon_time/b.BEACON_TIME)
 
-func haze(b):
-	var w = game.world
-	field(b.mist,b.MIST_RADIUS,Color("754bb341"),LILAC,b.mist_time)
-	var alpha = minf(1.0,b.mist_time*2.0)
-	for j in 17:
-		var v = Vector2.from_angle(j*2.4+b.time*.33)*sqrt((j+.5)/17.0)*2.65
-		var p = w.project(b.mist+v,.2)
-		draw_line(p-Vector2(15,0),p+Vector2(15,0),Color(.96,.82,1,alpha*.3),4,true)
-		gem(p+Vector2(0,sin(j+b.time)*8),3,Color(LILAC,alpha))
+func roadblock(b):
+	field(b.mist,b.MIST_RADIUS,LILAC)
+	var p = game.world.project(b.mist)
+	draw_line(p-Vector2(28,0),p+Vector2(28,0),Color("20171399"),6,true)
+	for x in [-21,21]:
+		var foot = p+Vector2(x,0)
+		draw_line(foot,foot-Vector2(0,33),INK,9,true)
+		draw_line(foot,foot-Vector2(0,33),Color("b67c4e"),5,true)
+	for y in [11,25]:
+		var rail = p-Vector2(0,y)
+		draw_line(rail-Vector2(30,0),rail+Vector2(30,0),INK,10,true)
+		draw_line(rail-Vector2(29,0),rail+Vector2(29,0),Color("e1b478"),6,true)
+	shape(p,[-9,-29,9,-29,9,-10,0,-4,-9,-10],VIOLET)
+	draw_line(p-Vector2(0,27),p-Vector2(0,11),LILAC,4,true)
+	draw_line(p-Vector2(27,0),p+Vector2(54*b.mist_time/b.MIST_TIME-27,0),LILAC,3,true)
 
-func outpost(p, seconds):
-	draw_circle(p,16,Color("281332b5"))
-	draw_arc(p,16,0,TAU*seconds/6.0,34,LILAC,3,true)
-	shape(p,[-11,1,-6,-29,6,-29,11,1],INK)
-	shape(p,[-7,-1,-4,-27,4,-27,7,-1],VIOLET)
-	gem(p-Vector2(0,29),13,GOLD)
-	gem(p-Vector2(0,29),9,INK)
-	gem(p-Vector2(0,29),6,LILAC)
+func pennant(p, cloth, trim, remaining):
+	draw_circle(p,13,Color(INK,.75))
+	draw_arc(p,13,-PI/2,-PI/2+TAU*remaining,32,trim,3,true)
+	draw_line(p,p-Vector2(0,42),INK,6,true)
+	draw_line(p,p-Vector2(0,42),GOLD,3,true)
+	shape(p,[1,-41,31,-31,1,-20],CREAM)
+	shape(p,[2,-39,26,-31,2,-23],cloth)
+	draw_line(p+Vector2(7,-36),p+Vector2(7,-26),trim,3,true)
 
 func skill_glyph(p, key, color):
 	match key:
@@ -130,23 +135,18 @@ func skill_glyph(p, key, color):
 			shape(p,[-12,10,-4,0,0,6,6,-3,14,10],SLATE)
 		"post":
 			for i in [-1,1]:
-				var pin = p+Vector2(i*10,1)
-				gem(pin-Vector2(0,6),7,color)
-				draw_line(pin-Vector2(0,2),pin+Vector2(0,9),color,4,true)
+				shape(p+Vector2(i*10,0),[-8,10,-8,-10,8,-4,-4,1,-4,10],color)
 		"chime":
 			shape(p,[-12,8,-8,1,-7,-7,0,-11,7,-7,8,1,12,8],color)
 			draw_circle(p+Vector2(0,11),3,color)
 			for side in [0,PI]:
 				draw_arc(p,17,side-.55,side+.55,12,color,3,true)
 		"beacon":
-			gem(p-Vector2(0,5),10,color)
-			draw_line(p,p+Vector2(0,12),color,4,true)
-			draw_arc(p+Vector2(0,7),14,.22,PI-.22,18,color,3,true)
+			shape(p,[-10,12,-10,-13,15,-5,-6,3,-6,12],color)
 		"mist":
-			for i in 3:
-				var pos = p+Vector2(5 if i==1 else 0,(i-1)*8)
-				draw_line(pos-Vector2(16,0),pos+Vector2(16,0),color,3,true)
-				gem(pos+Vector2(16,0),4,color)
+			for i in [-1,1]:
+				draw_line(p+Vector2(i*11,-11),p+Vector2(i*11,12),color,4,true)
+				draw_line(p+Vector2(-17,i*5),p+Vector2(17,i*5),color,4,true)
 
 func skills(b):
 	var c = Vector2(size.x/2+47,size.y-63)
@@ -164,7 +164,7 @@ func skills(b):
 		var name_key = HEROES[b.hero_kind].skills[j]
 		var ready = b.state=="active" and b.cooldowns[j]<=0 and not b.paused
 		var rect = Rect2(p-Vector2(88,39),Vector2(176,78))
-		var lit = (game.aiming or b.mist_time>0 or b.beacon_time>0) if j==1 else (b.boost>0 or b.post_time>0 or b.chime_time>0)
+		var lit = (game.aiming or b.on_trail or b.mist_time>0 or b.beacon_time>0) if j==1 else (b.boost>0 or b.post_time>0 or b.chime_time>0)
 		panel(rect,false,HEROES[b.hero_kind].ink if lit else SLATE)
 		label(p-Vector2(0,17),t(name_key),18,CREAM if ready or lit else FADE,158)
 		if b.cooldowns[j]>0:

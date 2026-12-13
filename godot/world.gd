@@ -145,15 +145,14 @@ func _process(delta: float) -> void:
 			pawn.queue_free()
 
 func impact(event: Dictionary) -> void:
-	var start := Vector3.INF
 	if event.type=="pulse" and event.kind!=battle.HERO and crews.has(event.from):
-		start = crews[event.from].pulse(_clock,event.to-event.from)
+		crews[event.from].signal_crew(_clock,event.to-event.from)
 	elif event.type=="kill" and figures.has(event.id):
 		var pawn = figures[event.id]
 		pawn.position = ground(event.pos,.076)
 		_falling[pawn] = _clock
 		figures.erase(event.id)
-	fx.impact(event,start)
+	fx.impact(event)
 
 func _sync_ferry():
 	var pos: Vector2 = battle.hero

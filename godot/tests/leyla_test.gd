@@ -31,9 +31,9 @@ func _skills() -> void:
 	check(b.use_skill(0,start) and b.posts.size()==2 and b.post_time==6,"Two sentries")
 	var fixed := b.posts.duplicate()
 	check(not b.use_skill(1,Vector2(NAN,0)) and not b.use_skill(1,Vector2(17,0)),
-		"Invalid mist target")
-	check(b.cooldowns[1]==0 and b.use_skill(1,start) and b.mist_time==5,"Independent mist")
-	check(not b.use_skill(0,start) and not b.use_skill(1,start),"No duplicate casts")
+		"Invalid roadblock position")
+	check(b.cooldowns[1]==0 and b.use_skill(1,start) and b.mist_time==5,"Independent roadblock")
+	check(not b.use_skill(0,start) and not b.use_skill(1,start),"No duplicate orders")
 	b.tick()
 	var origins := []
 	for event in b.events:
@@ -50,7 +50,7 @@ func _skills() -> void:
 	for i in 60: b.tick()
 	check(b.post_time==0 and b.posts.is_empty(),"Posts expire after six seconds")
 	for i in 600: b.tick()
-	check(b.use_skill(1,start) and not b.use_skill(0,start),"Mist recovers first")
+	check(b.use_skill(1,start) and not b.use_skill(0,start),"Roadblock recovers first")
 	for i in 480: b.tick()
 	check(b.use_skill(0,start),"Watch recovers after 24 seconds")
 
@@ -62,7 +62,7 @@ func _mist() -> void:
 	b.tick()
 	var e := b.enemies[0]
 	check(is_equal_approx(e.pos.distance_to(entry),Battle.STEP*Battle.SPEED[0]*.5),
-		"Mist halves ordinary speed")
+		"Roadblock halves ordinary speed")
 	for sample in [[0,.46,.46],[4,1.0,.8],[0,1.0,1.0]]:
 		e.kind = sample[0]
 		e.pace = sample[1]
@@ -71,7 +71,7 @@ func _mist() -> void:
 		var distance: float = e.remaining
 		b.tick()
 		check(is_equal_approx(distance-e.remaining,Battle.STEP*Battle.SPEED[e.kind]*sample[2]),
-			"Respect stronger slowing, chiefs and enemies outside the mist")
+			"Respect stronger slowing, chiefs and enemies outside the roadblock")
 
 func _compatibility() -> void:
 	check(Battle.new(0,Battle.LEYLA).hero_kind==0,"No hero in the gorge")
@@ -119,7 +119,7 @@ func _checkpoint() -> void:
 	if loaded.is_empty(): return
 	var other: Battle = loaded.battle
 	check(other.posts==b.posts and other.mist==b.mist and other.cooldowns==b.cooldowns,
-		"Persist cast anchors and exact cooldowns while hero moves")
+		"Persist guard and roadblock positions and exact cooldowns while hero moves")
 	b.start_wave()
 	other.start_wave()
 	for tick in 7200:

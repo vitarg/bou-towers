@@ -86,7 +86,7 @@ func run():
 	game.action("boost")
 	game.action("jump")
 	game.tap(game.world.project(Vector2(-4,2)))
-	check(game.target==goal and game.b.mist_time>0 and game.b.post_time>0, "Mist does not redirect hero")
+	check(game.target==goal and game.b.mist_time>0 and game.b.post_time>0, "Roadblock does not redirect hero")
 	game.action("heroes")
 	check(game.dialog=="","No hero switching in battle")
 	game.advance(6.01)

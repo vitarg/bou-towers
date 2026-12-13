@@ -4,8 +4,8 @@ extends RefCounted
 ## events, enemies and profile preferences never cross this boundary.
 const Battle = preload("res://battle.gd")
 # Version 1 stores only motion and timers. Version 2 appends the hero ID
-# and two cast locations. In version 3 Idris uses the second location for
-# the beacon. Cooldowns also encode effect duration and chime cadence.
+# and two guard positions encoded by their anchor, plus an area center.
+# In version 3 Idris uses the area center for his flag.
 const VERSION = 3
 const FIELDS = ["version","index","wave","hp","gold","kills","ticks","hero_wait"]
 
@@ -103,7 +103,7 @@ static func restore(data, unlocked_max_index: int) -> Dictionary:
 	b.boost = motion[4]
 	b.cooldowns = [motion[5],motion[6]]
 	if b.post_time > 0:
-		b.summon_posts(anchor)
+		b.post_guards(anchor)
 	elif anchor != Vector2.ZERO:
 		return {}
 	if b.hero_kind == Battle.IDRIS:
