@@ -33,6 +33,7 @@ var level = 0
 var speed = 1
 var elapsed = 0.0
 var selected = -1
+var selection_point = Vector2.INF
 var dialog = ""
 var reward = 0
 var toast = ""
@@ -308,6 +309,7 @@ func tap(point):
 		remember_wave()
 	selected = nearest if selected != nearest else -1
 	if selected >= 0:
+		selection_point = point
 		toast = ""
 		sound("click")
 	hud.queue_redraw()

@@ -17,6 +17,7 @@ const PERIOD := [[30, 25, 21], [88, 75, 62], [104, 93, 82]] # ticks
 const SPEED := [1.65, 2.85, 1.23, 2.38, 1.1]
 const HEALTH := [72, 53, 162, 119, 1900]
 const LEAK := [1, 1, 2, 2, 8]
+const FROST_TICKS := 96 # 1.6 seconds
 const COOLDOWN := [24.0, 16.0]
 const BOOST_TIME := 6.0
 const LEYLA := 1
@@ -266,6 +267,7 @@ func _spawn(entry: Dictionary) -> void:
 		"route": entry.route, "segment": 1, "remaining": _lengths[entry.route],
 		"pos": path[0], "dir": path[0].direction_to(path[1]),
 		"hp": health, "max_hp": health, "slow": 0.0, "pace": 1.0,
+		"frost_until": Vector3i.ZERO,
 	})
 
 func _advance(enemy: Dictionary, mist_active := false) -> bool:
@@ -273,8 +275,11 @@ func _advance(enemy: Dictionary, mist_active := false) -> bool:
 	var distance: float = SPEED[enemy.kind] * STEP
 	var pace := 1.0
 	if enemy.slow > 0.0:
-		enemy.slow = _decay(enemy.slow)
 		pace = enemy.pace
+		enemy.slow = _decay(enemy.slow)
+		if enemy.slow == 0.0:
+			# The current step still gets the old effect.
+			_select_frost(enemy, _wave_tick + 1)
 	if mist_active and mist.distance_squared_to(enemy.pos) <= MIST_RADIUS * MIST_RADIUS:
 		# Only the strongest effect applies. Mist leaves tower slow timers intact.
 		pace = minf(pace, 0.8 if enemy.kind == 4 else 0.5)
@@ -320,9 +325,23 @@ func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 	else:
 		target.hp -= power
 		if kind == SLOW:
-			target.slow = 1.6
-			target.pace = 0.8 if target.kind == 4 else 0.7 - 0.08 * level
+			var until: Vector3i = target.frost_until
+			until[level - 1] = _wave_tick + FROST_TICKS
+			target.frost_until = until
+			_select_frost(target, _wave_tick)
 	return true
+
+# Each tier refreshes only its own expiry. Recheck on a hit or expiry, so
+# a weaker hit neither cancels nor extends the stronger effect.
+static func _select_frost(enemy: Dictionary, tick: int) -> void:
+	var until: Vector3i = enemy.frost_until
+	for i in range(2, -1, -1):
+		if until[i] > tick:
+			enemy.slow = (until[i] - tick) * STEP
+			enemy.pace = 0.8 if enemy.kind == 4 else 0.7 - 0.08 * (i + 1)
+			return
+	enemy.pace = 1.0
+	enemy.frost_until = Vector3i.ZERO
 
 func _tower_actions() -> void:
 	for pad in towers:

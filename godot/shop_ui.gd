@@ -78,11 +78,34 @@ func specs(b,center,kind,level,placed):
 		else:
 			label(Vector2(x+86,y),stats[j],22,CREAM,82)
 
+# Keep the second tap over the pad harmless, even where the radial menu
+# has to move away from a screen edge. Geometry is shared with hit testing.
+const BUILD_POS = [Vector2(-106,-65),Vector2(106,-65),Vector2(0,112)]
+const EDIT_POS = [Vector2(-112,0),Vector2(112,0)]
+const BUILD_BOX = Rect2(-80,-82,160,170)
+const EDIT_BOX = Rect2(-76,-45,152,90)
+
+static func shop_center(view: Vector2, pad: Vector2, tap: Vector2, placed: bool) -> Vector2:
+	var center := pad.clamp(Vector2(210,245),view-Vector2(210,311))
+	if not tap.is_finite() or absf(tap.x-pad.x)>110: tap = pad
+	var area := (EDIT_BOX if placed else BUILD_BOX).grow(18)
+	for offset in (EDIT_POS if placed else BUILD_POS):
+		if area.has_point(tap-center-offset) or area.has_point(pad-center-offset):
+			# Slide the whole menu to the nearer free side of the pad.
+			var left := minf(pad.x,tap.x)-212
+			var right := maxf(pad.x,tap.x)+212
+			if left>=210 and (right>view.x-210 or center.x-left<right-center.x):
+				center.x = left
+			else:
+				center.x = right
+			break
+	return center
+
 func shop(b,pad):
 	var world = game.world
 	var p = world.project(b.map.pads[pad])
-	var center = p.clamp(Vector2(210,245),size-Vector2(210,311))
 	var placed = b.towers.has(pad)
+	var center = shop_center(size,p,game.selection_point,placed)
 	if placed:
 		var tower = b.towers[pad]
 		coverage(pad,b.radius(tower.kind,tower.level),false)
@@ -106,9 +129,8 @@ func shop(b,pad):
 	draw_circle(center,r,Color("0a1823a6"),true,-1,true)
 	for j in [r,r-5]: draw_arc(center,j,0,TAU,96,GOLD,1.7,true)
 	if not placed:
-		var offsets = [Vector2(-106,-65),Vector2(106,-65),Vector2(0,112)]
 		for k in 3:
-			var pt = center+offsets[k]
+			var pt = center+BUILD_POS[k]
 			var cost = b.cost(k,1)
 			if k==preview_kind: draw_circle(pt-Vector2(0,27),60,MINT,true,-1,true)
 			circle(pt-Vector2(0,27),54,TINT[k])
@@ -118,7 +140,7 @@ func shop(b,pad):
 			label(pt+Vector2(0,45),t("role%d"%k),18,FADE,153)
 			coin(pt+Vector2(-23,68),9)
 			label(pt+Vector2(10,67),cost,19,GOLD if b.gold>=cost else Color("ff9782"),65)
-			hits["build%d"%k]=Rect2(pt-Vector2(80,82),Vector2(160,170))
+			hits["build%d"%k]=Rect2(pt+BUILD_BOX.position,BUILD_BOX.size)
 	else:
 		var data = b.towers[pad]
 		var can = data.level<3
@@ -126,13 +148,13 @@ func shop(b,pad):
 		panel(Rect2(center-Vector2(102,131),Vector2(204,56)))
 		label(center-Vector2(0,103),"%s  ·  %d"%[t("tower%d"%data.kind),data.level],22,CREAM,182,true)
 		for j in 2:
-			var pt = center+Vector2(-112+224*j,0)
-			panel(Rect2(pt-Vector2(76,45),Vector2(152,90)))
+			var pt = center+EDIT_POS[j]
+			panel(Rect2(pt+EDIT_BOX.position,EDIT_BOX.size))
 			label(pt-Vector2(0,17),t("sell" if j else ("upgrade" if can else "maxed")),20,CREAM,134,true)
 			if not j and not can: continue
 			coin(pt+Vector2(-26,17),10)
 			label(pt+Vector2(10,16),"+%d"%b.refund(pad) if j else str(upgrade),21,GOLD if j or b.gold>=upgrade else Color("ff9782"),83)
-			hits["sell" if j else "upgrade"] = Rect2(pt-Vector2(76,45),Vector2(152,90))
+			hits["sell" if j else "upgrade"] = Rect2(pt+EDIT_BOX.position,EDIT_BOX.size)
 	circle(center,27,SLATE)
 	for sign_x in [-1,1]:
 		var d=Vector2(sign_x*10,10)
