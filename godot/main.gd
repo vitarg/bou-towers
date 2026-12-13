@@ -67,6 +67,8 @@ func _ready():
 	save_error = prefs.failed or (OS.has_feature("web") and not OS.is_userfs_persistent())
 	load_map(mini(completed,LEVELS-1))
 	challenges = completed>=CHAPTERS
+	if OS.has_feature("android"):
+		get_tree().quit_on_go_back = false
 	if DisplayServer.get_name() != "headless":
 		audio = preload("res://audio.gd").new()
 		add_child(audio)
@@ -107,7 +109,8 @@ func paused_battle(index):
 func return_to_map(index):
 	if index!=level and b.paused:
 		paused_games[level] = {"battle":b, "target":target, "elapsed":elapsed,
-			"speed":speed, "zoom":world.zoom, "focus":world.focus}
+			"speed":speed, "zoom":world.zoom, "focus":world.focus,
+			"heading":world.ferry.rotation.y if world.ferry else 0.0}
 	if index==level and b.paused:
 		campaign = false
 	elif paused_games.has(index):
@@ -143,6 +146,7 @@ func load_map(index, restored = {}):
 	if b.paused:
 		world.zoom = restored.zoom
 		world.focus = restored.focus
+		if world.ferry: world.ferry.rotation.y = restored.heading
 		world.adjust_camera()
 		world.sync()
 	selected = -1
@@ -350,7 +354,20 @@ func portrait():
 	var size = get_viewport().get_visible_rect().size
 	return size.y > size.x
 
+func go_back():
+	# Native Back unwinds one layer. Leaving a live game requires a pause.
+	if campaign:
+		if challenges: action("chapters")
+		else: get_tree().quit()
+	elif dialog!="": action(dialog)
+	elif selected>=0 or aiming: action("close")
+	elif b.paused or b.state in ["won","lost"]: action("menu")
+	else: action("pause")
+
 func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and world:
+		go_back()
+		return
 	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: return
 	# A release can be lost when the OS switches tabs during a gesture.
 	cancel_gesture()
