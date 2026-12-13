@@ -6,6 +6,7 @@ const AMBIENCE := [
 	preload("res://sounds/gorge.wav"),
 	preload("res://sounds/forest.wav"),
 	preload("res://sounds/pass.wav"),
+	preload("res://sounds/dusk.wav"),
 ]
 
 # Stream, volume in dB and minimum gap in real milliseconds. Keeping limits
@@ -101,7 +102,7 @@ func _process(delta: float) -> void:
 	var target := BED_DB - (13.0 if _paused else 0.0)
 	if _bed.volume_db != target:
 		_bed.volume_db = move_toward(_bed.volume_db, target, 65.0 * delta)
-	if _paused or _level == 2:
+	if _paused or _level >= 2:
 		return
 	_detail_delay -= delta
 	if _detail_delay <= 0.0:

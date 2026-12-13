@@ -5,6 +5,7 @@ const Models=preload("res://models.gd")
 var camera=Camera3D.new()
 var kit=Models.new()
 var fx = preload("res://effects.gd").new()
+var atmosphere = preload("res://atmosphere.gd").new()
 var figures={}
 var shadow = CylinderMesh.new()
 var towers={}
@@ -66,6 +67,8 @@ func setup(index:int,b):
 	var terrain=Terrain.new()
 	add_child(terrain)
 	terrain.setup(index,battle.map)
+	add_child(atmosphere)
+	atmosphere.setup(index,battle.map,terrain)
 	for point in battle.map.pads:
 		var pad=kit.pad()
 		add_child(pad)

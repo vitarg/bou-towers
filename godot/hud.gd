@@ -39,7 +39,7 @@ func _draw():
 func header(b):
 	panel(Rect2(24,18,350,72))
 	banner(Vector2(68,51))
-	label(Vector2(112,38),t("level").to_upper()+" %d"%(game.level+1),14,GOLD,112,false,0)
+	label(Vector2(112,38),t("challenge").to_upper() if game.level==3 else t("level").to_upper()+" %d"%(game.level+1),14,GOLD,112,false,0)
 	rule(Vector2(276,38),128)
 	label(Vector2(112,65),t("map%d"%game.level),24,CREAM,248,true,0)
 	var cx = size.x/2
@@ -105,6 +105,10 @@ func wave_bar(b):
 		label(start_zone.get_center()+Vector2(13,0),t("start"),26,DARK,204,true)
 		hits.start = start_zone
 
+func entrance(j):
+	if game.level==3: return t("west" if j==0 else "east")
+	return t("pass" if j==0 else "ford")
+
 func markers(b):
 	var world = game.world
 	if not b.paused and game.selected == -1 and b.state == "ready" and world.zoom<1.2:
@@ -113,11 +117,12 @@ func markers(b):
 		for path in b.map.paths: positions.append(world.project(path[0].lerp(path[1],0.5),1.6))
 		for j in positions.size():
 			var p = positions[j]
+			if game.level==3 and j==0: p += Vector2(-176,42)
 			if p.y<76 or p.y>size.y-95 or p.x < -10 or p.x>size.x+10: continue
 			p.x = clampf(p.x,95,size.x-95)
 			var w = 96 if j == 0 else 158
 			panel(Rect2(p-Vector2(w/2,20),Vector2(w,40)),false,Color("214645") if j==0 else Color("783529"),7)
-			var caption = t(["village","pass","ford"][j])
+			var caption = t("village") if not j else entrance(j-1)
 			if j:
 				var count = incoming[j-1].reduce(func(x, y): return x+y,0)
 				caption += " · %d"%count
@@ -198,11 +203,13 @@ func outcome(b):
 	banner(p-Vector2(0,147))
 	var win = b.state=="won"
 	var next = win and game.level+1 < game.LEVELS
-	label(p-Vector2(0,66),t(("victory" if next else "final") if win else "lost"),38,CREAM,490,true)
+	var heading = ["victory","victory","final","valleyWin"][game.level] if win else "lost"
+	label(p-Vector2(0,66),t(heading),38,CREAM,490,true)
 	label(p-Vector2(0,12),t("map%d"%game.level),24,GOLD,490)
 	var summary = "%s %d / %d" % [t("wave"),b.wave,b.wave_count]
 	if win:
 		summary = t("unlocked")+" · "+t("hero") if game.level==0 else t("saved")
+		if game.level==2: summary = t("extra")
 		if game.save_error: summary = t("nosave")
 	label(p+Vector2(0,34),summary,20,CREAM,492)
 	button("menu",p+Vector2(-120,105),Vector2(216,67),t("menu"))
@@ -210,7 +217,7 @@ func outcome(b):
 	if not win and game.saves.has(game.level):
 		key = "retry"
 		button("again",p+Vector2(0,217),Vector2(252,59),t("again"))
-	button(key,p+Vector2(120,105),Vector2(216,67),t(key),true)
+	button(key,p+Vector2(120,105),Vector2(216,67),t("challenge" if next and game.level==2 else key),true)
 
 func help():
 	hits.clear()
@@ -272,7 +279,8 @@ func miniature(p,i):
 	var colors = [
 		[Color("84c8ce"),Color("60757b"),Color("7eae42"),Color("205447")],
 		[Color("feb669"),Color("965846"),Color("dc722a"),Color("76392c")],
-		[Color("9fb9dc"),Color("617799"),Color("d4e5f3"),Color("365276")]][i]
+		[Color("9fb9dc"),Color("617799"),Color("d4e5f3"),Color("365276")],
+		[Color("504267"),Color("623957"),Color("1e5352"),Color("081f32")]][i]
 	cut(Rect2(p,Vector2(111,72)),6,colors[0],BRASS,1)
 	draw_circle(p+Vector2(83,18),10,Color("ffeaaf"),true,-1,true)
 	shape(p,[0,45,20,20,33,32,54,9,91,43,103,30,111,39,111,61,0,61],colors[1])
@@ -284,25 +292,33 @@ func miniature(p,i):
 	shape(p,[56,59,60,35,72,35,76,59],Color("ffe0ac"))
 	shape(p,[57,35,66,25,75,35],RED)
 	shape(p,[63,59,63,51,66,48,69,51,69,59],colors[3])
+	if i==3:
+		draw_circle(p+Vector2(87,15),8,colors[0],true,-1,true)
+		for j in 6:
+			var pt = p+Vector2(14+16*j,51+sin(j*1.6)*7)
+			draw_circle(pt,7,Color("f38e2e60"),true,-1,true)
+			gem(pt,3,GOLD)
 
 func map_select():
 	var c = size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("03192193"))
 	panel(Rect2(c-Vector2(373,306),Vector2(746,612)),false,INK,18)
 	banner(c-Vector2(0,302))
-	label(c-Vector2(0,210),t("game"),46,CREAM,656,true)
-	rule(c-Vector2(217,150),171)
-	rule(c+Vector2(217,-150),171)
-	label(c-Vector2(0,150),t("choose"),21,GOLD,250)
+	label(c-Vector2(0,222),t("game"),46,CREAM,656,true)
+	rule(c-Vector2(217,178),171)
+	rule(c+Vector2(217,-178),171)
+	label(c-Vector2(0,178),t("choose"),21,GOLD,250)
 	for i in game.LEVELS:
-		var p = c+Vector2(0,-52+i*115)
+		var p = c+Vector2(0,-111+i*98)
 		var locked = game.completed<i
 		var current = game.level==i if game.b.paused else game.completed==i
-		var rect = Rect2(p-Vector2(338,51),Vector2(676,102))
+		var rect = Rect2(p-Vector2(338,46),Vector2(676,92))
 		panel(rect,current,SLATE,10)
 		miniature(p-Vector2(321,36),i)
 		var color = DARK if current else (FADE if locked else CREAM)
-		label(p+Vector2(-190,-15),t("map%d"%i),25,color,423,true,0)
+		label(p+Vector2(-190,-15),t("map%d"%i),25,color,291 if i==3 else 423,true,0)
+		if i==3:
+			label(p+Vector2(158,-15),t("challenge").to_upper(),14,DARK if current else GOLD,131)
 		var caption = t("desc%d"%i)
 		var resume = game.saves.has(i) or (game.b.paused and current)
 		if resume:
@@ -350,7 +366,7 @@ func report(b):
 	var entrance_x = [c.x-37] if routes.size()==1 else [c.x-100,c.x+20]
 	label(Vector2(left+10,y+140),t("enemy"),18,FADE,180,false,0)
 	for j in routes.size():
-		label(Vector2(entrance_x[j],y+140),t("pass" if j==0 else "ford"),18,FADE,114)
+		label(Vector2(entrance_x[j],y+140),entrance(j),18,FADE,114)
 	label(Vector2(c.x+160,y+140),t("health"),18,FADE,120)
 	label(Vector2(c.x+302,y+140),t("loss"),18,FADE,145)
 	var row = 0

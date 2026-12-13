@@ -2,6 +2,13 @@ extends RefCounted
 
 # Russian, English, Chechen. The Chechen draft needs a native speaker's review.
 const TEXT = {
+	"map3": ["Долина огней", "Valley of Lights", "ЦӀераш йолу аре"],
+	"desc3": ["Два вожака идут навстречу друг другу.", "Two chiefs approach from opposite sides.", "Ши куьйгалхо цхьаьнакхета вогӀу."],
+	"challenge": ["Испытание", "Challenge", "Зер"],
+	"extra": ["Открыта Долина огней", "Valley of Lights unlocked", "ЦӀераш йолу аре схьайиллина"],
+	"valleyWin": ["Долина защищена", "Valley defended", "Аре ларйина"],
+	"east": ["Восток", "East", "Малхбале"],
+	"west": ["Запад", "West", "Малхбузе"],
 	"map0": ["Аргунское ущелье", "Argun Gorge", "Органан чӀож"],
 	"map1": ["Веденские леса", "Vedeno Forests", "Веданан хьаннаш"],
 	"map2": ["Горный перевал Шароя", "Sharoy Pass", "Шаройн бел"],

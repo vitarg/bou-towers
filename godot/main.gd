@@ -138,7 +138,7 @@ func action(key):
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
-		"map0", "map1", "map2":
+		"map0", "map1", "map2", "map3":
 			var index = int(key[-1])
 			if index > completed: return
 			return_to_map(index)
@@ -180,7 +180,7 @@ func action(key):
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
 		_: return
-	if key in ["map0","map1","map2","again","next","retry"] and not b.paused:
+	if key in ["map0","map1","map2","map3","again","next","retry"] and not b.paused:
 		if toast=="":
 			if level > 0: message("heroHint")
 			elif completed==0: message("hint")
@@ -301,6 +301,7 @@ func _input(e):
 			KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
 
 func _process(delta):
+	world.atmosphere.set_paused(campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"])
 	if toast != "":
 		timeout -= delta
 		if timeout <= 0:

@@ -3,7 +3,7 @@ extends RefCounted
 ## Fixed-step campaign simulation. Coordinates are map (x, z) in world units.
 const Maps = preload("res://maps.gd")
 const STEP := 1.0 / 60.0
-const STAGE_COUNT := 3
+const STAGE_COUNT := 4
 const SLOW := 0
 const FAR := 1
 const AREA := 2
@@ -50,6 +50,19 @@ const WINTER := [
 	[[2,0,0,9,2.1], [2,1,0,9,2.1], [3,1,2,11,1.7], [1,0,4,15,1.1], [4,0,18,1,0], [0,1,19,13,1.1], [3,0,19,12,1.6], [2,1,26,10,2], [2,0,28,9,2.1], [3,1,31,9,1.7], [1,0,32,14,1.1]],
 ]
 
+# Valley of Lights. Staggered flanks teach the junction, then converge in
+# alternating bursts. A chief marches down each approach on the final wave.
+const DUSK := [
+	[[0,0,0,10,1.4], [1,1,7,9,1.2], [2,0,13,6,2.1], [3,1,20,7,1.6], [0,1,28,8,1.5], [1,0,33,8,1.1]],
+	[[2,1,0,7,2.1], [0,0,2,11,1.2], [1,1,12,10,1.0], [3,0,15,8,1.6], [2,0,23,7,2.3], [3,1,29,8,1.75]],
+	[[2,0,0,9,2.0], [3,1,0,9,1.6], [0,0,14,12,1.1], [1,1,17,12,1.0], [0,1,24,12,1.1], [3,0,31,9,1.5]],
+	[[2,1,0,9,2.0], [2,0,1,9,2.0], [3,0,13,10,1.3], [1,1,15,14,1.1], [0,0,23,11,1.2], [0,1,23,11,1.2], [3,1,30,9,1.6]],
+	[[3,0,0,10,1.3], [3,1,1,10,1.3], [0,1,6,12,1.1], [2,0,10,10,2.0], [1,0,17,15,.9], [2,1,20,10,2.0], [0,0,29,13,1.1], [1,1,30,14,1.0]],
+	[[2,0,0,11,1.8], [0,1,0,14,1.1], [3,1,7,11,1.5], [1,0,14,15,1.0], [2,1,14,11,1.85], [3,0,19,12,1.4], [1,1,26,15,1.05], [0,0,30,13,1.0]],
+	[[0,0,0,15,1], [0,1,0,15,1], [2,0,1,10,1.9], [2,1,1,10,1.9], [3,0,13,12,1.6], [3,1,13,12,1.6], [2,0,20,9,2.0], [2,1,20,9,2.0], [1,0,29,15,1], [1,1,29,15,1]],
+	[[0,0,0,12,1.1], [2,1,0,8,2], [4,1,9,1,0], [3,0,10,10,1.6], [4,0,13,1,0], [2,0,14,11,1.9], [3,1,16,10,1.7], [2,1,19,10,1.9], [3,0,25,11,1.6], [1,1,27,17,1.0], [1,0,33,12,1]],
+]
+
 var map: Dictionary
 var gold: int
 var max_hp: int
@@ -80,12 +93,12 @@ var _hero_wait := 0
 func _init(index: int) -> void:
 	_stage = index
 	map = Maps.get_map(index)
-	gold = [260, 360, 480][index]
-	max_hp = [20, 18, 16][index]
+	gold = [260, 360, 480, 440][index]
+	max_hp = [20, 18, 16, 14][index]
 	hp = max_hp
-	_waves = [SUMMER, AUTUMN, WINTER][index]
+	_waves = [SUMMER, AUTUMN, WINTER, DUSK][index]
 	if _stage > 0:
-		hero = Vector2(9.8, 2.3) if _stage == 1 else Vector2(-10.1, 2.0)
+		hero = [Vector2(9.8, 2.3), Vector2(-10.1, 2.0), Vector2(0, 1.45)][index-1]
 		_hero_goal = hero
 	wave_count = _waves.size()
 	for path: PackedVector2Array in map.paths:
@@ -110,7 +123,8 @@ func wave_reward(number: int) -> int:
 	return 100 + (12 + 2 * _stage) * number + 28 * _stage
 
 func max_health(kind: int) -> int:
-	var scale := 1.0 + _stage * 0.08 + (wave - 1) * (0.12 - 0.01 * _stage)
+	var growth := 0.13 if _stage == 3 else 0.12 - 0.01 * _stage
+	var scale := 1.0 + _stage * 0.08 + (wave - 1) * growth
 	return roundi(HEALTH[kind] * scale)
 
 func remaining() -> int:
@@ -208,25 +222,31 @@ func _advance(enemy: Dictionary) -> bool:
 		enemy.slow = _decay(enemy.slow)
 		distance *= enemy.pace
 	enemy.remaining -= distance
-	while enemy.segment < path.size():
-		var endpoint := path[enemy.segment]
-		var left: float = enemy.pos.distance_to(endpoint)
+	var segment: int = enemy.segment
+	var pos: Vector2 = enemy.pos
+	while segment < path.size():
+		var endpoint := path[segment]
+		var left := pos.distance_to(endpoint)
 		if left > distance:
-			enemy.pos += enemy.dir * distance
+			var dir: Vector2 = enemy.dir
+			enemy.pos = pos + dir * distance
 			return false
 		distance -= left
-		enemy.pos = endpoint
-		enemy.segment += 1
-		if enemy.segment < path.size():
-			enemy.dir = endpoint.direction_to(path[enemy.segment])
+		pos = endpoint
+		segment += 1
+		enemy.segment = segment
+		if segment < path.size():
+			enemy.dir = endpoint.direction_to(path[segment])
+	enemy.pos = pos
 	return true
 
 # Prioritize the shortest distance left to the village across both paths.
 func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 	var reach := 4.0 if kind == HERO else radius(kind, level)
+	var radius_sq := reach * reach
 	var target: Dictionary = {}
 	for enemy in enemies:
-		if enemy.hp > 0 and origin.distance_squared_to(enemy.pos) <= reach * reach:
+		if origin.distance_squared_to(enemy.pos) <= radius_sq and enemy.hp > 0:
 			if target.is_empty() or enemy.remaining < target.remaining:
 				target = enemy
 	if target.is_empty():
@@ -234,9 +254,10 @@ func _pulse(origin: Vector2, kind: int, level: int) -> bool:
 	events.append({"type": "pulse", "kind": kind, "from": origin, "to": target.pos})
 	var power: int = 18 if kind == HERO else POWER[kind][level - 1]
 	if kind == AREA:
+		var center: Vector2 = target.pos
 		var splash := 1.5 + level * 0.3
 		for enemy in enemies:
-			if target.pos.distance_squared_to(enemy.pos) <= splash * splash:
+			if center.distance_squared_to(enemy.pos) <= splash * splash:
 				enemy.hp -= power
 	else:
 		target.hp -= power

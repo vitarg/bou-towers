@@ -5,11 +5,12 @@ extends Node3D
 const SUMMER := 0
 const AUTUMN := 1
 const WINTER := 2
-const LOAM := [Color("507642"), Color("825438"), Color("84a1c0")]
-const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff")]
-const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5")]
-const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82")]
-const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b")]
+const DUSK := 3
+const LOAM := [Color("507642"), Color("825438"), Color("84a1c0"),Color("223154")]
+const MEADOW := [Color("aec55c"), Color("dfa148"), Color("ebf2ff"),Color("327879")]
+const SHOULDER := [Color("b8ae62"), Color("cb964d"), Color("b8c2c5"),Color("69545d")]
+const TRACK := [Color("d6a86e"), Color("ddb478"), Color("b69a82"),Color("a57368")]
+const BOULDER := [Color("878879"), Color("9a876e"), Color("76879b"),Color("6d6483")]
 const LIGHT := Vector3(-0.56, 0.67, 0.49)
 const CLEAR := Color(0,0,0,0)
 const TAU_6 := TAU / 6.0
@@ -23,6 +24,8 @@ var _paths: Array
 var _points := PackedVector3Array()
 var _colors := PackedColorArray()
 var _shadow_data: Array[Vector4] = []
+var _lights: Array[Vector3] = []
+var _garland: Array[Vector3] = []
 
 # Clearance cached at quarter-unit intervals around the trails and pads.
 const SCALE := 4
@@ -43,13 +46,19 @@ func setup(index: int, map: Dictionary) -> void:
         _road(_paths[i], i)
     _ridges()
     _village()
+    if _season==DUSK:
+        _beacons()
     _woodland()
     _underbrush()
     _foothills()
     _bake(false)
     _shadows()
+    if _season==DUSK:
+        _halos()
     _bake(true)
     _shadow_data.clear()
+    _lights.clear()
+    _garland.clear()
     _clearances.clear()
 
 func _cache_distances() -> void:
@@ -173,6 +182,8 @@ func _meadow() -> void:
             col = col.lerp(SHOULDER[_season],.77*trail)
             var edge := maxf((absf(x)-10.0)/5.8, (absf(z)-5.1)/3.9)
             col = col.lerp(Color("233d47") if _season!=WINTER else Color("50678e"), smoothstep(0.0,1.42,edge)*.87)
+            if _season==DUSK:
+                col=col.lerp(Color("181334"), smoothstep(.08,1.33,edge)*.87)
             row.append(Vector3(x,0,z))
             hues.append(col)
             if i>0 and not prev.is_empty():
@@ -208,6 +219,15 @@ func _crag(center: Vector3, size: Vector3, tint: Color, snowline: float, mist: f
         shaded = shaded.lerp(color_fog, mist*0.30)
         col = col.lerp(color_fog,mist*1.35)
         summit = summit.lerp(Color("d4e4ee"),mist*1.37)
+        if _season==DUSK:
+            var alpenglow := smoothstep(.72,4.4,crown.y) if crown.z < -2.0 else .09
+            var rose := clampf((power+.36)*.91+.26, .0,1.0)*alpenglow
+            shaded = Color("181530")
+            col = Color("292b53").lerp(Color("764168"),rose*.78)
+            if crown.z < -6.:
+                col=col.lerp(Color("bd627a"),.29*smoothstep(-1.,3.,level))
+            summit = Color("39355d").lerp(Color("ff8466"),rose*.63)
+            if level>3.1: summit=summit.lerp(Color("fda790"), rose*.69)
         _tri(base[i],lip[i],lip[j],shaded,col,col)
         _tri(base[j],base[i],lip[j],shaded,shaded,_shade(col,.91))
         _tri(lip[i],lip[j],crown, summit,summit,summit.lightened(.03))
@@ -228,7 +248,7 @@ func _ridges() -> void:
         var r := _rand(1.7,3.8)
         var h := _rand(2.6,6.9) * (1.0 if _season!=AUTUMN else .70)
         var hue := Color("506472").lerp(Color("c3beb4"),_rand(.12,.79))
-        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7][_season],.28)
+        _crag(Vector3(x,-.1,z),Vector3(r,h,_rand(1.4,2.3)),hue, [3.7,3.3,1.7,3.6][_season],.28)
         _ao(x,z+1.47,3.5,.48)
     for i in range(-14,15):
         for side in [-1.0,1.0]:
@@ -241,6 +261,8 @@ func _ridges() -> void:
 func _river_x(z: float) -> float:
     if _season==WINTER:
         return 12.13+3.33*exp(-pow((z-1.6)/3.38,2))+.30*cos(z*.84)
+    if _season==DUSK:
+        return -12.32+.54*sin(z*.85)-.56*cos(z*.65+1.07)-.65*exp(-pow((z-2.7)/1.8,2))
     return -12.10+0.66*sin(z*.85)-.62*cos(z*.65+1.07)-.37*exp(-pow((z+.55)/2.3,2))
 
 func _half_width(z: float) -> float:
@@ -253,6 +275,9 @@ func _river() -> void:
     var prev: Array[Vector3] = []
     var deep := Color("17768c") if _season!=WINTER else Color("4a87a0")
     var shallows := Color("52cec6") if _season!=WINTER else Color("a6eaff")
+    if _season==DUSK:
+        deep=Color("155092")
+        shallows=Color("19cabb")
     for iz in range(-37,39):
         var z := iz*.34
         var half := _half_width(z)
@@ -312,6 +337,16 @@ func _bridge(start: Vector2, finish: Vector2) -> void:
             var pos := out+along*span*(float(j)/posts-.5)
             _box(pos+Vector3.UP*.23,Vector3(.16,.50,.16),Color("62371f"),yaw)
             _box(pos+Vector3.UP*.43,Vector3(.17,.047,.18),Color("a47549"),yaw)
+
+    if _season==DUSK:
+        var back := center + w * (-.9 if w.z>0 else .9)
+        for hand in [-1, 1]:
+            var post: Vector3 = back+along*span*.50*hand
+            _box(post+Vector3.UP*.94,Vector3(.095,1.88,.095),OAK,yaw)
+            _box(post+Vector3.UP*1.83,Vector3(.21,.10,.21),GOLD,yaw)
+            _lantern(post+w*(1.8 if w.z>0 else -1.8),.7)
+        var middle := back+Vector3.UP*1.74
+        _strand(middle-along*span*.5,middle+along*span*.5,6)
 
 func _road(path: PackedVector2Array, branch: int) -> void:
     var prev: Array[Vector3] = []
@@ -448,6 +483,8 @@ func _pine(p: Vector3,h: float) -> void:
     var base := Color("20573e").lerp(Color("406e46"),_rng.randf())
     if _season==WINTER:
         base=base.lerp(Color("32607c"),.56)
+    if _season==DUSK:
+        base=base.lerp(Color("00557f"),.61)
     var phase := _rand(-PI,PI)
     base = _shade(base,_edge_light(p.x,p.z))
     var top := _shade(base,1.23)
@@ -493,6 +530,8 @@ func _tree(x: float,z: float,h: float,broad: bool) -> void:
     var leafy := Color("91ae37").lerp(Color("edba46"),_rng.randf())
     if _season==AUTUMN:
         leafy=Color("b13920").lerp(Color("ffaa30"),_rng.randf())
+    if _season==DUSK:
+        leafy=Color("783867").lerp(Color("ed7647"),_rng.randf())
     leafy=_shade(leafy,_edge_light(x,z))
     for i in 3:
         var offset := Vector3((i-1)*.178,.25+(.15 if i==1 else 0),_rand(-.16,.16))
@@ -510,7 +549,7 @@ func _woodland() -> void:
             if _rng.randf()>density*1.10+.074:
                 continue
             var h := _rand(.92,2.14)+density*_rand(.47,1.74)
-            var broad: bool = _rng.randf() < [.17,.54,.0][_season]
+            var broad: bool = _rng.randf() < [.17,.54,.0,.27][_season]
             var r := h*(.35 if broad else .24)
             if not _free(x,z,r) or not _free(x,z-h*.36,r) or not _free(x,z-h*.62,r*.36):
                 continue
@@ -530,11 +569,11 @@ func _underbrush() -> void:
             if r>.20:
                 _stone(x+r,z+r*.61,r*.51,BOULDER[_season])
         else:
-            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489")][_season]
+            var leaf: Color = [Color("80a13e"),Color("c1562a"),Color("568489"),Color("6b3976")][_season]
             _ao(x,z,r*1.8,.47)
             _lump(Vector3(x,0,z),Vector3(r,r*1.39,r),leaf,_season==WINTER)
             _lump(Vector3(x+r*.61,0,z+r*.54),Vector3(r*.61,r*.89,r*.52),leaf.lightened(.11),_season==WINTER)
-    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0")][_season]
+    var blade: Color = [Color("cde363"),Color("ffcc55"),Color("d5d9c0"),Color("7ad4c0")][_season]
     for i in 2600:
         var x := _rand(-17.5,17.5)
         var z := _rand(-10,11.11)
@@ -637,6 +676,8 @@ func _village() -> void:
     # A slight turn reveals the side walls and stepped roof silhouette.
     var pivot := _v(-.76,0,2.13)
     for i in range(start,_points.size()):
+        if _season==DUSK and _colors[i].r<.82 and _colors[i].g<.79:
+            _colors[i]=_colors[i].lerp(Color("281f4b"),.32)
         _points[i]=pivot+(_points[i]-pivot).rotated(Vector3.UP,-.105*signf(_center.x))
 
 func _house(x: float,z: float,h: float,w: float,d: float,chimney: bool) -> void:
@@ -644,18 +685,22 @@ func _house(x: float,z: float,h: float,w: float,d: float,chimney: bool) -> void:
     var eaves := .26+h
     var top := eaves+.20
     var roof := SNOW if _season==WINTER else Color("ab805c")
+    var windows := DARK
+    if _season==DUSK:
+        windows=Color("ffe173")
+        roof=Color("5c4270")
     _block(x,.26+h*.5,z,w,h,d,SANDSTONE)
     _block(x,eaves-.18,z,w+.025,.25,d+.025,OAK)
     for j in [-1,0,1]:
-        _block(x+j*.33,eaves-.18,front,.21,.23,.05,DARK)
+        _block(x+j*.33,eaves-.18,front,.21,.23,.05,windows)
         _block(x+j*.33,eaves-.18,front+.029,.032,.23,.021,SANDSTONE)
     _block(x,.62,front,.36,.72,.034,DARK)
     _block(x,.60,front+.02,.25,.63,.043,OAK)
     for s in [-1,1]:
-        _block(x+.48*s,.79,front,.21,.29,.035,DARK)
+        _block(x+.48*s,.79,front,.21,.29,.035,windows)
         _block(x+.48*s,.79,front+.022,.034,.29,.035,GOLD)
         _block(x+.64*s,.26+h*.45,front+.14,.079,h*.91,.079,OAK)
-    _block(x,eaves-.35,front,.94*w,.09,.48,OAK)
+    _block(x,eaves-.35,front,.94*w,.09,.26 if _season==DUSK else .48,OAK)
     _block(x,eaves-.01,z,w+.14,.13,d+.15,OAK)
     _block(x,eaves+.097,z,w+.16,.088,d+.14,LIME)
     _block(x,eaves+.15,z,w-.058,.034,d-.051,roof)
@@ -696,7 +741,7 @@ func _keep() -> void:
             _block(0,y,z,half*2.0+.052,.054,(face-z)*2+.04,LIME)
     for y in [1.32,2.08,2.83]:
         for side in [-1,1]:
-            _block(.36*side,y,.07-.066*(y-.61),.106,.266,.073,DARK)
+            _block(.36*side,y,.07-.066*(y-.61),.106,.266,.073,GOLD if _season==DUSK else DARK)
     _block(0,3.37,z,1.15,.24,1.32,DARK)
     for i in [-1,0,1]:
         _block(i*.39,3.35,z+.66,.12,.29,.25,LIME)
@@ -705,6 +750,7 @@ func _keep() -> void:
         var w := 1.53-i*.22
         var slate := Color("324547").lerp(Color("698082"),i*.15)
         if _season==WINTER and i>1: slate=Color("cadfed")
+        if _season==DUSK: slate=Color("20697d").lerp(Color("ffb25d"),i*.15)
         _block(0,3.64+i*.154,z,w,.16,w*1.07,slate,.85)
     _block(0,4.75,z-.14,.071,.97,.071,OAK)
     _block(-.29,5.04,z-.14,.61,.41,.056,TEAL)
@@ -720,3 +766,84 @@ func _keep() -> void:
         var r := .33-.116*j
         var f := .19+j*.01
         _quad(_v(-w,2.43,f),_v(0,2.43+r,f),_v(w,2.43,f),_v(0,2.43-r,f),GOLD if j==0 else TEAL)
+
+
+# Dusk light pools share the contact-shadow surface. The narrow, bright halo
+# faces the orthographic camera, while the larger pool lies on the ground.
+func _beacons() -> void:
+    var stall := _v(-1.64,1.92,.52)
+    var roof := _v(.82,1.98,1.48)
+    _box(stall+Vector3.DOWN*.43,Vector3(.06,.91,.06),OAK)
+    _box(roof+Vector3.DOWN*.24,Vector3(.06,.54,.06),OAK)
+    _strand(stall,roof,5)
+    for side in [-1,1]:
+        _lantern(Vector3(side*.84, .04, -2.11), .82)
+    for p in [
+        Vector2(-6.9,-6.47), Vector2(-7.65,-1.07), Vector2(-10.62,.52),
+        Vector2(-9.45,5.63), Vector2(-5.4,5.66), Vector2(-1.83,2.4),
+        Vector2(3.49,-3.28), Vector2(6.75,-6.19), Vector2(10.49,-3.81),
+        Vector2(14.55,-2.61), Vector2(11.45,3.01), Vector2(7.21,1.03),
+        Vector2(6.82,4.8), Vector2(3.84,6.81),
+    ]:
+        if _clearance(p.x,p.y)>.25:
+            _lantern(Vector3(p.x,0,p.y),1.)
+
+# A suspended strand near the market and across the back rail of the bridge.
+func _strand(start: Vector3, end: Vector3, count: int) -> void:
+    var previous := start
+    var lip := Vector3.UP*.033
+    for i in range(1, count+1):
+        var t := float(i)/count
+        var here := start.lerp(end,t) + Vector3.DOWN * (1.1*t*(1.-t))
+        _quad(previous,here,here+lip,previous+lip,Color("3a2531"))
+        previous=here
+        if i==count: break
+        var bulb := here+Vector3.DOWN*.125
+        _box(bulb,Vector3(.146,.20,.146),Color("fff984"),.28)
+        _box(bulb+Vector3.UP*.101,Vector3(.172,.044,.172),GOLD,.28)
+        _box(bulb+Vector3.DOWN*.105,Vector3(.133,.042,.133),RUST,.28)
+        _garland.append(bulb)
+
+func _lantern(base: Vector3, k: float) -> void:
+    var post := Color("472840")
+    var brass := Color("ffac4a")
+    _mark(Vector2(base.x,base.z),.43)
+    _box(base+Vector3.UP*.13*k,Vector3(.34,.26,.34)*k,Color("897275"),.28,.76)
+    _box(base+Vector3.UP*.46*k,Vector3(.114,.68,.114)*k,post)
+    _box(base+Vector3.UP*.78*k,Vector3(.38,.115,.38)*k,post,.28)
+    _box(base+Vector3.UP*.834*k,Vector3(.31,.063,.31)*k,brass,.28)
+    _box(base+Vector3.UP*.98*k,Vector3(.25,.33,.25)*k,Color("fffda4"),.28,1.12)
+    _box(base+Vector3.UP*1.16*k,Vector3(.41,.069,.41)*k,brass,.28)
+    _box(base+Vector3.UP*1.24*k,Vector3(.43,.14,.43)*k,post,.28,.21)
+    _box(base+Vector3.UP*1.35*k,Vector3(.073,.126,.073)*k,brass)
+    _lights.append(base+Vector3.UP*.98*k)
+
+func _halos() -> void:
+    var up := Vector3(0,17,-26).normalized()
+    var towards_camera := Vector3(0,26,17).normalized()
+    for pos in _lights:
+        _aura(Vector3(pos.x,.032,pos.z),Vector3.FORWARD,2.25,Color("ff9226b4"))
+        var center := pos+towards_camera*.411
+        _aura(center,up,.96,Color("ff711ace"))
+        _aura(center,up,.335,Color("fffdd2ff"))
+        _aura(center,up,.20,Color("fffcadff"))
+    for pos in _garland:
+        _aura(Vector3(pos.x,.041,pos.z),Vector3.FORWARD,1.2,Color("ef7f2778"))
+        _aura(pos+towards_camera*.18,up,.54,Color("ff8c229a"))
+        _aura(pos+towards_camera*.18,up,.22,Color("fff9aaff"))
+    for origin in [_v(0,1.63,.37),_v(-1.54,1.54,.12),_v(1.34,1.31,-.17),_v(1.21,1.1,1.80)]:
+        _aura(origin,up,.97,Color("ff8b38a0"))
+
+func _aura(center: Vector3, up: Vector3, radius: float, color: Color) -> void:
+    var bright := Color(color,color.a*.48)
+    var edge := Color(Color("ff6413"),0.)
+    var previous := Vector3.RIGHT*radius
+    for i in range(1,13):
+        var angle := TAU*i/12.0
+        var outer := radius*(cos(angle)*Vector3.RIGHT+sin(angle)*up)
+        var a := center+previous*.34
+        var b := center+outer*.34
+        _tri(center,a,b,color,bright,bright)
+        _tri(a,center+previous,b,bright,edge,bright)
+        _tri(center+previous,center+outer,b,edge,edge,bright)
+        previous=outer
