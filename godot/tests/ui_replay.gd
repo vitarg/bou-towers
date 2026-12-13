@@ -94,6 +94,28 @@ func play(index):
 	print("HUD replay ",index+1," · ",b.state," · HP ",b.hp," · purchases ",n)
 	check(b.state=="won" and n==ORDERS[index].size(),"Victory through HUD")
 
+func inspect_shop():
+	var hud = game.hud
+	var hover = InputEventMouseMotion.new()
+	hover.position = hud.hits.build2.get_center()
+	game._input(hover)
+	await RenderingServer.frame_post_draw
+	check(hud.preview_kind==2 and hud.hits.has("build2"),"Mouse previews and keeps radial options")
+	for kind in 3:
+		var key = "build%d"%kind
+		var finger = InputEventScreenTouch.new()
+		finger.position = hud.hits[key].get_center()
+		finger.pressed = true
+		game._input(finger)
+		hud.hold_preview(0.45)
+		await RenderingServer.frame_post_draw
+		check(hud.preview_kind==kind and not hud.hits.has(key),"Hold reveals coverage")
+		finger.pressed = false
+		game._input(finger)
+		await RenderingServer.frame_post_draw
+		check(hud.preview_kind==-1 and hud.hits.has(key) and game.b.gold==260 and game.b.towers.is_empty(),
+			"Release brings back the shop without buying")
+
 func run():
 	await boot()
 	check(game.completed==0 and not game.hud.hits.has("map1"),"Fresh profile")
@@ -102,6 +124,7 @@ func run():
 	await tap("help")
 	await tap("pause")
 	await tap(6)
+	await inspect_shop()
 	await tap("build0")
 	await tap(6)
 	await tap("upgrade")

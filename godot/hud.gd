@@ -1,8 +1,6 @@
-extends "res://hero_ui.gd"
+extends "res://shop_ui.gd"
 
-const TOWER = [preload("res://icons/tower0.png"), preload("res://icons/tower1.png"), preload("res://icons/tower2.png")]
 const UNITS = [preload("res://icons/unit0.png"), preload("res://icons/unit1.png"), preload("res://icons/unit2.png"), preload("res://icons/unit3.png"), preload("res://icons/unit4.png")]
-const TINT = [Color("245453"),Color("692f2d"),Color("714921")]
 func _draw():
 	hits.clear()
 	barriers.clear()
@@ -133,59 +131,6 @@ func markers(b):
 		var width = 68 if e.kind==4 else 29
 		draw_rect(Rect2(point-Vector2(width/2+1,3),Vector2(width+2,7)),INK)
 		draw_rect(Rect2(point-Vector2(width/2,2),Vector2(width*float(e.hp)/e.max_hp,5)),Color("70dcdb") if e.slow>0 else Color("ee6543"))
-
-func shop(b,pad):
-	var world = game.world
-	var p = world.project(b.map.pads[pad])
-	var center = p.clamp(Vector2(210,245),size-Vector2(210,311))
-	var placed = b.towers.has(pad)
-	if placed:
-		var tower = b.towers[pad]
-		var points = PackedVector2Array()
-		for j in 64:
-			var spot = b.map.pads[pad] + Vector2.from_angle(j*TAU/64)*b.radius(tower.kind,tower.level)
-			points.append(world.project(spot))
-		draw_colored_polygon(points,Color("ffe2a721"))
-		points.append(points[0])
-		draw_polyline(points,GOLD,1.5,true)
-	draw_circle(p,44*world.zoom,Color("ffdf7738"))
-	draw_arc(p,44*world.zoom,0,TAU,64,GOLD,3,true)
-	if p!=center: draw_line(p,center,GOLD,2,true)
-	var r = 112 if placed else 122
-	draw_circle(center,r,Color("0a1823a6"),true,-1,true)
-	for j in [r,r-5]: draw_arc(center,j,0,TAU,96,GOLD,1.7,true)
-	if not placed:
-		var offsets = [Vector2(-106,-65),Vector2(106,-65),Vector2(0,112)]
-		for k in 3:
-			var pt = center+offsets[k]
-			var cost = b.cost(k,1)
-			circle(pt-Vector2(0,27),54,TINT[k])
-			draw_texture_rect(TOWER[k],Rect2(pt-Vector2(49,83),Vector2(98,98)),false)
-			panel(Rect2(pt-Vector2(83,-4),Vector2(166,84)),false,SLATE,7)
-			label(pt+Vector2(0,22),t("tower%d"%k),21,CREAM,149,true)
-			label(pt+Vector2(0,45),t("role%d"%k),18,FADE,153)
-			coin(pt+Vector2(-23,68),9)
-			label(pt+Vector2(10,67),cost,19,GOLD if b.gold>=cost else Color("ff9782"),65)
-			hits["build%d"%k]=Rect2(pt-Vector2(80,82),Vector2(160,170))
-	else:
-		var data = b.towers[pad]
-		var can = data.level<3
-		var upgrade = b.cost(data.kind,data.level+1) if can else 0
-		panel(Rect2(center-Vector2(102,131),Vector2(204,56)))
-		label(center-Vector2(0,103),"%s  ·  %d"%[t("tower%d"%data.kind),data.level],22,CREAM,182,true)
-		for j in 2:
-			var pt = center+Vector2(-112+224*j,0)
-			panel(Rect2(pt-Vector2(76,45),Vector2(152,90)))
-			label(pt-Vector2(0,17),t("sell" if j else ("upgrade" if can else "maxed")),20,CREAM,134,true)
-			if not j and not can: continue
-			coin(pt+Vector2(-26,17),10)
-			label(pt+Vector2(10,16),"+%d"%b.refund(pad) if j else str(upgrade),21,GOLD if j or b.gold>=upgrade else Color("ff9782"),83)
-			hits["sell" if j else "upgrade"] = Rect2(pt-Vector2(76,45),Vector2(152,90))
-	circle(center,27,SLATE)
-	for sign_x in [-1,1]:
-		var d=Vector2(sign_x*10,10)
-		draw_line(center-d,center+d,CREAM,3,true)
-	hits.close = Rect2(center-Vector2(32,32),Vector2(64,64))
 
 func notice(s):
 	panel(Rect2(size.x/2-216,91,432,46),false,INK,7)

@@ -32,6 +32,11 @@ const TEXT = {
 	"final": ["Кампания пройдена", "Campaign complete", "Кампания чекхъяьлла"],
 	"close": ["Закрыть", "Close", "ДӀакъовла"],
 
+	"power": ["Урон", "Damage", "Зен"],
+	"reach": ["Радиус", "Range", "Радиус"],
+	"interval": ["Период, с", "Interval, s", "Юкъ, с"],
+	"inspect": ["До покупки", "Before buying", "Эцале"],
+	"hold": ["Удержите значок башни", "Hold a tower icon to preview", "БӀовнан хьажорг лаца"],
 	"build": ["Построить", "Build", "ХӀоттае"],
 	"upgrade": ["Улучшить", "Upgrade", "Лекхае"],
 	"sell": ["Продать", "Sell", "Йохка"],

@@ -93,6 +93,7 @@ func return_to_map(index):
 	fresh = false
 
 func load_map(index, restored = {}):
+	hud.clear_preview()
 	if world:
 		remove_child(world)
 		world.queue_free()
@@ -113,7 +114,9 @@ func load_map(index, restored = {}):
 	hud.queue_redraw()
 
 func resized():
-	if portrait(): pointers.clear()
+	if portrait():
+		pointers.clear()
+		hud.clear_preview()
 	if world: world.adjust_camera()
 	hud.queue_redraw()
 
@@ -126,6 +129,7 @@ func sound(key, pan=0.0):
 	if audio: audio.play_fx(key,pan)
 
 func action(key):
+	hud.clear_preview()
 	if key == "block": return
 	if dialog != "" and dialog != key:
 		if dialog!="heroes" or key not in ["hero0","hero1"]: return
@@ -214,6 +218,7 @@ func tap(point):
 		action(key)
 		return
 	if campaign or dialog != "" or b.state in ["lost", "won"]: return
+	hud.clear_preview()
 	var spot = world.unproject(point)
 	var outside = absf(spot.x)>16 or absf(spot.y)>8
 	if aiming:
@@ -262,15 +267,20 @@ func pointer(id, pos, down):
 		if pointers.is_empty(): origin = pos
 		pointers[id] = pos
 		dragged = pointers.size() > 1
+		if dragged: hud.clear_preview()
+		elif selected>=0: hud.begin_preview(hud.action_at(pos))
 	elif pointers.has(id):
 		pointers.erase(id)
-		if not dragged and origin.distance_to(pos) < 10: tap(pos)
+		var inspect = hud.hold_time>=hud.HOLD_TIME
+		hud.clear_preview()
+		if not dragged and not inspect and origin.distance_to(pos) < 10: tap(pos)
 
 func motion(id, pos):
 	if campaign or dialog != "" or not pointers.has(id): return
 	var previous = pointers[id]
 	pointers[id] = pos
 	if not dragged and origin.distance_to(pos) < 10: return
+	hud.clear_preview()
 	dragged = true
 	if pointers.size() == 2:
 		var other = pointers.values()[1 if pointers.keys()[0] == id else 0]
@@ -287,6 +297,7 @@ func _notification(what):
 	if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: return
 	# A release can be lost when the OS switches tabs during a gesture.
 	pointers.clear()
+	if hud: hud.clear_preview()
 	if campaign or not b or b.paused or b.state!="active": return
 	b.paused = true
 	aiming = false
@@ -301,10 +312,13 @@ func _input(e):
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom_at(e.position, 1.16 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.16)
 	elif e is InputEventScreenTouch:
-		if e.canceled: pointers.erase(e.index)
+		if e.canceled:
+			pointers.erase(e.index)
+			hud.clear_preview()
 		else: pointer(e.index, e.position, e.pressed)
 	elif e is InputEventMouseMotion:
 		var key = hud.action_at(e.position)
+		if selected>=0 and pointers.is_empty(): hud.hover(key)
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW if key in ["","block"] else Input.CURSOR_POINTING_HAND)
 		motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
@@ -322,6 +336,7 @@ func _input(e):
 			KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
 
 func _process(delta):
+	hud.hold_preview(delta)
 	world.atmosphere.set_paused(campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"])
 	if toast != "":
 		timeout -= delta
@@ -354,6 +369,7 @@ func advance(delta):
 		elapsed -= Battle.STEP
 	if b.state != "active":
 		elapsed = 0
+		hud.clear_preview()
 		selected = -1
 		aiming = false
 		if b.state == "won":
