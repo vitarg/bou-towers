@@ -12,7 +12,8 @@ func _draw():
 		return
 	var b = game.b
 	if game.campaign:
-		map_select()
+		if game.dialog=="transfer": game.transfer.draw(self)
+		else: map_select()
 		return
 	markers(b)
 	if game.level>0: hero_marker(b)
@@ -329,8 +330,9 @@ func map_select():
 	draw_sound(c+Vector2(-279,263))
 	label(c+Vector2(-193,263),t("sound"),19,CREAM,110)
 	hits.sound = Rect2(c+Vector2(-316,234),Vector2(177,58))
-	var summary = "%s   %d / %d"%[t("victoryCount"),game.completed,game.LEVELS]
-	label(c+Vector2(-14,264),t("nosave") if game.save_error else summary,18,Color("ff9880") if game.save_error else FADE,211)
+	button("transfer",c+Vector2(-14,263),Vector2(209,56),t("transfer"))
+	if game.save_error:
+		label(c+Vector2(0,335),t("nosave"),21,Color("ff9880"),652)
 
 func draw_sound(p):
 	hits.sound = Rect2(p-Vector2(32,32),Vector2(64,64))

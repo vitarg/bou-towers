@@ -2,6 +2,18 @@ extends RefCounted
 
 # Russian, English, Chechen. The Chechen draft needs a native speaker's review.
 const TEXT = {
+	"transfer": ["Код игры", "Game code", "Ловзаран код"],
+	"myCode": ["Ваш код", "Your code", "Хьан код"],
+	"enterCode": ["Ввести код", "Enter a code", "Код язъе"],
+	"codeLine0": ["Чтобы перенести победы,", "Use this code on another device", "Кхечу аппаратан чохь"],
+	"codeLine1": ["введите код на другом устройстве.", "to bring your victories with you.", "хӀара код язъе, толамаш схьаба."],
+	"codeLine2": ["Из двух рекордов останется лучший.", "The best scores are kept.", "Уггар дика долу жамӀаш дуьсу."],
+	"codeLine3": ["Текущие бои останутся здесь.", "Battles in progress stay here.", "Йолийна тӀемаш кхузахь буьсу."],
+	"badCode": ["Проверьте цифры кода", "Check the digits", "Кодан терахьаш талла"],
+	"sameCode": ["Новых побед и рекордов нет", "Already up to date", "ХӀара код дӀаязйина ю"],
+	"applyCode": ["Перенести победы", "Import victories", "Толамаш схьаба"],
+	"clearCode": ["Сброс", "Clear", "ЦӀанъе"],
+	"erase": ["Стереть", "Erase", "ДӀаяккха"],
 	"keys": ["Клавиши", "Shortcuts", "Клавишаш"],
 	"overview": ["Общий вид", "Reset view", "Йоккха сурт"],
 	"fullscreen": ["На весь экран", "Fullscreen", "Дерриге экран"],

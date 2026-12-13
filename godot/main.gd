@@ -9,6 +9,7 @@ const CHAPTERS = 3
 const Checkpoint = preload("res://checkpoint.gd")
 var profile = preload("res://profile.gd").new()
 var saves = {}
+var transfer = preload("res://progress_menu.gd").new()
 # In-memory pauses include the active wave and purchases. Only preparations
 # are written to disk. A paused battle owns no render or sound nodes.
 var paused_games = {}
@@ -179,6 +180,9 @@ func sound(key, pan=0.0):
 func action(key):
 	cancel_gesture()
 	if key == "block": return
+	if campaign and (key=="transfer" or dialog=="transfer"):
+		transfer.act(self,key)
+		return
 	if dialog != "" and dialog != key:
 		var choosing = dialog=="heroes" and key in ["hero0","hero1"]
 		var resetting = dialog=="restart" and key=="again"
@@ -360,7 +364,9 @@ func portrait():
 
 func go_back():
 	# Native Back unwinds one layer. Leaving a live game requires a pause.
-	if campaign:
+	if dialog=="transfer":
+		action("transfer")
+	elif campaign:
 		if challenges: action("chapters")
 		else: get_tree().quit()
 	elif dialog=="keys": action("help")
@@ -415,6 +421,10 @@ func shortcut(e: InputEventKey):
 		else:
 			prior_window_mode = window.mode
 			window.mode = Window.MODE_FULLSCREEN
+		return
+	if dialog=="transfer":
+		var key = transfer.shortcut(code)
+		if key!="": action(key)
 		return
 	if dialog != "":
 		if code in [KEY_ESCAPE,KEY_SPACE] or (code==KEY_TAB and dialog=="report"):
