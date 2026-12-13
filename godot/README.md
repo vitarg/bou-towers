@@ -108,7 +108,7 @@ cp ../dist/godot/NOTICES.txt ../dist/portable/
 
 - `battle.gd` и `maps.gd` задают симуляцию с шагом 1/60 секунды, волны, маршруты и экономику.
 - `main.gd` управляет вводом, временем и переходами. `profile.gd` сохраняет изменения отдельных настроек и карт, `checkpoint.gd` проверяет состояние партии. Профиль находится в `user://campaign.cfg`. Тесты используют свои файлы.
-- `world.gd`, `terrain.gd`, `models.gd` и `effects.gd` отвечают за камеру, геометрию и эффекты. Для замены моделей сохраните методы `pad()`, `tower(kind, level)`, `unit(kind)`, точки опоры и масштаб.
+- `world.gd`, `terrain.gd`, `models.gd` и `effects.gd` отвечают за камеру, геометрию и эффекты. [Замена башен через GLB](../docs/TOWERS.md) работает для каждой башни отдельно. Для замены программной геометрии сохраните методы `pad()`, `tower(kind, level)`, `unit(kind)`, точки опоры и масштаб.
 - `hud.gd`, `hero_ui.gd`, `shop_ui.gd`, `painter.gd`, `words.gd` и `audio.gd` отвечают за интерфейс, локализацию и звук.
 
 [Проверка баланса](../docs/balance/README.md) · [Результаты проверки и ограничения](../docs/PLAYTEST.md) · [Концепция](../docs/GAME_DESIGN.md) · [План](../docs/ROADMAP.md)

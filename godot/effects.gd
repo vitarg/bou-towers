@@ -50,8 +50,15 @@ func _at(p: Vector2, height: float) -> Vector3:
 # frees its blocks and cancels all outstanding animation on that model.
 func register(model: Node3D) -> void:
 	var pos := model.position
-	var height: float = model.get_aabb().end.y * model.scale.y if model is MeshInstance3D else 2.45
-	_heights[Vector2(pos.x,pos.z)] = pos.y + height
+	var top := pos.y
+	# Compute this once before the construction animation scales the model.
+	# Imported towers can have several translated or rotated mesh children.
+	var parts := [model] if model is MeshInstance3D else model.find_children("*","MeshInstance3D",true,false)
+	for part in parts:
+		if part.mesh and part.is_visible_in_tree():
+			var bounds: AABB = part.global_transform * part.get_aabb()
+			top = maxf(top,bounds.end.y)
+	_heights[Vector2(pos.x,pos.z)] = top
 
 func construct(model: Node3D, kind: int) -> void:
 	register(model)

@@ -3,6 +3,8 @@ extends RefCounted
 ## Shared geometry for all maps. Coordinates are local to
 ## the ground contact. One draw per pawn or empty site, two per built tower.
 ## Keep this kit for the lifetime of the board so instances share meshes.
+const TOWER_NAMES := ["frost", "falcon", "thunder"]
+var _imports: Dictionary = {}
 var _cache: Dictionary = {}
 var _paint := StandardMaterial3D.new()
 var _stone := StandardMaterial3D.new()
@@ -37,6 +39,19 @@ func pad() -> Node3D:
 
 
 func tower(kind: int, level: int) -> Node3D:
+    # Each GLB is optional. Cache misses as well as loaded scenes for this map.
+    var path := "res://towers/%s-%d.glb" % [TOWER_NAMES[kind], level]
+    if not _imports.has(path):
+        _imports[path] = load(path) as PackedScene if ResourceLoader.exists(path) else null
+    if _imports[path]:
+        var holder := Node3D.new()
+        holder.name = "Tower%d_%d" % [kind, level]
+        holder.add_child(_imports[path].instantiate())
+        return holder
+    return reference_tower(kind, level)
+
+
+func reference_tower(kind: int, level: int) -> MeshInstance3D:
     var key := "Tower%d_%d" % [kind, level]
     if not _cache.has(key):
         _make_tower(key, kind, level)
