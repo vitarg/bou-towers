@@ -27,6 +27,7 @@ func _draw():
 		notice(t(game.toast)+extra)
 	if b.state in ["won","lost"]: outcome(b)
 	if game.dialog == "help": help()
+	if game.dialog == "keys": shortcuts(b)
 	if game.dialog == "report": report(b)
 	if game.dialog == "heroes": hero_select(b)
 	if game.dialog == "restart": confirm_restart()
@@ -208,7 +209,35 @@ func help():
 		var key = "infoHint" if i==3 else "tutorial%d"%(i+1 if i<3 else i)
 		if i>3 and game.b.hero_kind: key = "leyla%d"%i
 		label(p+Vector2(0,126-h+i*50),t(key),24,tint,923)
-	button("help",p+Vector2(0,h-59),Vector2(220,65),t("close"),true)
+	if OS.has_feature("pc") or OS.has_feature("web"):
+		button("keys",p+Vector2(-134,h-59),Vector2(242,65),t("keys"))
+		button("help",p+Vector2(134,h-59),Vector2(242,65),t("close"),true)
+	else:
+		button("help",p+Vector2(0,h-59),Vector2(220,65),t("close"),true)
+
+func shortcuts(b):
+	hits.clear()
+	draw_rect(Rect2(Vector2.ZERO,size),Color("08151bc0"))
+	var c = size/2
+	var left = [["Enter","start"], ["Space","pause"], ["Tab","army"], ["F","speed"],
+		["M","sound"], ["R","overview"], ["H","help"]]
+	var right = [["1","tower0"], ["2","tower1"], ["3","tower2"], ["U","upgrade"]]
+	if game.level>0:
+		right.append(["Q","post" if b.hero_kind else "boost"])
+		right.append(["W","mist" if b.hero_kind else "jump"])
+	if OS.has_feature("pc"): right.append(["F11","fullscreen"])
+	panel(Rect2(c-Vector2(491,299),Vector2(982,598)))
+	label(c-Vector2(0,245),t("keys"),34,CREAM,790,true)
+	rule(c-Vector2(0,203),218)
+	for j in 2:
+		var col = right if j else left
+		for i in col.size():
+			var p = c+Vector2(-389+j*450,-158+54*i)
+			panel(Rect2(p-Vector2(54,21),Vector2(108,42)),false,INK,7)
+			label(p,col[i][0],21,GOLD,95)
+			label(p+Vector2(78,0),t(col[i][1]),22,CREAM,300,false,HORIZONTAL_ALIGNMENT_LEFT)
+	button("help",c+Vector2(-134,239),Vector2(242,65),t("back"))
+	button("keys",c+Vector2(134,239),Vector2(242,65),t("close"),true)
 
 func miniature(p,i):
 	var colors = [

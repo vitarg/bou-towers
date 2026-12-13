@@ -2,6 +2,9 @@ extends RefCounted
 
 # Russian, English, Chechen. The Chechen draft needs a native speaker's review.
 const TEXT = {
+	"keys": ["Клавиши", "Shortcuts", "Клавишаш"],
+	"overview": ["Общий вид", "Reset view", "Йоккха сурт"],
+	"fullscreen": ["На весь экран", "Fullscreen", "Дерриге экран"],
 	"chapters": ["Кампания", "Campaign", "Кампания"],
 	"challenges": ["Испытания", "Challenges", "Зераш"],
 	"map4": ["Озеро Кезеной", "Lake Kezenoy", "Къоьзаной-Ӏам"],

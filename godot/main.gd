@@ -41,6 +41,7 @@ var pointers = {}
 var origin = Vector2.ZERO
 var dragged = false
 var press_target = ""
+var prior_window_mode := Window.MODE_WINDOWED
 
 func t(key):
 	return preload("res://words.gd").TEXT[key][language]
@@ -180,7 +181,8 @@ func action(key):
 	if dialog != "" and dialog != key:
 		var choosing = dialog=="heroes" and key in ["hero0","hero1"]
 		var resetting = dialog=="restart" and key=="again"
-		if not choosing and not resetting: return
+		var help_page = dialog in ["help","keys"] and key in ["help","keys"]
+		if not choosing and not resetting and not help_page: return
 	var purchased = false
 	if key != "jump": aiming = false
 	match key:
@@ -233,7 +235,7 @@ func action(key):
 			if b.use_skill(0,b.hero):
 				sound("post" if b.hero_kind == Battle.LEYLA else "boost", b.hero.x/32.0)
 		"jump":
-			if not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
+			if level > 0 and not b.paused and b.state == "active" and b.cooldowns[1] <= 0:
 				toast = ""
 				aiming = not aiming
 		"close": pass
@@ -245,7 +247,7 @@ func action(key):
 				sound("wave")
 		"speed": speed = 3 - speed
 		"pause", "unpause": b.paused = not b.paused
-		"help", "report": dialog = "" if dialog == key else key
+		"help", "keys", "report": dialog = "" if dialog == key else key
 		"build0", "build1", "build2": purchased = b.build(selected, int(key[-1]))
 		"upgrade": purchased = b.upgrade(selected)
 		"sell": purchased = b.sell(selected)
@@ -359,6 +361,7 @@ func go_back():
 	if campaign:
 		if challenges: action("chapters")
 		else: get_tree().quit()
+	elif dialog=="keys": action("help")
 	elif dialog!="": action(dialog)
 	elif selected>=0 or aiming: action("close")
 	elif b.paused or b.state in ["won","lost"]: action("menu")
@@ -397,17 +400,44 @@ func _input(e):
 		motion(-1, e.position)
 	elif e is InputEventScreenDrag: motion(e.index, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if campaign or b.state in ["won","lost"]: return
-		match e.keycode:
-			KEY_SPACE, KEY_ESCAPE:
-				action(dialog if dialog != "" else ("close" if selected >= 0 or aiming else "pause"))
-			KEY_TAB:
-				if dialog != "help": action("report")
-			KEY_ENTER, KEY_KP_ENTER:
-				if dialog == "" and b.state=="ready" and not b.paused: action("start")
-			KEY_F:
-				if dialog == "": action("speed")
-			KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
+		shortcut(e)
+
+func shortcut(e: InputEventKey):
+	# Physical key positions also work with the Russian keyboard layout.
+	if e.ctrl_pressed or e.alt_pressed or e.meta_pressed or e.shift_pressed: return
+	var code = e.physical_keycode if e.physical_keycode else e.keycode
+	if code == KEY_F11 and OS.has_feature("pc"):
+		var window = get_window()
+		if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]:
+			window.mode = prior_window_mode
+		else:
+			prior_window_mode = window.mode
+			window.mode = Window.MODE_FULLSCREEN
+		return
+	if dialog != "":
+		if code in [KEY_ESCAPE,KEY_SPACE] or (code==KEY_TAB and dialog=="report"):
+			action(dialog)
+		return
+	if code == KEY_M:
+		action("sound")
+		return
+	if campaign or b.state in ["won","lost"]: return
+	match code:
+		KEY_SPACE, KEY_ESCAPE: action("close" if selected >= 0 or aiming else "pause")
+		KEY_TAB: action("report")
+		KEY_ENTER, KEY_KP_ENTER:
+			if b.state=="ready" and not b.paused: action("start")
+		KEY_F: action("speed")
+		KEY_R: zoom_at(get_viewport().get_visible_rect().size/2,0.25)
+		KEY_H: action("help")
+		KEY_1, KEY_2, KEY_3:
+			if selected>=0 and not b.towers.has(selected): action("build%d"%(code-KEY_1))
+		KEY_U:
+			if b.towers.has(selected) and b.towers[selected].level<3: action("upgrade")
+		KEY_Q, KEY_W:
+			var skill = 0 if code==KEY_Q else 1
+			if level>0 and b.state=="active" and not b.paused and b.cooldowns[skill]<=0:
+				action("boost" if skill==0 else "jump")
 
 func _process(delta):
 	hud.hold_preview(delta)
