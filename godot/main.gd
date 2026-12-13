@@ -44,6 +44,7 @@ var origin = Vector2.ZERO
 var dragged = false
 var press_target = ""
 var prior_window_mode := Window.MODE_WINDOWED
+var prior_power_mode := OS.low_processor_usage_mode
 
 func t(key):
 	return preload("res://words.gd").TEXT[key][language]
@@ -80,6 +81,9 @@ func _ready():
 			get_tree().auto_accept_quit = false
 			get_window().close_requested.connect(close_game, CONNECT_ONE_SHOT)
 	campaign = true
+
+func _exit_tree():
+	OS.low_processor_usage_mode = prior_power_mode
 
 func close_game():
 	# Let the mixer release its playback buffers before shutting down.
@@ -261,7 +265,6 @@ func action(key):
 		if save_error: message("nosave")
 		elif toast=="" and not b.paused:
 			if level > 0: message("leylaHint" if b.hero_kind else "heroHint")
-			elif completed==0: message("hint")
 		if audio: audio.setup(level)
 	if audio:
 		audio.set_paused(dialog != "" or campaign or b.paused)
@@ -453,8 +456,12 @@ func shortcut(e: InputEventKey):
 
 func _process(delta):
 	hud.hold_preview(delta)
-	world.atmosphere.set_paused(campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"])
-	if toast != "":
+	var still: bool = campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"]
+	world.atmosphere.set_paused(still)
+	# Skip identical frames. Input, tweens and HUD changes still trigger a draw.
+	if OS.low_processor_usage_mode != still:
+		OS.low_processor_usage_mode = still
+	if toast != "" and not campaign and dialog=="" and not portrait():
 		timeout -= delta
 		if timeout <= 0:
 			var show_advice = toast in ["cleared","restored"] and b.state=="ready"

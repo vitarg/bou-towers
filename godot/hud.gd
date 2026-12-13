@@ -1,5 +1,9 @@
 extends "res://shop_ui.gd"
 
+var notice_text := ""
+var notice_rows := []
+var notice_half_width := 0.0
+
 const UNITS = [preload("res://icons/unit0.png"), preload("res://icons/unit1.png"), preload("res://icons/unit2.png"), preload("res://icons/unit3.png"), preload("res://icons/unit4.png")]
 func _draw():
 	hits.clear()
@@ -23,6 +27,8 @@ func _draw():
 	if game.aiming: notice(t("mistPoint" if b.hero_kind else "move") if game.toast == "" else t(game.toast))
 	if game.selected >= 0:
 		shop(b,game.selected)
+	if game.toast=="" and game.level==0 and game.completed==0 and game.selected<0:
+		first_steps(b)
 	if game.toast != "" and not game.aiming:
 		var extra = "   +%d"%game.reward if game.toast=="cleared" else ""
 		notice(t(game.toast)+extra)
@@ -136,9 +142,61 @@ func markers(b):
 		draw_rect(Rect2(point-Vector2(width/2+1,3),Vector2(width+2,7)),INK)
 		draw_rect(Rect2(point-Vector2(width/2,2),Vector2(width*float(e.hp)/e.max_hp,5)),Color("70dcdb") if e.slow>0 else Color("ee6543"))
 
+# Advice follows actions. Starting early is allowed and the player can
+# recover by building during the wave, including while paused.
+static func opening_advice(b):
+	if b.state not in ["ready","active"]: return ""
+	if b.towers.is_empty():
+		if b.gold<b.cost(0,1): return ""
+		return "hint" if b.state=="ready" or b.paused else "buildLive"
+	if b.wave!=1 or b.state!="ready": return ""
+	if b.towers.size()==1 and b.gold>=b.cost(0,1): return "secondPad"
+	return "" if b.paused else "beginNow"
+
+func first_steps(b):
+	var key = opening_advice(b)
+	if key=="": return
+	notice(t(key))
+	if key=="beginNow" or game.world.zoom>1.2: return
+	var index = 5 if b.towers.has(2) else 2
+	var p = game.world.project(b.map.pads[index])
+	var radius = 48*game.world.zoom
+	if p.y<235 or p.y>size.y-160: return
+	for j in 4:
+		var start = PI/2*j+0.12
+		draw_arc(p,radius,start,start+1.33,30,INK,9,true)
+		draw_arc(p,radius,start,start+1.33,30,GOLD,4,true)
+	var point = p-Vector2(0,radius+16)
+	shape(point,[-24,-17,0,-6,24,-17,24,-1,0,13,-24,-1],INK)
+	shape(point,[-20,-12,0,-2,20,-12,20,-3,0,9,-20,-3],GOLD)
+
+static func notice_lines(s: String) -> Array:
+	# Two balanced lines keep long advice readable in a narrow landscape view.
+	if TEXT.get_string_size(s,0,-1,23).x<=493: return [s]
+	var lines = [s]
+	var best = INF
+	for i in s.length():
+		if s[i]!=" ": continue
+		var left = s.left(i)
+		var right = s.substr(i+1)
+		var width = maxf(TEXT.get_string_size(left,0,-1,23).x,TEXT.get_string_size(right,0,-1,23).x)
+		if width<best:
+			lines = [left,right]
+			best = width
+	return lines
+
 func notice(s):
-	panel(Rect2(size.x/2-216,91,432,46),false,INK,7)
-	label(Vector2(size.x/2,114),s,21,GOLD,407)
+	if s!=notice_text:
+		notice_text = s
+		notice_rows = notice_lines(s)
+		notice_half_width = 165.0
+		for line in notice_rows:
+			notice_half_width = maxf(notice_half_width,TEXT.get_string_size(line,0,-1,23).x/2+19)
+		notice_half_width = minf(notice_half_width,270)
+	var h = 50 if notice_rows.size()==1 else 77
+	panel(Rect2(size.x/2-notice_half_width,93,notice_half_width*2,h),false,INK,8)
+	for i in notice_rows.size():
+		label(Vector2(size.x/2,118+i*27),notice_rows[i],23,GOLD,notice_half_width*2-30)
 
 func outcome(b):
 	hits.clear()
