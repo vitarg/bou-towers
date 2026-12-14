@@ -1,10 +1,13 @@
 extends Node3D
 
 const MODEL = preload("res://heroes/zelimkhan.glb")
+const PALETTE_SIZE := 16 # Matches the two arrays in zelimkhan.gdshader.
 # The in-place Run clip covers 3.12 map units in 0.6s; Sprint covers 3.64 in 0.4333s.
 const RUN_SPEED := 5.2
 const SPRINT_SPEED := 8.4
 const PISTOL_RANGE := 2.4
+
+static var _meshes: Dictionary[ArrayMesh, ArrayMesh] = {}
 
 var player: AnimationPlayer
 var _rifle: Node3D
@@ -16,9 +19,84 @@ var _shot_time := 0.0
 var _shot_yaw := 0.0
 var _shot_fresh := false
 
+static func _supports_palette(mat: StandardMaterial3D, has_colors: bool) -> bool:
+	if not mat or mat.next_pass or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED: return false
+	if mat.vertex_color_use_as_albedo!=has_colors or mat.vertex_color_is_srgb: return false
+	if mat.cull_mode!=BaseMaterial3D.CULL_BACK or mat.shading_mode!=BaseMaterial3D.SHADING_MODE_PER_PIXEL:
+		return false
+	if mat.diffuse_mode!=BaseMaterial3D.DIFFUSE_BURLEY or mat.specular_mode!=BaseMaterial3D.SPECULAR_SCHLICK_GGX:
+		return false
+	if mat.metallic_specular!=.5: return false
+	for feature in BaseMaterial3D.FEATURE_MAX:
+		if mat.get_feature(feature): return false
+	for channel in BaseMaterial3D.TEXTURE_MAX:
+		if mat.get_texture(channel): return false
+	return true
+
+# Draw each animated mesh in one pass, keeping its skin and full-detail triangles.
+# If an imported part needs more than a palette, keep its original surfaces.
+static func _batch(source: ArrayMesh) -> ArrayMesh:
+	var count := source.get_surface_count()
+	if count < 2 or count > PALETTE_SIZE or source.get_blend_shape_count(): return source
+	var format := source.surface_get_format(0)
+	var required := Mesh.ARRAY_FORMAT_INDEX | Mesh.ARRAY_FORMAT_BONES
+	var has_colors := (format & Mesh.ARRAY_FORMAT_COLOR)!=0
+	if (format & required)!=required: return source
+	if format & (Mesh.ARRAY_FORMAT_TEX_UV2 | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS): return source
+	var colors := PackedColorArray()
+	var finish := PackedVector2Array()
+	colors.resize(PALETTE_SIZE)
+	finish.resize(PALETTE_SIZE)
+	for i in count:
+		if source.surface_get_format(i)!=format or source.surface_get_primitive_type(i)!=Mesh.PRIMITIVE_TRIANGLES:
+			return source
+		var mat := source.surface_get_material(i) as StandardMaterial3D
+		if not _supports_palette(mat,has_colors): return source
+		colors[i] = mat.albedo_color
+		finish[i] = Vector2(mat.metallic,mat.roughness)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var slots := PackedVector2Array()
+	for i in count:
+		var part := source.surface_get_arrays(i)
+		var indices: PackedInt32Array = part[Mesh.ARRAY_INDEX]
+		var offset := slots.size()
+		for j in indices.size(): indices[j] += offset
+		part[Mesh.ARRAY_INDEX] = indices
+		var slot := PackedVector2Array()
+		slot.resize(part[Mesh.ARRAY_VERTEX].size())
+		slot.fill(Vector2(i,0))
+		slots.append_array(slot)
+		for channel in Mesh.ARRAY_MAX:
+			if part[channel]==null: continue
+			if i==0: arrays[channel] = part[channel]
+			else: arrays[channel].append_array(part[channel])
+	arrays[Mesh.ARRAY_TEX_UV2] = slots
+	# The shader multiplies the palette by vertex colour. Unpainted meshes use the palette alone.
+	if not has_colors:
+		var white := PackedColorArray()
+		white.resize(slots.size())
+		white.fill(Color.WHITE)
+		arrays[Mesh.ARRAY_COLOR] = white
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://heroes/zelimkhan.gdshader")
+	material.set_shader_parameter("tint",colors)
+	material.set_shader_parameter("metallic_roughness",finish)
+	var merged := ArrayMesh.new()
+	merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	merged.surface_set_material(0,material)
+	return merged
+
 func _init(shadow: CylinderMesh) -> void:
 	name = "Zelimkhan"
 	var actor := MODEL.instantiate()
+	for part: MeshInstance3D in actor.find_children("*","MeshInstance3D",true,false):
+		var source := part.mesh as ArrayMesh
+		if not source or not part.skin or part.material_override: continue
+		if range(part.get_surface_override_material_count()).any(part.get_surface_override_material): continue
+		if not _meshes.has(source): _meshes[source] = _batch(source)
+		part.mesh = _meshes[source]
 	add_child(actor)
 	player = actor.get_node("AnimationPlayer")
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL

@@ -20,6 +20,13 @@ const TAU_6 := TAU / 6.0
 const SNOW := Color("f4faff")
 
 static var _grain: Texture2D
+# Each level has a fixed layout and seed. Keep just the last landscape for retries.
+static var _cached_level := -1
+static var _ground_mesh: ArrayMesh
+static var _valley_mesh: ArrayMesh
+static var _shadow_mesh: ArrayMesh
+static var _cached_shore := PackedFloat32Array()
+
 var _scenery := ShaderMaterial.new()
 
 var wheel: MeshInstance3D
@@ -53,8 +60,22 @@ func setup(index: int, map: Dictionary) -> void:
     _scenery.set_shader_parameter("grain", _grain)
     var mist := Color("9f849e") if index==DUSK else Color("c3d6e0")
     _scenery.set_shader_parameter("mist", Color("fbd8b7") if index==HARVEST else mist)
-    _rng.seed = 73817 + index * 2027
     _center = map.village
+    if _cached_level != index:
+        _generate_landscape(map)
+        _cached_level = index
+    _shore = _cached_shore
+    # Keep nearly coplanar dirt, water and trails out of the shadow map.
+    var ground := _add_mesh(_ground_mesh)
+    ground.name = "Ground"
+    ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    _add_mesh(_valley_mesh)
+    _add_mesh(_shadow_mesh, true)
+    if _season==HARVEST:
+        wheel = Mill.make_wheel(self)
+
+func _generate_landscape(map: Dictionary) -> void:
+    _rng.seed = 73817 + _season * 2027
     _paths = map.paths
     _pads = map.pads
     _cache_distances()
@@ -67,10 +88,7 @@ func setup(index: int, map: Dictionary) -> void:
         _river()
     for i in _paths.size():
         _road(_paths[i], i)
-    # Keep nearly coplanar dirt, water and trails out of the shadow map.
-    var ground := _bake(false)
-    ground.name = "Ground"
-    ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    _ground_mesh = _bake()
     _ridges()
     _village()
     if _season==DUSK:
@@ -81,15 +99,14 @@ func setup(index: int, map: Dictionary) -> void:
     _woodland()
     _underbrush()
     _foothills()
-    _bake(false)
+    _valley_mesh = _bake()
     _shadows()
     if _season==HARVEST:
         Mill.mist(self)
     if _season==DUSK:
         _halos()
-    _bake(true)
-    if _season==HARVEST:
-        wheel = Mill.make_wheel(self)
+    _shadow_mesh = _bake()
+    _cached_shore = _shore
     _shadow_data.clear()
     _lights.clear()
     _garland.clear()
@@ -125,13 +142,18 @@ func _mark(p: Vector2, radius: float) -> void:
 func _clearance(x: float, z: float) -> float:
     return _clearances[(roundi(z*SCALE) + ROWS/2) * STRIDE + roundi(x*SCALE) + STRIDE/2]
 
-func _bake(shadow: bool) -> MeshInstance3D:
+func _bake() -> ArrayMesh:
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = _points
     arrays[Mesh.ARRAY_COLOR] = _colors
     var surface := ArrayMesh.new()
     surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    _points = PackedVector3Array()
+    _colors = PackedColorArray()
+    return surface
+
+func _add_mesh(surface: ArrayMesh, shadow := false) -> MeshInstance3D:
     var node := MeshInstance3D.new()
     node.name = "GroundShadows" if shadow else "Valley"
     node.mesh = surface
@@ -150,8 +172,6 @@ func _bake(shadow: bool) -> MeshInstance3D:
         node.material_override = _scenery
         node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
     add_child(node)
-    _points = PackedVector3Array()
-    _colors = PackedColorArray()
     return node
 
 func _rand(a: float, b: float) -> float:
@@ -1238,7 +1258,7 @@ func _landing() -> void:
 
 func make_ferry() -> MeshInstance3D:
     _skiff(Vector3.ZERO,0.)
-    var ferry := _bake(false)
+    var ferry := _add_mesh(_bake())
     ferry.name = "Ferry"
     ferry.visible = false
     return ferry

@@ -1,6 +1,5 @@
 extends Skeleton3D
-## +Z forward. Each kind has a single shared mesh. Hard weights keep the
-## facets and trim rigid while each instance has its own articulated stride.
+## +Z forward. Each kind shares one mesh. Every figure has its own pose.
 const Geometry = preload("res://geometry.gd")
 const IVORY := Color("ffecc4")
 const GOLD := Color("f3bb4e")
@@ -15,8 +14,12 @@ const RUNNER := 1
 const GUARD := 2
 const RIDER := 3
 const CHIEF := 4
+const MAX_JOINTS := 16 # The rider has the largest skeleton.
 static var _meshes := {}
 
+var _material := ShaderMaterial.new()
+var _rows := PackedVector4Array()
+var _inverse_bind: Array[Transform3D] = []
 var _kind: int
 var _pivot: int
 var _side: float
@@ -56,11 +59,28 @@ func _init(kind: int):
 		var shin := _joint(thigh, Vector3(0,-.332 if mounted else -.187,0))
 		if not mounted: _joint(shin, Vector3(0,-.173,0))
 	reset_bone_poses()
+	assert(get_bone_count()<=MAX_JOINTS)
+	for i in get_bone_count():
+		_inverse_bind.append(get_bone_global_rest(i).affine_inverse())
+	_rows.resize(3*MAX_JOINTS)
+	_material.shader = preload("res://pawns.gdshader")
+	_upload_pose()
 	if not _meshes.has(kind): _meshes[kind] = _sculpt()
 	var figure := MeshInstance3D.new()
 	figure.mesh = _meshes[kind]
-	figure.skeleton = NodePath("..")
+	figure.skeleton = NodePath("")
+	figure.material_override = _material
+	# Culling sees only the rest pose. Allow for the rider tipping sideways.
+	figure.extra_cull_margin = 1.5
 	add_child(figure)
+
+func _upload_pose() -> void:
+	for i in get_bone_count():
+		var t := get_bone_global_pose(i) * _inverse_bind[i]
+		_rows[3*i] = Vector4(t.basis.x.x,t.basis.y.x,t.basis.z.x,t.origin.x)
+		_rows[3*i+1] = Vector4(t.basis.x.y,t.basis.y.y,t.basis.z.y,t.origin.y)
+		_rows[3*i+2] = Vector4(t.basis.x.z,t.basis.y.z,t.basis.z.z,t.origin.z)
+	_material.set_shader_parameter("rows",_rows)
 
 func _joint(parent: int, offset: Vector3) -> int:
 	var index := add_bone("joint%d"%get_bone_count())
@@ -68,19 +88,16 @@ func _joint(parent: int, offset: Vector3) -> int:
 	set_bone_rest(index,Transform3D(Basis.IDENTITY,offset))
 	return index
 
-# All geometry since the last bind is local to this joint. Build the bind
-# pose once, with the four skinning slots Godot expects for every vertex.
-func _bind(g: Geometry, bones: PackedInt32Array, joint: int):
+# Place each rigid part in the rest pose and store its joint in the unused UV.
+func _bind(g: Geometry, bones: PackedVector2Array, joint: int):
 	var offset := get_bone_global_rest(joint).origin
-	var first := bones.size()/4
-	bones.resize(4*g.points.size())
-	for i in range(first,g.points.size()):
-		bones[4*i] = joint
+	for i in range(bones.size(),g.points.size()):
 		g.points[i] += offset
+		bones.append(Vector2(joint,0))
 
 func _sculpt() -> ArrayMesh:
 	var g := Geometry.new()
-	var bones := PackedInt32Array()
+	var bones := PackedVector2Array()
 	var coat: Color = COATS[_kind]
 	_tunic(g,coat)
 	_bind(g,bones,_body)
@@ -114,24 +131,15 @@ func _sculpt() -> ArrayMesh:
 			_bind(g,bones,j+1)
 			g.part(0,0,.028,.101,.064,.173,INK)
 			_bind(g,bones,j+2)
-	var weights := PackedFloat32Array()
-	weights.resize(bones.size())
-	for i in g.points.size(): weights[i*4] = 1.0
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = g.points
 	arrays[Mesh.ARRAY_NORMAL] = g.normals
 	arrays[Mesh.ARRAY_COLOR] = g.colors
 	arrays[Mesh.ARRAY_INDEX] = g.indices
-	arrays[Mesh.ARRAY_BONES] = bones
-	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_TEX_UV] = bones
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = .88
-	mesh.surface_set_material(0,mat)
 	return mesh
 
 func _oval(g: Geometry, color: Color, center: Vector3, radius: Vector3):
@@ -199,7 +207,7 @@ func _headdress(g: Geometry):
 	else:
 		_oval(g,RED,Vector3(0,.344,.085),Vector3(.042,.044,.042))
 
-func _mount(g: Geometry, bones: PackedInt32Array):
+func _mount(g: Geometry, bones: PackedVector2Array):
 	var coat := Color("984727")
 	var lower := Color("452628")
 	_oval(g,coat,Vector3(0,.02,0),Vector3(.277,.296,.711))
@@ -262,6 +270,7 @@ func march(path: float, id: int, hp := 0.0, time := 0.0):
 	var wave := sin(phase)
 	if _kind==RIDER:
 		_gallop(phase,wave,hit)
+		_upload_pose()
 		return
 	var height := .39-.048*wave*wave
 	set_bone_pose_position(_body,Vector3(0,height,0))
@@ -277,6 +286,7 @@ func march(path: float, id: int, hp := 0.0, time := 0.0):
 		set_bone_pose_position(j,Vector3(s*.079,height,0))
 		var ankle := _stride(j,.187,.173,height-.032-.095*swing,z,1)
 		set_bone_pose_rotation(j+2,Quaternion(Vector3.RIGHT,.27*swing-ankle))
+	_upload_pose()
 
 # Keep the contact shadow flat as the figure rolls and settles into the ground.
 func fall(age: float) -> void:
@@ -290,6 +300,7 @@ func fall(age: float) -> void:
 	else:
 		for i in 2:
 			set_bone_pose_rotation(_arms+i,Quaternion(Vector3.RIGHT,1.4*roll))
+	_upload_pose()
 
 func _gallop(phase: float, wave: float, hit: float):
 	var bounce := .041*wave

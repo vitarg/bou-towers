@@ -99,9 +99,13 @@ void fragment() {
 }
 """
 
+static var _shader := Shader.new()
 var _material := ShaderMaterial.new()
 var _batch := MultiMeshInstance3D.new()
 var _wheel: MeshInstance3D
+
+static func _static_init() -> void:
+	_shader.code = MATERIAL_CODE
 
 func setup(index: int, map: Dictionary, terrain = null) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -143,9 +147,7 @@ func setup(index: int, map: Dictionary, terrain = null) -> void:
 
 	if _batch.get_parent() == null:
 		add_child(_batch)
-		var shader := Shader.new()
-		shader.code = MATERIAL_CODE
-		_material.shader = shader
+		_material.shader = _shader
 		_batch.material_override = _material
 		_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_batch.extra_cull_margin = 7.0

@@ -47,7 +47,39 @@ func check_shot(kind: int):
 	check(world.fx._shots.is_empty(),"Remove the shot after impact")
 	world.free()
 
+func check_restart():
+	var previous_mesh: Mesh
+	var shader: Shader
+	for level in [World.Terrain.SPRING, World.Terrain.HARVEST]:
+		var first := World.new()
+		root.add_child(first)
+		first.setup(level,Battle.new(level))
+		first._process(0.5)
+		var fresh := World.new()
+		root.add_child(fresh)
+		fresh.setup(level,Battle.new(level))
+		for layer in ["Ground","Valley","GroundShadows"]:
+			var old_node := first.terrain.get_node(layer) as MeshInstance3D
+			var new_node := fresh.terrain.get_node(layer) as MeshInstance3D
+			check(old_node!=new_node and old_node.mesh==new_node.mesh,"Reuse only the mesh of "+layer)
+		var ground: Mesh = fresh.terrain.get_node("Ground").mesh
+		check(ground!=previous_mesh,"Changing levels replaces the landscape")
+		previous_mesh = ground
+		var weather: ShaderMaterial = fresh.atmosphere._material
+		check(weather!=first.atmosphere._material,"Each world has its own animation clock")
+		check(weather.shader==first.atmosphere._material.shader and (not shader or shader==weather.shader),
+			"Share the atmosphere shader across restarts and levels")
+		shader = weather.shader
+		if level==World.Terrain.SPRING:
+			check(first.terrain._bank(-8,0)==fresh.terrain._bank(-8,0),"Preserve the lake shore on restart")
+			check(first.ferry!=fresh.ferry,"Create a new ferry")
+		else:
+			check(first.terrain.wheel.rotation.z!=0 and fresh.terrain.wheel.rotation.z==0,"Reset the wheel")
+		first.free()
+		fresh.free()
+
 func run():
+	check_restart()
 	for kind in 3: check_shot(kind)
 	var b := Battle.new(0)
 	var world := World.new()

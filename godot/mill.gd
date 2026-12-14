@@ -104,7 +104,7 @@ static func make_wheel(t) -> MeshInstance3D:
         for j in range(start,t._points.size()):
             t._points[j]=t._points[j].rotated(Vector3.BACK,angle)
     t._box(Vector3.ZERO,Vector3(.305,.305,.88),WALNUT)
-    var wheel: MeshInstance3D = t._bake(false)
+    var wheel: MeshInstance3D = t._add_mesh(t._bake())
     wheel.name="Waterwheel"
     wheel.position=HUB
     wheel.rotation.y=YAW
