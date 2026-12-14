@@ -67,7 +67,10 @@ function reach(view,{pad,range:r,valid,upgrade}) {
 function heroMarkers(view,ui) {
   const {ctx:c,b}=view, h=b.hero, {color,cloth,skills}=heroes[h.kind]
   const ink='#102324', gold='#ffe19b'
-  const point=({x,z},dy=0)=>view.screen(x,view.land.heroY(x,z)+dy,z)
+  const point=(p,dy=0)=>{
+    const {x,z}=view.position(p)
+    return view.screen(x,view.land.heroY(x,z)+dy,z)
+  }
   function outline(shade,width=2) {
     c.lineWidth=width+2.5
     c.strokeStyle=ink
@@ -128,7 +131,7 @@ function heroMarkers(view,ui) {
     outline(color)
   }
   if(h.chime) {
-    field(h,skills[0].range)
+    field(view.position(h),skills[0].range)
     for(const pad of b.pads) {
       if(!pad.tower || dist(h,pad)>skills[0].range) continue
       const [x,y]=view.badge(pad,1.25)
@@ -138,7 +141,7 @@ function heroMarkers(view,ui) {
         line(c,[x,y+d-5],[x+6,y+d],2.5,gold)
       }
     }
-  } else if(ui.inspectHero && !aim) field(h,heroRange,true)
+  } else if(ui.inspectHero && !aim) field(view.position(h),heroRange,true)
   if(h.area) {
     const [x,y]=point(h.area)
     field(h.area,h.area.range)
@@ -224,7 +227,7 @@ function signs(view) {
       c.rotate(Math.atan2(ny-y,nx-x))
       const q=clampSize(view.scale/34,.57,2)
       c.scale(q,q)
-      c.globalAlpha=.78+sin(view.b.time*3-i)*.18
+      c.globalAlpha=.78+sin(view.time*3-i)*.18
       c.lineJoin='round'
       c.beginPath()
       for(const dx of [-5,4]) {
@@ -241,7 +244,11 @@ function signs(view) {
 
 function battleFx(view) {
   const {ctx:c,b}=view, scale=max(.55,view.scale/34)
-  const t=b.time
+  const t=view.time
+  const targetPoint=e=>{
+    const {x,z}=view.position(e)
+    return view.screen(x,units[e.kind].horse?1.23:.68,z)
+  }
   for(const p of view.land.chimneys) {
     for(let i=0;i<7;i++) {
       const a=(t*.47+i/7)%1
@@ -251,8 +258,9 @@ function battleFx(view) {
   }
   for(const shot of b.shots) {
     const {from,target,tower}=shot
-    const a=(b.time-shot.time)/shot.flight
-    const pos=u=>view.screen(from.x+(target.x-from.x)*u,from.y+((units[target.kind].horse?1.23:.68)-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(target.z-from.z)*u)
+    const a=min(1,(t-shot.time)/shot.flight)
+    const {x,z}=view.position(target)
+    const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+((units[target.kind].horse?1.23:.68)-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
     const p=pos(a)
     if(tower.kind==='archer') {
       line(c,pos(max(0,a-.53)),p,3.8*scale,'#fff29199')
@@ -286,7 +294,7 @@ function battleFx(view) {
       const dy=y-age*46
       c.strokeText(fx.text,x,dy);c.fillText(fx.text,x,dy)
     } else if(fx.type==='assist') {
-      const to=view.screen(fx.to.x,units[fx.to.kind].horse?1.23:.68,fx.to.z)
+      const to=targetPoint(fx.to)
       c.globalAlpha=1-age/.22
       c.setLineDash([5,3])
       line(c,[x,y],to,2.6*scale,heroes[b.hero.kind].color)
@@ -297,7 +305,7 @@ function battleFx(view) {
       const blast=fx.type==='blast', smoke=fx.type==='fire', dust=fx.type==='dust'
       const r=scale*(blast?41:dust?35:fx.kind==='cannon'?19:smoke?11:12)
       if(smoke && fx.kind==='rifle' && age<.19) {
-        const to=view.screen(fx.to.x,units[fx.to.kind].horse?1.23:.68,fx.to.z)
+        const to=targetPoint(fx.to)
         c.globalAlpha=1-age/.19
         line(c,[x,y],to,4*scale,'#ffb43095')
         line(c,[x,y],to,1.6*scale,'#fffcd9')
@@ -326,7 +334,8 @@ function battleFx(view) {
   view.fx.length=live
   for(const e of b.enemies){
     if(e.hp<=0) continue
-    const [x,y]=view.screen(e.x,units[e.kind].horse?2.29:1.63,e.z)
+    const pos=view.position(e)
+    const [x,y]=view.screen(pos.x,units[e.kind].horse?2.29:1.63,pos.z)
     const w=clampSize(scale*19,15,51)*(e.kind==='officer'?1.5:1)
     c.fillStyle='#32201b'
     c.fillRect(x-w/2-1,y-1,w+2,5)
@@ -342,7 +351,7 @@ function battleFx(view) {
 }
 const clampSize=(v,a,b)=>min(b,max(a,v))
 
-export function draw(view,ui) {
+export function draw(view,ui,elapsed) {
   const {selected,hover,kind,inspect,showUpgrade}=ui
   const b=view.b, pad=selected || (view.zoom<1.78||kind ? hover : null)
   const key=pad?.tower?.kind || inspect || kind
@@ -352,7 +361,7 @@ export function draw(view,ui) {
     pad,valid,range:levels[pad.tower?.level||0].range,
     upgrade:showUpgrade && !pad.tower?.level && levels[1],
   }
-  view.render(coverage)
+  view.render(coverage,elapsed)
   if(b.state==='ready' && !pad) signs(view)
   if(coverage) reach(view,coverage)
   heroMarkers(view,ui)

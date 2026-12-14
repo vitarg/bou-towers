@@ -395,21 +395,20 @@ function frame(now) {
   }
   if(!battle.paused && !battle.ended && !ui.modal) {
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
+    const advanced=elapsed>=step
     while(elapsed>=step) { battle.tick();elapsed-=step }
+    if(advanced && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length
       audio.setBattle(battle.enemies.length-n,n)
       nextAudio=battle.time+.25
     }
-    // At 1× a 120 Hz display sees the same simulation step twice. Only the
-    // ambient animations can skip a step. Input and camera changes draw immediately.
-    const ambient=battle.state==='ready' && !view.models.size && !view.fx.length
-    if(battle.time!==view.lastTime && (!ambient || battle.time-view.lastTime>step*1.5)) dirty=true
+    // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
+    dirty=true
   }
   if(statsDirty) refresh()
   if(dirty) {
-    if(battle.state==='active') skillTimers(battle)
-    draw(view,ui)
+    draw(view,ui,elapsed)
     drawnFrames++
     if(view.markersDirty) {
       markers(view)

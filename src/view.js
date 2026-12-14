@@ -89,6 +89,15 @@ export class View {
     this.instances=new Instances()
     this.scene.add(this.actors,this.instances)
     this.models=new Map()
+
+    // Unit parts are shared. Build one set per idle slot before the first wave.
+    const pending=Object.keys(units)
+    const prepare=()=>{
+      if(this.b?.state!=='ready') return
+      createUnit(pending.shift())
+      if(pending.length) window.requestIdleCallback(prepare)
+    }
+    window.requestIdleCallback?.(prepare)
   }
 
   // Use the same models for the portraits and the map.
@@ -142,7 +151,7 @@ export class View {
     this.renderer.shadowMap.needsUpdate=true
     this.actors.clear()
     this.models.clear()
-    this.lastTime=null
+    this.time=null
     this.buildings=[]
     this.heroes.zelimkhan.reset()
     this.allies=[]
@@ -260,7 +269,7 @@ export class View {
 
   event(name,data) {
     const b=this.b
-    if(name==='skill') this.lastTime=null
+    if(name==='skill') this.time=null
     if(name==='assist') {
       const {x,z}=data.origin
       if(data.origin.kind==='zelimkhan' && !data.origin.speed) {
@@ -270,11 +279,12 @@ export class View {
     }
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
+      model.pose={}
       model.root.scale.setScalar(1.09)
       this.models.set(data,model)
     }
     if(['build','upgrade','sell'].includes(name)) {
-      this.lastTime=null
+      this.time=null
       this.renderer.shadowMap.needsUpdate=true
       const prev=this.buildings[data.id]
       if(prev) this.actors.remove(prev.root)
@@ -310,9 +320,15 @@ export class View {
     }
   }
 
-  animate(){
+  position(person) {
+    if(person===this.b.hero) return this.allies[0].root.position
+    return this.models.get(person)?.root.position ?? person
+  }
+
+  animate(time){
     const {b}=this
-    this.land.stream(b.time)
+    const dt=time-b.time
+    this.land.stream(time)
     if(this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
@@ -327,33 +343,42 @@ export class View {
         this.actors.add(model.root)
         this.renderer.shadowMap.needsUpdate=true
       }
-      model.root.position.set(person.x,this.land.heroY(person.x,person.z),person.z)
+      let {x,z}=person
+      if(person.speed && dt>0) {
+        const fraction=min(1,person.speed*dt/dist(person,person.goal))
+        x+=(person.goal.x-x)*fraction
+        z+=(person.goal.z-z)*fraction
+      }
+      model.root.position.set(x,this.land.heroY(x,z),z)
       model.root.rotation.y=person.yaw
-      model.animate(b.time,person.speed,max(0,1-(b.time-person.lastAction)/.3))
+      model.animate(time,person.speed,max(0,1-(time-person.lastAction)/.3))
     }
     for(const pad of b.pads) {
       const t=pad.tower
       if(!t) continue
       const model=this.buildings[pad.id]
-      model.animate(b.time,t.yaw,max(0,1-(b.time-t.lastShot)/.45),t.shots)
+      model.animate(time,t.yaw,max(0,1-(time-t.lastShot)/.45),t.shots)
       if(model.meshes) this.instances.collect(model)
     }
     for(const [e,m] of this.models) {
-      const death=m.fell===undefined ? 0 : (b.time-m.fell)/.68
+      const death=m.fell===undefined ? 0 : (time-m.fell)/.68
       if(death>=1) {
         this.models.delete(e)
         continue
       }
-      m.root.position.set(e.x,this.land.groundY(e.x,e.z)-max(0,death-.65),e.z)
-      m.root.rotation.y=e.yaw
-      m.animate(b.time,units[e.kind].speed*e.pace,max(0,1-(b.time-e.hit)/.19),min(1,death*1.52))
+      const speed=units[e.kind].speed*e.pace
+      const {x,z,yaw}=dt>0 && m.fell===undefined
+        ? b.roads[e.path].at(e.progress+speed*dt,e.offset,m.pose) : e
+      m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
+      m.root.rotation.y=yaw
+      m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
       this.instances.collect(m)
     }
     this.instances.flush()
-    this.lastTime=b.time
+    this.time=time
   }
 
-  render(coverage){
+  render(coverage,elapsed=0){
     this.area.visible=!!coverage
     if(coverage){
       const {pad,range,valid}=coverage
@@ -361,7 +386,8 @@ export class View {
       this.area.scale.setScalar(range)
       this.area.material.color.set(valid?0x82ffcf:0xff8b67)
     }
-    if(this.lastTime!==this.b.time || this.b.hero.kind!==this.allies[0]?.kind) this.animate()
+    const time=this.b.time+elapsed
+    if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
     this.renderer.render(this.scene,this.camera)
     this.ctx.clearRect(0,0,this.w,this.h)
   }

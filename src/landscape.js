@@ -260,7 +260,7 @@ export function landscape(battle) {
   const foamGeo=new T.PlaneGeometry(1,1)
   foamGeo.rotateX(-PI/2)
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
-  const flake=new T.Object3D()
+  const flake=new T.Matrix4()
   foam.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const streaks=Array.from({length:foam.count},()=>[range(-.95,.95),range(-19,15),range(.055,.48)])
   foam.frustumCulled=false
@@ -272,11 +272,16 @@ export function landscape(battle) {
     for(let i=0;i<streaks.length;i++) {
       const [u,base,len]=streaks[i]
       const z=((base+19+t*1.55)%34)-19
-      flake.position.set(rx(z)+u*(width(z)-.12),waterY+.036,z)
-      flake.rotation.y=Math.atan((rx(z+.1)-rx(z-.1))*5)
-      flake.scale.set(.036+.013*sin(t*4+i),1,len*(1+.35*cos(z*6+i)))
-      flake.updateMatrix()
-      foam.setMatrixAt(i,flake.matrix)
+      // The stream tangent gives the rotated Z axis directly, without Euler angles.
+      const slope=(rx(z+.1)-rx(z-.1))*5
+      const c=1/sqrt(1+slope*slope), s=slope*c
+      const w=.036+.013*sin(t*4+i), length=len*(1+.35*cos(z*6+i))
+      flake.set(
+        c*w,0,s*length,rx(z)+u*(width(z)-.12),
+        0,1,0,waterY+.036,
+        -s*w,0,c*length,z,
+        0,0,0,1)
+      foam.setMatrixAt(i,flake)
     }
     foam.instanceMatrix.needsUpdate=true
   }
