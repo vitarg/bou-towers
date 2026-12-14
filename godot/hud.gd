@@ -5,9 +5,33 @@ var notice_px := 0
 var notice_rows := []
 var notice_half_width := 0.0
 var compact := false
+var fps := 0
+var fps_start := Time.get_ticks_msec()
+var first_frame := Engine.get_frames_drawn()
 
 const UNITS = [preload("res://icons/unit0.png"), preload("res://icons/unit1.png"), preload("res://icons/unit2.png"), preload("res://icons/unit3.png"), preload("res://icons/unit4.png")]
+
+func _process(_delta):
+	var now := Time.get_ticks_msec()
+	var elapsed := now - fps_start
+	if elapsed < 1000: return
+	var frames := Engine.get_frames_drawn()
+	var current := roundi(maxi(0,frames-first_frame) * 1000.0 / elapsed)
+	fps_start = now
+	first_frame = frames
+	if current != fps:
+		fps = current
+		# Don't count the redraw caused by the counter on an idle screen.
+		if OS.low_processor_usage_mode: first_frame += 1
+		queue_redraw()
+
 func _draw():
+	draw_game()
+	var box := Rect2(size.x-112,92,88,30)
+	draw_colored_polygon(rim(box,6),Color("0d2021db"))
+	label(box.get_center(),"%d FPS"%fps,18,CREAM,80)
+
+func draw_game():
 	hits.clear()
 	barriers.clear()
 	if not game or not game.b: return

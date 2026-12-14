@@ -12,6 +12,7 @@ export function mount(portraits) {
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
+      <span id="fps">– FPS</span>
       <button class="plate" id="chapter" title="${t('Кампания и перезапуск карты', 'Campaign and restart')}">
         ${i('crest')}<div><small id="year"></small><h1 id="name"></h1></div>${i('down')}
       </button>

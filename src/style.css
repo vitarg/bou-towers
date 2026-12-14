@@ -91,6 +91,11 @@ header,nav,#stats,.stat,#build,.coins,.row,#guide,#scouts,.scout,#paused,#toast,
   align-items:center;
 }
 header {position:absolute;inset:var(--inset) var(--inset) auto;justify-content:space-between;align-items:flex-start}
+#fps {
+  position:absolute;right:0;top:calc(100% + 8px);
+  min-width:5em;padding:.2em .5em;border-radius:5px;background:#0d2021db;
+  text-align:center;font-weight:800;font-variant-numeric:tabular-nums;
+}
 #chapter {padding:.52rem 1rem .5rem .76rem;gap:.8rem;text-align:left;min-height:4.7rem}
 #chapter small {display:block;margin-bottom:.17rem}
 .i-crest {width:3.47rem!important;height:3.47rem!important}

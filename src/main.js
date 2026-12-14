@@ -34,6 +34,7 @@ const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
+let fpsStart=lastFrame, drawnFrames=0
 
 function notify(text,bad=false) {
   clearTimeout(toastTimer)
@@ -374,6 +375,8 @@ function controls() {
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
     lastFrame=performance.now()
+    fpsStart=lastFrame
+    drawnFrames=0
     audio.setMuted(document.hidden||ui.muted)
   })
 }
@@ -407,11 +410,17 @@ function frame(now) {
   if(dirty) {
     if(battle.state==='active') skillTimers(battle)
     draw(view,ui)
+    drawnFrames++
     if(view.markersDirty) {
       markers(view)
       view.markersDirty=false
     }
     dirty=false
+  }
+  if(now-fpsStart>=1000) {
+    $('fps').textContent=Math.round(drawnFrames*1000/(now-fpsStart))+' FPS'
+    fpsStart=now
+    drawnFrames=0
   }
   requestAnimationFrame(frame)
 }
