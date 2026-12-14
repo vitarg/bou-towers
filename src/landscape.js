@@ -354,8 +354,8 @@ export function landscape(battle) {
     }
   }
 
-  // Strips are joined into the same road mesh, including the shoulders and wagon ruts.
   const road=new Layer(true)
+  const distanceToMain=roads.length>1 ? trackDistance([roads[0]]) : null
   roads.forEach((path,k)=>{
     let last, bridge=false
     const end=path.length
@@ -368,7 +368,12 @@ export function landscape(battle) {
       const sx=cos(yaw),sz=-sin(yaw)
       const u=range(-.06,.06)
       const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
-      const p=offsets.map(w=>[x+sx*w,.026+k*.006+min(1,s/end)*.002,z+sz*w])
+      const p=offsets.map(w=>{
+        const px=x+sx*w, pz=z+sz*w
+        // Sink the branch's shoulder below the main road, but keep its centre above the other shoulder.
+        const lift=k ? clamp((distanceToMain(px,pz)-abs(w))*.012,-.006,.006) : 0
+        return [px,.026+lift+min(1,s/end)*.002,pz]
+      })
       if(deck) {
         const wood=tint('#955d32',range(.75,1.22))
         details.box(x,.06,z,2.15,.18,.258,yaw,wood)
@@ -388,10 +393,14 @@ export function landscape(battle) {
             road.quad(last[j],last[j+1],p[j+1],p[j],color)
           }
         }
+        // Once the centre lines meet, draw the shared stretch only once.
+        if(k && distanceToMain(x,z)<.16) break
         for(let j=0;j<5;j++) {
           const m=range(-1.07,1.07)
-          const r=range(.018,.075)*(abs(m)>.77 ? 1.65 : .69)
-          rock(x+m*sx,.027,z+m*sz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
+          const px=x+m*sx, pz=z+m*sz
+          const verge=abs(m)>.77 && (!distanceToMain || roadDistance(px,pz)>.77)
+          const r=range(.018,.075)*(verge ? 1.65 : .69)
+          rock(px,.027,pz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
         }
       }
       last=p
