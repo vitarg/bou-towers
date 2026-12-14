@@ -149,6 +149,36 @@ def mist():
     save("mist", y, .073)
 
 
+def firearms():
+    # Separate RNG so regenerating rifle/pistol never shifts the other cues.
+    local_rng = np.random.default_rng(918273)
+
+    def band(t, center, width=.6):
+        f = np.fft.rfftfreq(len(t), 1 / RATE)
+        shape = np.exp(-.5 * (np.log2(np.maximum(1, f) / center) / width) ** 2)
+        y = np.fft.irfft(shape * np.fft.rfft(local_rng.standard_normal(len(t))), n=len(t))
+        return y / np.std(y)
+
+    # Mountain flintlock rifle: crisp lock snap, deep barrel boom, short canyon roll.
+    t = seconds(.38)
+    y = .28 * band(t, 3600, .45) * puff(t, .009, .003)
+    y += 1.05 * band(t, 190, .58) * puff(t, .020, .014)
+    y += .85 * band(t, 1450, .82) * puff(t, .017, .009)
+    y += .58 * knock(t, .012, 138, .055)
+    y += .42 * band(t, 520, .75) * np.exp(-np.maximum(0, t - .022) / .085) * (t >= .018)
+    y += .24 * band(t, 260, .65) * puff(t, .115, .072)
+    save("rifle", y, .105)
+
+    # Caucasian flintlock pistol: tighter, sharper crack with quicker decay.
+    t = seconds(.25)
+    y = .32 * band(t, 4100, .42) * puff(t, .008, .0025)
+    y += .95 * band(t, 2250, .78) * puff(t, .014, .0065)
+    y += .82 * band(t, 340, .52) * puff(t, .016, .010)
+    y += .48 * knock(t, .010, 245, .032)
+    y += .30 * band(t, 760, .70) * np.exp(-np.maximum(0, t - .018) / .045) * (t >= .015)
+    save("pistol", y, .098)
+
+
 if __name__ == "__main__":
     boss()
     cleared()
@@ -156,3 +186,4 @@ if __name__ == "__main__":
     watch()
     mist()
     actions()
+    firearms()

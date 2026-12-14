@@ -63,28 +63,52 @@ func run():
 	var expected_trail: float = fposmod(1.04/hero.SPRINT_SPEED + 1.56/hero.SPRINT_SPEED, player.get_animation(&"Sprint").length)
 	check(player.current_animation==&"Sprint" and is_equal_approx(hero.rotation.y,PI/2),"Trail keeps Sprint and turns")
 	check(is_equal_approx(player.current_animation_position,expected_trail),"Trail advances Sprint by travel")
+	check(game.world.fx._live.any(func(item): return item.kind=="dust"),"Sprint kicks up boot dust")
+	game.world._process(.4)
+	check(game.world.fx._live.is_empty(),"Sprint dust clears after lifetime")
 
-	# Stop at destination and test rifle vs pistol shooting animations.
+	# Stop at destination and test rifle vs pistol shooting animations and VFX.
 	game.b.boost = 0.0
 	game.b.on_trail = false
 	game.b._hero_goal = game.b.hero
 	game.world.sync(0.0)
-	check(player.current_animation==&"Idle" and not hero._rifle.visible and not hero._pistol.visible,"Return to Idle with weapons hidden")
+	check(player.current_animation==&"Idle" and hero._rifle.visible and hero._pistol.visible,"Return to Idle with carried weapons visible")
 	game.world.impact({"type":"pulse","kind":game.b.HERO,"from":game.b.hero,"to":game.b.hero+Vector2(3.5,0)})
 	game.world.sync(.15)
 	check(player.current_animation==&"ShootRifle" and is_equal_approx(hero.rotation.y,PI/2),"Distant target triggers ShootRifle")
-	check(hero._rifle.visible and not hero._pistol.visible,"Only rifle visible during ShootRifle")
+	check(game.world.fx._live.any(func(item): return item.kind=="shot" and not item.pistol),"Rifle shot spawns muzzle flash and smoke")
 	var mid_shot: float = player.current_animation_position
 	game.world.sync(0.0)
 	check(is_equal_approx(player.current_animation_position,mid_shot),"Pause holds ShootRifle pose")
+	game.world._process(.7)
+	check(game.world.fx._live.is_empty(),"Rifle smoke clears after lifetime")
 	game.world.sync(.8)
-	check(player.current_animation==&"Idle" and not hero._rifle.visible,"ShootRifle returns to Idle and hides rifle")
+	check(player.current_animation==&"Idle","ShootRifle returns to Idle")
 	game.world.impact({"type":"pulse","kind":game.b.HERO,"from":game.b.hero,"to":game.b.hero+Vector2(0,1.6)})
 	game.world.sync(.12)
 	check(player.current_animation==&"ShootPistol" and is_equal_approx(hero.rotation.y,0.0),"Close target triggers ShootPistol")
-	check(hero._pistol.visible and not hero._rifle.visible,"Only pistol visible during ShootPistol")
+	check(game.world.fx._live.any(func(item): return item.kind=="shot" and item.pistol),"Pistol shot spawns muzzle flash and smoke")
+	game.world._process(.5)
+	check(game.world.fx._live.is_empty(),"Pistol smoke clears after lifetime")
 	game.world.sync(.6)
-	check(player.current_animation==&"Idle" and not hero._pistol.visible,"ShootPistol returns to Idle and hides pistol")
+	check(player.current_animation==&"Idle","ShootPistol returns to Idle")
+
+	# Firing while running plays RunShootPistol.
+	game.b.move_hero(game.b.hero + Vector2.LEFT * 6.0)
+	game.world.impact({"type":"pulse","kind":game.b.HERO,"from":game.b.hero,"to":game.b.hero+Vector2(0,3.2)})
+	game.b.tick()
+	game.world.sync(.12)
+	check(player.current_animation==&"RunShootPistol","Attacking while running plays RunShootPistol")
+	game.world._process(.6)
+	game.world.sync(.6)
+	check(player.current_animation==&"Run","Resumes Run after RunShootPistol finishes")
+
+	# Victory celebration plays when map is won.
+	game.b.state = "won"
+	game.world.sync(.5)
+	check(player.current_animation==&"Victory" and hero.celebrating(),"Victory raises rifle when won")
+	game.world.sync(1.5)
+	check(player.current_animation==&"Victory" and not hero.celebrating(),"Victory finishes and holds pose")
 
 	game.load_map(4)
 	hero = game.world.zelimkhan
@@ -92,7 +116,7 @@ func run():
 	game.b.move_hero(game.target)
 	game._process(2.3)
 	check(game.world.ferry.visible and game.b.hero!=game.target,"Crossing the lake")
-	check(hero.player.current_animation==&"Idle" and hero.position.is_equal_approx(game.world.ferry.position),"Stand in the moving boat")
+	check(hero.player.current_animation==&"Boat" and hero.position.is_equal_approx(game.world.ferry.position),"Stand in Boat pose on the moving ferry")
 	game._process(2.0)
 	game.target = Vector2(6.2,1.9)
 	game.b.move_hero(game.target)

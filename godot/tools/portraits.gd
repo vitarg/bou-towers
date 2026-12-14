@@ -50,5 +50,32 @@ func run():
 			quit(1)
 			return
 		model.free()
+
+	# Render Zelimkhan hero portrait from the same animated GLB used in battle.
+	var hero := preload("res://heroes/zelimkhan.glb").instantiate()
+	world.add_child(hero)
+	var player: AnimationPlayer = hero.get_node("AnimationPlayer")
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	player.play(&"Idle", 0.0)
+	player.seek(0.0, true)
+	hero.rotation_degrees.y = -24
+	var hcenter := Vector3(0.0, 1.06, 0.0)
+	world.camera.size = 1.65
+	world.camera.position = hcenter + Vector3(0.0, 0.55, 8.0)
+	world.camera.look_at(hcenter)
+	await process_frame
+	RenderingServer.force_draw()
+	var hframe := root.get_texture().get_image()
+	var hbounds := hframe.get_used_rect()
+	var hside := ceili(maxi(hbounds.size.x, hbounds.size.y) * 1.06)
+	var himage := Image.create_empty(hside, hside, false, hframe.get_format())
+	himage.blit_rect(hframe, hbounds, (himage.get_size() - hbounds.size) / 2)
+	himage.resize(224, 224, Image.INTERPOLATE_LANCZOS)
+	himage.fix_alpha_edges()
+	if himage.save_png("res://icons/hero0.png") != OK:
+		push_error("Не удалось записать res://icons/hero0.png")
+		quit(1)
+		return
+	hero.free()
 	world.free()
 	quit()

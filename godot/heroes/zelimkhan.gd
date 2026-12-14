@@ -6,6 +6,7 @@ const PALETTE_SIZE := 16 # Matches the two arrays in zelimkhan.gdshader.
 const RUN_SPEED := 5.2
 const SPRINT_SPEED := 8.4
 const PISTOL_RANGE := 2.4
+const DUST_STEP := .95
 
 static var _meshes: Dictionary[ArrayMesh, ArrayMesh] = {}
 
@@ -18,6 +19,10 @@ var _shot_clip := &""
 var _shot_time := 0.0
 var _shot_yaw := 0.0
 var _shot_fresh := false
+var _dust_dist := 0.0
+var _dust_side := 1.0
+var _victory_time := -1.0
+var _victory_done := false
 
 static func _supports_palette(mat: StandardMaterial3D, has_colors: bool) -> bool:
 	if not mat or mat.next_pass or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED: return false
@@ -100,13 +105,12 @@ func _init(shadow: CylinderMesh) -> void:
 	add_child(actor)
 	player = actor.get_node("AnimationPlayer")
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	for clip in [&"Idle", &"Run", &"Sprint"]:
+	for clip in [&"Idle", &"Run", &"Sprint", &"Boat"]:
 		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-	for clip in [&"ShootRifle", &"ShootPistol"]:
+	for clip in [&"ShootRifle", &"ShootPistol", &"RunShootPistol", &"Victory"]:
 		player.get_animation(clip).loop_mode = Animation.LOOP_NONE
 	_rifle = actor.find_child("Rifle", true, false)
 	_pistol = actor.find_child("Pistol", true, false)
-	_set_weapon(&"")
 
 	var contact := MeshInstance3D.new()
 	contact.mesh = shadow
@@ -122,47 +126,106 @@ func _init(shadow: CylinderMesh) -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 
-func _set_weapon(clip: StringName) -> void:
-	if _rifle: _rifle.visible = clip == &"ShootRifle"
-	if _pistol: _pistol.visible = clip == &"ShootPistol"
+static func is_pistol_shot(direction: Vector2, boosted: bool, moving := false) -> bool:
+	return moving or boosted or direction.length() <= PISTOL_RANGE
 
-func act(direction: Vector2, boosted: bool) -> void:
+func muzzle_point(direction: Vector2, pistol: bool) -> Vector3:
+	var d := direction.normalized() if direction.length_squared() > 0.0001 else Vector2(sin(rotation.y), cos(rotation.y))
+	var forward := Vector3(d.x, 0.0, d.y)
+	var right := Vector3(-d.y, 0.0, d.x)
+	if pistol:
+		return position + Vector3(0.0, 1.20, 0.0) + forward * .76 + right * .155
+	return position + Vector3(0.0, 1.16, 0.0) + forward * 1.02 + right * .075
+
+func celebrating() -> bool:
+	return visible and player.current_animation == &"Victory" and not _victory_done
+
+func act(direction: Vector2, boosted: bool, moving := false) -> void:
 	if not visible: return
 	if direction != Vector2.ZERO:
 		_shot_yaw = atan2(direction.x, direction.y)
-	_shot_clip = &"ShootPistol" if (boosted or direction.length() <= PISTOL_RANGE) else &"ShootRifle"
+	if moving:
+		_shot_clip = &"RunShootPistol"
+	else:
+		_shot_clip = &"ShootPistol" if is_pistol_shot(direction, boosted, false) else &"ShootRifle"
 	_shot_time = 0.0
 	_shot_fresh = true
 
-func sync(battle, height: float, aboard: bool, delta: float) -> void:
+func sync(battle, height: float, aboard: bool, delta: float, fx = null) -> void:
 	var step: Vector2 = battle.hero - Vector2(position.x,position.z)
 	position = Vector3(battle.hero.x,height,battle.hero.y)
 	visible = battle.hero_kind==0
 	if not visible:
 		_shot_clip = &""
-		_set_weapon(&"")
+		_dust_dist = 0.0
+		_victory_done = false
 		return
 	# Keep the marker on the water as the hull rises and falls.
 	_ring.position.y = .03-height
 	_ring.scale = Vector3(1.95,.2,1.95) if aboard else Vector3(1,.2,1)
-	_rim.albedo_color = Color("efc682") if battle.boost>0 else Color("7df4ab")
+	_rim.albedo_color = Color("efc682") if (battle.boost>0 or battle.state=="won") else Color("7df4ab")
+
+	if battle.state == "won":
+		_shot_clip = &""
+		_shot_fresh = false
+		_dust_dist = 0.0
+		var vlen := player.get_animation(&"Victory").length
+		if _victory_time < 0.0:
+			_victory_time = 0.0
+			_victory_done = false
+			player.play(&"Victory", 0.0)
+		_victory_time = minf(vlen, _victory_time + maxf(0.0, delta))
+		_victory_done = _victory_time >= vlen - 0.001
+		player.seek(minf(_victory_time, maxf(0.0, vlen - 0.002)), true)
+		return
+	_victory_time = -1.0
+	_victory_done = false
+
 	var direction: Vector2 = battle._hero_goal - battle.hero
 	var running := not aboard and direction!=Vector2.ZERO
 	if running:
-		_shot_clip = &""
-		_shot_fresh = false
-		_set_weapon(&"")
-		rotation.y = atan2(direction.x,direction.y)
 		var sprinting: bool = battle.on_trail or (battle.state=="active" and battle.boost>0.0)
+		var moved := step.length()
+		if sprinting and fx and moved > 0.0:
+			_dust_dist += moved
+			if _dust_dist >= DUST_STEP:
+				_dust_dist = fposmod(_dust_dist, DUST_STEP)
+				fx.sprint_dust(battle.hero, direction, _dust_side)
+				_dust_side = -_dust_side
+		elif not sprinting:
+			_dust_dist = 0.0
+
+		if _shot_clip == &"RunShootPistol":
+			rotation.y = _shot_yaw
+			var rate := 1.35 if battle.boost > 0.0 else 1.0
+			var clip_len := player.get_animation(&"RunShootPistol").length
+			if _shot_fresh:
+				_shot_fresh = false
+				player.play(&"RunShootPistol", 0.0)
+			_shot_time += delta * rate
+			if _shot_time < clip_len:
+				player.seek(_shot_time, true)
+				return
+			_shot_clip = &""
+		else:
+			_shot_clip = &""
+			_shot_fresh = false
+
+		rotation.y = atan2(direction.x,direction.y)
 		var clip := &"Sprint" if sprinting else &"Run"
 		if player.current_animation!=clip:
 			player.play(clip,.08)
 		# Measure actual travel so boosts, trail and double speed stay in step.
-		player.advance(step.length()/(SPRINT_SPEED if sprinting else RUN_SPEED))
+		player.advance(moved/(SPRINT_SPEED if sprinting else RUN_SPEED))
 		return
+
+	_dust_dist = 0.0
 	if step!=Vector2.ZERO:
 		rotation.y = atan2(step.x,step.y)
 	if _shot_clip != &"":
+		if _shot_clip == &"RunShootPistol":
+			_shot_clip = &"ShootPistol"
+			_shot_fresh = true
 		rotation.y = _shot_yaw
 		var rate := 1.45 if battle.boost > 0.0 else 1.0
 		var clip_len := player.get_animation(_shot_clip).length
@@ -171,11 +234,11 @@ func sync(battle, height: float, aboard: bool, delta: float) -> void:
 			player.play(_shot_clip, 0.0)
 		_shot_time += delta * rate
 		if _shot_time < clip_len:
-			_set_weapon(_shot_clip)
 			player.seek(_shot_time, true)
 			return
 		_shot_clip = &""
-	_set_weapon(&"")
-	if player.current_animation!=&"Idle":
-		player.play(&"Idle",.08)
+
+	var rest_clip := &"Boat" if aboard else &"Idle"
+	if player.current_animation!=rest_clip:
+		player.play(rest_clip,.10)
 	player.advance(delta)

@@ -6,6 +6,7 @@ const TEAL = Color("08705c")
 const VIOLET = Color("77479e")
 const AMBER = Color("ffdb79")
 const COPPER = Color("993f16")
+const ZELIMKHAN_PORTRAIT = preload("res://icons/hero0.png")
 const HEROES = [
 	{"name":"hero","skills":["boost","jump"],"aim":"move","ink":TEAL,"mark":MINT},
 	{"name":"leyla","skills":["post","mist"],"aim":"mistPoint","ink":VIOLET,"mark":LILAC},
@@ -149,12 +150,25 @@ func skill_glyph(p, key, color):
 				draw_line(p+Vector2(i*11,-11),p+Vector2(i*11,12),color,4,true)
 				draw_line(p+Vector2(-17,i*5),p+Vector2(17,i*5),color,4,true)
 
+func hero_badge(p, kind, scale_by=1.0):
+	if kind != 0:
+		standard(p, kind, scale_by)
+		return
+	var center = p + Vector2(10, -24) * scale_by
+	var radius = 34 * scale_by
+	draw_circle(center, radius + 3 * scale_by, INK)
+	draw_circle(center, radius, Color("0b3634"))
+	draw_arc(center, radius, 0, TAU, 48, GOLD, 2.5 * scale_by, true)
+	draw_arc(center, radius - 2.5 * scale_by, 0, TAU, 48, MINT, 1.5 * scale_by, true)
+	var icon_size = 70 * scale_by
+	draw_texture_rect(ZELIMKHAN_PORTRAIT, Rect2(center - Vector2(icon_size * .5, icon_size * .54), Vector2(icon_size, icon_size)), false)
+
 func skills(b):
 	var c = Vector2(size.x/2+47,size.y-63)
 	if b.wave==1 and b.state=="ready":
 		hits.heroes = Rect2(c-Vector2(181,39),Vector2(362,78))
 		panel(hits.heroes)
-		standard(c+Vector2(-126,16),b.hero_kind,.77)
+		hero_badge(c+Vector2(-126,16),b.hero_kind,.77)
 		label(c-Vector2(0,15),t(HEROES[b.hero_kind].name),22,CREAM,211,true)
 		label(c+Vector2(0,15),t("heroes"),18,GOLD,211)
 		play_mark(c+Vector2(139,0),GOLD)
@@ -189,7 +203,7 @@ func hero_select(b):
 		var locked = not b.hero_unlocked(kind,game.completed)
 		var selected = kind==b.hero_kind
 		panel(Rect2(pt-Vector2(187,182),Vector2(374,364)),false,SLATE)
-		standard(pt+Vector2(-120,-101),kind,.96)
+		hero_badge(pt+Vector2(-120,-101),kind,.96)
 		label(pt+Vector2(21,-122),t(entry.name),29,entry.mark,236,true)
 		for j in 2:
 			var key = entry.skills[j]

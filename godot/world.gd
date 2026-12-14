@@ -156,7 +156,13 @@ func impact(event: Dictionary) -> void:
 	if event.type=="pulse":
 		if event.kind==battle.HERO:
 			if zelimkhan and battle.hero_kind==0:
-				zelimkhan.act(event.to-event.from,battle.boost>0.0)
+				var dir: Vector2 = event.to - event.from
+				var boosted: bool = battle.boost > 0.0
+				var aboard := ferry!=null and ferry.visible
+				var moving: bool = not aboard and not battle.hero.is_equal_approx(battle._hero_goal)
+				var pistol := Zelimkhan.is_pistol_shot(dir, boosted, moving)
+				zelimkhan.act(dir, boosted, moving)
+				fx.gunshot(zelimkhan.muzzle_point(dir, pistol), ground(event.to, .95), pistol)
 		elif crews.has(event.from):
 			origin = crews[event.from].act(_clock,event.to-event.from)
 		else:
@@ -182,7 +188,7 @@ func sync_hero(delta := 0.0) -> void:
 	if not zelimkhan: return
 	if ferry: _sync_ferry()
 	var aboard := ferry!=null and ferry.visible
-	zelimkhan.sync(battle,ferry.position.y if aboard else .014,aboard,delta)
+	zelimkhan.sync(battle,ferry.position.y if aboard else .014,aboard,delta,fx)
 
 func sync(delta := 0.0):
 	sync_hero(delta)

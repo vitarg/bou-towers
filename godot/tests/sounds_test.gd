@@ -30,13 +30,23 @@ func run():
 	mixer.play_fx("boss")
 	check(mixer._next_ms.is_empty(), "Mute blocks battle sounds")
 	mixer.set_muted(false)
+	for key in ["rifle", "pistol"]:
+		var clip: AudioStreamWAV = Mixer.CUES[key][0]
+		check(clip.loop_mode==AudioStreamWAV.LOOP_DISABLED, "Non-looping firearm cue "+key)
+		check(clip.get_length()>0.15 and clip.get_length()<0.6, "Short firearm cue "+key)
+		check(not sources.has(clip), "Distinct firearm cue "+key)
+		sources.append(clip)
 	mixer.play_fx("boost")
 	mixer.play_fx("boost")
 	mixer.play_fx("jump")
 	mixer.play_fx("pulse1")
+	mixer.play_fx("rifle")
+	mixer.play_fx("pistol")
 	check(mixer._pool[0].stream==Mixer.CUES.boost[0] and mixer._pool[1].stream==Mixer.CUES.jump[0],
 			"Debounce one skill without blocking the other")
 	check(mixer._pool[3].volume_db < Mixer.CUES.pulse1[1], "Soften pulses around a skill")
+	check(mixer._pool[4].stream==Mixer.CUES.rifle[0] and mixer._pool[5].stream==Mixer.CUES.pistol[0],
+			"Firearm cues play independently of tower pulse debounce")
 	mixer.set_muted(true)
 	for stage in range(2,Battle.STAGE_COUNT):
 		var b := Battle.new(stage)

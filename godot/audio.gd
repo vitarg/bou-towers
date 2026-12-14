@@ -22,6 +22,8 @@ const CUES := {
 	"pulse1": [preload("res://sounds/pulse1.wav"), -13.0, 175],
 	"pulse2": [preload("res://sounds/pulse2.wav"), -11.0, 210],
 	"pulse3": [preload("res://sounds/pulse3.wav"), -16.0, 200],
+	"rifle": [preload("res://sounds/rifle.wav"), -11.5, 190],
+	"pistol": [preload("res://sounds/pistol.wav"), -12.5, 145],
 	"hit": [preload("res://sounds/hit.wav"), -10.0, 140],
 	"leak": [preload("res://sounds/leak.wav"), -5.0, 330],
 	"wave": [preload("res://sounds/wave.wav"), -5.0, 600],
@@ -133,7 +135,7 @@ func play_fx(id: String, pan: float = 0.0) -> void:
 	if pulse and now < _next_ms.get("pulse", 0):
 		return
 	# Reserve the first three voices for purchases, notifications and results.
-	var ambient := pulse or id in ["hit", "finch", "twig"]
+	var ambient := pulse or id in ["rifle", "pistol", "hit", "finch", "twig"]
 	for i in range(3 if ambient else 0, VOICES):
 		var voice := _pool[i]
 		if voice.playing:

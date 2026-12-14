@@ -593,7 +593,8 @@ func shortcut(e: InputEventKey):
 
 func _process(delta):
 	hud.hold_preview(delta)
-	var still: bool = campaign or b.paused or dialog!="" or portrait() or b.state in ["won","lost"]
+	var won_anim: bool = not campaign and dialog=="" and not portrait() and b.state=="won" and level>0 and world.zelimkhan!=null and world.zelimkhan.visible and (world.zelimkhan.player.current_animation!=&"Victory" or world.zelimkhan.celebrating())
+	var still: bool = campaign or b.paused or dialog!="" or portrait() or (b.state in ["won","lost"] and not won_anim)
 	world.set_process(not still)
 	# Skip identical frames. Input, tweens and HUD changes still trigger a draw.
 	if OS.low_processor_usage_mode != still:
@@ -606,15 +607,21 @@ func _process(delta):
 			timeout = 5.0
 			hud.queue_redraw()
 	if not advance(delta):
-		# Idle is still visible between waves when the simulation has no ticks.
-		if not still and level>0: world.sync_hero(delta * speed)
+		# Idle, Boat and Victory stay animated when the simulation has no ticks.
+		if not still and level>0: world.sync_hero(delta * (1.0 if b.state=="won" else speed))
 		return
 	for event in b.events:
 		if event.type == "boss":
 			sound("boss", event.pos.x/32.0)
 			continue
 		world.impact(event)
-		if event.type=="pulse": sound("pulse%d"%event.kind,event.from.x/16.0)
+		if event.type=="pulse":
+			var cue := "pulse%d"%event.kind
+			if event.kind==Battle.HERO and b.hero_kind==0:
+				var aboard: bool = world.ferry!=null and world.ferry.visible
+				var moving: bool = not aboard and not b.hero.is_equal_approx(b._hero_goal)
+				cue = "pistol" if World.Zelimkhan.is_pistol_shot(event.to-event.from,b.boost>0.0,moving) else "rifle"
+			sound(cue,event.from.x/16.0)
 		else: sound("hit" if event.type=="kill" else "leak",event.pos.x/16.0)
 	b.events.clear()
 	world.sync(delta * speed)
