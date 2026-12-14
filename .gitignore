@@ -6,3 +6,5 @@ dist/
 .vercel/
 bou-towers.zip
 .env*
+*.blend[0-9]*
+__pycache__/
