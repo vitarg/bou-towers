@@ -18,7 +18,9 @@ function mockCanvas(t) {
 test('На всех картах нормали совпадают с Three.js, а на паузе пена не обновляется', t => {
   mockCanvas(t)
   for (const index of maps.keys()) {
-    const {scene, stream} = landscape(new Battle(index))
+    const {scene, stream, yard} = landscape(new Battle(index))
+    assert.equal(!!yard,index===0)
+    assert.equal(!!scene.getObjectByName('villager'),index===0)
     const layers = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
     assert.ok(layers.length)
     for (const {geometry, material} of layers) {
@@ -39,6 +41,50 @@ test('На всех картах нормали совпадают с Three.js, 
     stream(1/60)
     assert.equal(foam.instanceMatrix.version, version + 1)
   }
+})
+
+test('Житель спускается по ступеням, набирает воду и возвращается, не задевая кувшины', t => {
+  mockCanvas(t)
+  const {scene,yard} = landscape(new Battle(0))
+  const person = scene.getObjectByName('villager').parent
+  const jug = person.getObjectByName('water-jug')
+  const water = jug.getObjectByName('jug-water')
+  const held = new Vector3()
+  yard(0)
+  assert.equal(person.visible,false)
+  for (let frame=60; frame<=900; frame++) {
+    yard(frame/60)
+    const {x,y,z} = person.position
+    assert.ok(x > -1.9 && x < 0 && z < 1.25)
+    assert.ok(Math.hypot(x+.44,z-1.698) > .51)
+    for (const [px,pz] of [[.078,1.8],[-.925,1.665],[.328,.549]]) {
+      assert.ok(Math.hypot(x-px,z-pz) > .3)
+    }
+    if (z > 0 && z < .99) {
+      const step = Math.round((.89-z)/.195)
+      assert.ok(Math.abs(y-(.127+.093*step)) < .05)
+    }
+  }
+  yard(6.5)
+  const stop = person.position.clone()
+  assert.ok(person.visible && !water.visible)
+  assert.ok(Math.hypot(stop.x+.44,stop.z-1.698) < .55)
+  yard(7.4)
+  jug.getWorldPosition(held)
+  assert.ok(held.y < .54 && jug.rotation.x > 1)
+  yard(8.3)
+  assert.deepEqual(person.position,stop)
+  assert.ok(water.visible && jug.getWorldPosition(held).y > .55)
+  yard(14.5)
+  assert.ok(person.position.x < -1.5 && person.position.z < -.8)
+  yard(17)
+  assert.equal(person.visible,false)
+  assert.equal(yard(18),false)
+  yard(26+6.5)
+  assert.deepEqual(person.position,stop)
+  assert.equal(water.visible,false)
+  yard(0)
+  assert.equal(person.visible,false)
 })
 
 test('На слиянии дорог обочина не перекрывает середину ни одного маршрута', t => {

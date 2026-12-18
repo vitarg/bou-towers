@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createWatchtower } from './towers.js'
+import { createVillager } from './units.js'
 
 const cube = new THREE.BoxGeometry().toNonIndexed()
 const round = new THREE.CylinderGeometry(.5, .5, 1, 8).toNonIndexed()
@@ -8,10 +9,46 @@ const facet = new THREE.DodecahedronGeometry(.5)
 const stone = [0xac9677, 0xc3ac88, 0xd7bf99, 0xbca789, 0xd8c6a9]
 const oak = 0x78492b, beam = 0x523321, teal = 0x23726a
 
-// The tower, terraces and lanes use the same local coordinates on every map.
-export function createVillage(seed = 0) {
+function waterTrip(root, door) {
+  const person = createVillager()
+  // The scenery is disposed on map changes. Keep the fighters' material separate.
+  person.root.traverse(node => { if (node.isMesh) node.material = door.material })
+  root.add(person.root)
+  // Follow the landing behind the washing, then the centres of the six treads.
+  const path = new THREE.CatmullRomCurve3([
+    [-1.66, -1.16], [-1.62, -.4], [-1.49, -.126], [-1.18, -.085],
+    [-.64, -.085], [-.412, -.041], [-.368, .217], [-.44, .96], [-.44, 1.174],
+  ].map(([x,z]) => new THREE.Vector3(x,0,z)))
+  const { clamp, smoothstep } = THREE.MathUtils
+  const tangent = new THREE.Vector3()
+  return time => {
+    const t = time % 26
+    const leg = Math.min(t, 16 - t)
+    if (leg <= .25 && !person.root.visible && !door.rotation.y) return false
+    door.rotation.y = -1.45 * smoothstep(leg,.25,.95) * (1-smoothstep(leg,2.1,2.8))
+    person.root.visible = leg >= 1
+    if (!person.root.visible) return true
+    const progress = clamp((leg-1)/5.5,0,1)
+    const pos = path.getPointAt(progress,person.root.position)
+    path.getTangentAt(progress,tangent)
+    const slope = .093/.195
+    pos.y = clamp(.592 - (pos.z+.085)*slope, .037,.595)
+    const turn = smoothstep(t,8.35,9.42)
+    person.root.rotation.y = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
+    const walking = 1-smoothstep(leg,6.2,6.5)
+    const lift = smoothstep(leg,5.45,6.18)
+    const dip = smoothstep(t,6.6,7.25)*(1-smoothstep(t,7.5,8.15))
+    const incline = pos.z > -.085 && pos.z < 1.085 ? (turn ? slope : -slope) : 0
+    person.animate((t-1)*Math.PI*18/5.5,walking,incline,lift,dip,t>=7.35)
+    return true
+  }
+}
+
+export function createVillage(seed = 0, inhabited = false) {
   const root = new THREE.Group()
   const parts = [], chimneys = []
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })
+  let door
   let state = 7427 + seed
   const random = () => (state = Math.imul(1664525, state) + 1013904223 >>> 0) / 4294967296
   const pick = colors => colors[Math.floor(random() * colors.length)]
@@ -109,9 +146,18 @@ export function createVillage(seed = 0) {
     }
 
     const doorX = doorSide * width * .21
-    box(beam, doorX, .37, front + .015, .42, .75, .052)
+    const opens = inhabited && x < 0
+    box(opens ? 0x251d19 : beam, doorX, .37, front + .015, .42, .75, .052)
+    const start = parts.length
     for (let i = -2; i <= 2; i++) box(oak, doorX + i * .067, .34, front + .047, .062, .68, .035)
     for (const h of [.11, .59]) box(beam, doorX, h, front + .069, .33, .044, .017)
+    if (opens) {
+      door = new THREE.Mesh(mergeGeometries(parts.splice(start)),material)
+      door.position.set(doorX-.164,0,front+.047).applyMatrix4(frame)
+      door.geometry.translate(-door.position.x,-door.position.y,-door.position.z)
+      door.castShadow = door.receiveShadow = true
+      root.add(door)
+    }
     box(oak, doorX, .767, front + .04, .52, .083, .109)
     box(0x302721, -doorX, .53, front + .008, .29, .306, .048)
     box(oak, -doorX, .53, front + .04, .033, .3, .046)
@@ -149,7 +195,9 @@ export function createVillage(seed = 0) {
     part(round, 0xd0b48d, x, .034, z, .496, .029, .289, 0, random(), 0)
   }
   box(0xa58967, 0, .277, -1.375, 5.85, .635, 2.42)
-  wall(-2.87, -.2, -.72, -.2, 0, .6, 4)
+  // Leave room between the upper house and the parapet to reach the stairs.
+  const parapet = inhabited ? .14 : -.2
+  wall(-2.87, parapet, -.72, parapet, 0, .6, 4)
   wall(.17, -.2, 2.84, -.2, 0, .6, 4)
   for (let i = 0; i < 6; i++) {
     const height = .127 + .093 * i
@@ -160,7 +208,7 @@ export function createVillage(seed = 0) {
   tower.position.set(-.108, .775, -1.377)
   tower.rotation.y = .076
   root.add(tower)
-  house(-2.02, .597, -1.33, .072, 1.54, 1.61, 1.83, 0xc4a67f, 1)
+  house(-2.02, .597, inhabited ? -1.66 : -1.33, .072, 1.54, 1.61, 1.83, 0xc4a67f, 1)
   house(1.995, .597, -1.493, -.073, 1.57, 1.61, 2.09, 0xd4b997, -1)
   box(0x96826b, 1.66, .109, .753, 2.32, .208, 1.784)
   house(1.65, .21, .733, -.064, 2.042, 1.442, 1.285, 0xe0c29a, -1)
@@ -190,9 +238,10 @@ export function createVillage(seed = 0) {
   part(round, 0x9f886b, -.44, .208, 1.698, .731, .349, .731)
   part(round, 0xc3ac89, -.44, .389, 1.698, .823, .108, .823)
   part(round, 0x2d3e3a, -.44, .45, 1.698, .578, .017, .578)
-  for (const x of [-.769, -.111]) box(beam, x, .779, 1.698, .065, .739, .062)
-  box(oak, -.44, 1.116, 1.698, .922, .088, .091)
-  box(beam, -.44, .757, 1.698, .025, .686, .025)
+  const rise = inhabited ? .14 : 0
+  for (const x of [-.769, -.111]) box(beam, x, .779 + rise/2, 1.698, .065, .739 + rise, .062)
+  box(oak, -.44, 1.116 + rise, 1.698, .922, .088, .091)
+  box(beam, inhabited ? -.632 : -.44, .757 + rise/2, 1.698, .025, .686 + rise, .025)
   for (const [x, z] of [[.078, 1.8], [-.925, 1.665], [2.529, 2.011], [.328, .549]]) {
     part(facet, 0xb56137, x, .177, z, .242, .318, .24)
     part(round, 0xca754a, x, .314, z, .164, .071, .164)
@@ -206,10 +255,9 @@ export function createVillage(seed = 0) {
         .594, .579, .623, random(), random())
     }
   }
-  const village = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({
-    vertexColors: true, flatShading: true, roughness: 1,
-  }))
+  if (inhabited) box(0xa58967, -1.79, .277, -.06, 2.14, .635, .28)
+  const village = new THREE.Mesh(mergeGeometries(parts), material)
   village.castShadow = village.receiveShadow = true
   root.add(village)
-  return { root, chimneys }
+  return { root, chimneys, yard: door && waterTrip(root, door) }
 }

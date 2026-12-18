@@ -565,7 +565,7 @@ export function landscape(battle) {
   trees.mesh(scene,solid)
   details.mesh(scene,solid)
   water.mesh(scene,new T.MeshPhongMaterial({...settings,shininess:30,specular:0x538891}),false)
-  const village=createVillage(2+index)
+  const village=createVillage(2+index,index===0)
   village.root.scale.x=Math.sign(vx)
   village.root.position.set(vx,0,vz)
   scene.add(village.root)
@@ -586,5 +586,5 @@ export function landscape(battle) {
     if (d<1.08) return groundY(x,z,b)
     return max(waterY+.08,height(x,z,b,d)+.04)
   }
-  return {scene, stream, chimneys, heroY, groundY}
+  return {scene, stream, chimneys, heroY, groundY, yard:village.yard}
 }

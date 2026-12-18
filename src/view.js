@@ -357,7 +357,8 @@ export class View {
     const {b}=this
     const dt=time-b.time
     this.land.stream(time)
-    if(this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
+    const yardMoved=this.land.yard?.(time)
+    if(yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
     for(const [i,person] of allies.entries()) {

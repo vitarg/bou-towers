@@ -145,6 +145,60 @@ function stride(upper, lower, a, b, down, forward, sign) {
   lower.rotation.x = angle;
 }
 
+// A shorter, unarmed figure for the village. Both hands hold the same jug.
+export function createVillager() {
+  const root = group(), cloth = 0x167771, sash = 0xe7a342;
+  const body = part(root,'villager',[0,.25,0],p => {
+    p.taper(cloth,[0,.099,0],.083,.112,.215,.78);
+    p.taper(cloth,[0,-.025,0],.118,.085,.133,.82);
+    p.taper(sash,[0,.029,0],.092,.096,.033,.82);
+  });
+  const head = part(body,'villager-head',[0,.202,0],p => {
+    p.taper(skin,[0,.065,.008],.059,.075,.126,.94);
+    p.oval(hair,[0,.076,-.039],[.077,.083,.051]);
+    p.taper(ivory,[0,.143,0],.094,.09,.063);
+    p.oval(ivory,[0,.171,0],[.091,.039,.09]);
+  });
+  const arms = part(body,'villager-arms',[0,.186,0],p => {
+    for (const s of [-1,1]) {
+      p.link(cloth,[s*.089,0,0],[s*.121,-.128,.034],.044,.037);
+      p.link(cloth,[s*.121,-.128,.034],[s*.083,-.155,.18],.037,.029);
+      p.oval(skin,[s*.083,-.155,.18],[.031,.037,.036]);
+    }
+  });
+  const jug = part(arms,'water-jug',[0,-.155,.18],p => {
+    p.taper(0xb55227,[0,-.037,0],.055,.084,.093);
+    p.taper(0xd77435,[0,.035,0],.084,.049,.058);
+    p.taper(0xffcb71,[0,.067,0],.057,.059,.02);
+    p.taper(0x502719,[0,.078,0],.044,.044,.004);
+  });
+  const water = part(jug,'jug-water',[0,.081,0],p => p.taper(0x55bdb9,[0,0,0],.042,.042,.004));
+  const legs = [-1,1].map(s => {
+    const thigh = part(root,'villager-thigh',[s*.048,.25,0],p => p.taper(cloth,[0,-.06,0],.034,.046,.128));
+    const calf = part(thigh,'villager-calf',[0,-.119,0],p => {
+      p.taper(boot,[0,-.055,0],.027,.04,.119);
+      p.box(boot,[0,-.106,.013],[.065,.047,.096]);
+    });
+    return { s, thigh, calf };
+  });
+  function animate(phase, walking, slope, lift, dip, full) {
+    const wave = Math.sin(phase)*walking;
+    body.position.y = .248 - .014*wave*wave;
+    body.rotation.x = .055*walking + .52*dip;
+    head.rotation.x = -.36*dip;
+    arms.rotation.x = -1.12*lift - .46*dip;
+    jug.rotation.x = -body.rotation.x - arms.rotation.x + 1.94*dip;
+    water.visible = full;
+    for (const {s,thigh,calf} of legs) {
+      const swing = Math.max(0,s*Math.cos(phase))*walking;
+      const z = .097*s*wave;
+      thigh.position.y = body.position.y;
+      stride(thigh,calf,.119,.106,body.position.y-.023-.058*swing-z*slope,z,1);
+    }
+  }
+  return { root, animate };
+}
+
 function infantry(parent, kind) {
   const guard = kind === 'guard';
   if (guard) parent.scale.set(1.13,1.055,1.13);
