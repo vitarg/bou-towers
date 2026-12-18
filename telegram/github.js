@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { maxItems, safeEntry, safeField } from './guard.js'
 
 // The standalone bot runs outside the game checkout.
 function anchor(title) {
@@ -48,7 +49,8 @@ async function catalog(key, api) {
     if (blob.text.includes(marker)) return null
     const kind = name === 'bugs' ? 'bug' : 'idea'
     for (const [, title] of blob.text.matchAll(/^## (.+)$/gm)) {
-      titles[kind].push(title.trim())
+      // Old headings are also untrusted input. Keep exact deduplication local.
+      if (safeField('title', title)) titles[kind].push(title.trim())
       const slug = anchor(title)
       if (!links[kind].has(slug)) links[kind].set(slug, url(path, slug))
     }
@@ -74,9 +76,12 @@ function section({ kind, title, description, check, expected }, marker) {
 
 export async function publish(entries, key, api = github) {
   if (!Array.isArray(entries) || !entries.length) throw new Error('Нет записей')
-  for (const { kind, topic } of entries) {
+  if (entries.length > maxItems) throw new Error('Слишком много записей')
+  for (const entry of entries) {
+    const { kind, topic } = entry
     if (kind !== 'idea' && kind !== 'bug') throw new Error('Неизвестный тип записи')
     if (!topics.includes(topic)) throw new Error('Неизвестная тема')
+    if (!safeEntry(entry)) throw new Error('Недопустимый текст записи')
   }
 
   let snapshot = await catalog(key, api)

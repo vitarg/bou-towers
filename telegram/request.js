@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { privateData, refusal, unsafeText } from './guard.js'
 
 function help(username) {
   return { error: `Напишите /save@${username} и текст или ответьте на сообщение командой «@${username} сохрани». Разберу идеи и ошибки по отдельности. Для одного типа есть /idea@${username} и /bug@${username}. Записи сразу попадут в открытый репозиторий на GitHub.` }
@@ -21,14 +22,6 @@ function command(input, username) {
   return save ? { kind: 'auto', text: body.slice(save[0].length) } : null
 }
 
-export function privateData(text, message) {
-  const entities = message?.entities ?? message?.caption_entities ?? []
-  return entities.some(entity => ['phone_number', 'email', 'text_mention'].includes(entity.type))
-    || /@\w+|\b(?:t\.me|telegram\.(?:me|dog))(?=\/|\?|$)|tg:\/\//i.test(text)
-    || /(?:\d[\s()+.-]*){7,}/.test(text)
-    || /\d{5,}:[\w-]{15,}|[\w-]{32,}|(?:token|токен|пароль|password|api[_ -]?key|bearer)\s*[:= ]\s*\S+/iu.test(text)
-}
-
 export function parseRequest(message, { chatId, username }) {
   if (message?.chat?.id !== chatId || !['group', 'supergroup'].includes(message.chat.type)
     || message.from?.is_bot !== false || message.sender_chat || message.via_bot
@@ -49,6 +42,7 @@ export function parseRequest(message, { chatId, username }) {
   if (privateData(text, message) || privateData(reply, source)) {
     return { error: 'Уберите контакты, ссылки на Telegram, пароли и токены из обоих сообщений.' }
   }
+  if (unsafeText(text + '\n' + reply) || (reply && unsafeText(reply + '\n' + text))) return { error: refusal }
 
   const key = createHash('sha256').update(chatId + ':' + kind + ':' + id).digest('hex').slice(0, 32)
   return { kind, text, reply, key }

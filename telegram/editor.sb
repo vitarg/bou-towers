@@ -1,0 +1,27 @@
+;; Second boundary around the native CLI, independent of the model's tools.
+(version 1)
+(allow default)
+(deny process-fork appleevent-send)
+(deny process-exec)
+(allow process-exec (literal (param "CLI")))
+(deny mach-lookup
+  (global-name "com.apple.windowserver.active")
+  (global-name "com.apple.pasteboard.1"))
+
+;; The CLI needs its own login, lock files and runtime state. No access to
+;; the Telegram connection, GitHub credentials, project or personal documents.
+(deny file-read* (subpath (param "HOME")))
+(deny file-write* (subpath "/"))
+(allow file-read* file-write* (subpath (param "CX")))
+(allow file-read* (literal (param "CLI")))
+(deny file-write*
+  (subpath (string-append (param "CX") "/packages"))
+  (subpath (string-append (param "CX") "/rules"))
+  (subpath (string-append (param "CX") "/plugins")))
+(deny file-read* file-write*
+  (subpath (string-append (param "CX") "/memories"))
+  (subpath (string-append (param "CX") "/sessions"))
+  (subpath (string-append (param "CX") "/worktrees"))
+  (subpath (string-append (param "CX") "/skills"))
+  (literal (string-append (param "CX") "/AGENTS.md"))
+  (literal (string-append (param "CX") "/config.toml")))

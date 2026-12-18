@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { bindGroup, runBot, telegram } from './bot.js'
 
 process.umask(0o077)
@@ -31,9 +32,12 @@ function unload() {
   if (loaded()) command('/bin/launchctl', ['bootout', service])
 }
 
-function install() {
+async function install() {
   const bin = name => dirname(command('/usr/bin/which', [name]))
-  const path = [bin('codex'), bin('gh'), dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':')
+  // npm may prepend a JavaScript wrapper. The sandbox only allows the native CLI.
+  const standalone = join(home, '.local/bin')
+  const codex = existsSync(join(standalone, 'codex')) ? standalone : bin('codex')
+  const path = [codex, bin('gh'), dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':')
   mkdirSync(directory, { recursive: true })
   mkdirSync(dirname(plist), { recursive: true })
   const entry = join(directory, 'mac.js')
@@ -47,9 +51,9 @@ function install() {
   }
   const xml = command('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', '--', '-'], JSON.stringify(agent))
   // Avoid racing bootout and bootstrap when only the bot's code changed.
-  const restart = loaded() && existsSync(plist) && readFileSync(plist, 'utf8') === xml
-  if (!restart) unload()
-  for (const file of ['bot.js', 'codex.js', 'github.js', 'request.js', 'mac.js']) {
+  const active = Boolean(loaded())
+  const restart = active && existsSync(plist) && readFileSync(plist, 'utf8') === xml
+  for (const file of ['bot.js', 'codex.js', 'editor.sb', 'github.js', 'guard.js', 'request.js', 'mac.js']) {
     copyFileSync(join(import.meta.dirname, file), join(directory, file))
   }
   writeFileSync(join(directory, 'package.json'), '{"type":"module"}\n')
@@ -58,8 +62,18 @@ function install() {
   if (restart) {
     command('/bin/launchctl', ['kickstart', '-k', service])
   } else {
+    if (active) unload()
     writeFileSync(plist, xml)
-    command('/bin/launchctl', ['bootstrap', domain, plist])
+    // A changed Node path needs a new registration. bootout can finish asynchronously.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        command('/bin/launchctl', ['bootstrap', domain, plist])
+        break
+      } catch (error) {
+        if (!active || attempt >= 5) throw error
+        await sleep(500)
+      }
+    }
   }
   console.log('Автозапуск установлен.', existsSync(config) ? 'Группа уже подключена.' : 'Для подключения откройте ' + connectScript)
 }
@@ -96,7 +110,7 @@ try {
     case 'run':
       if (existsSync(config)) await runBot(JSON.parse(readFileSync(config, 'utf8')))
       break
-    case 'install': install(); break
+    case 'install': await install(); break
     case 'connect': await connect(); break
     case 'status': {
       const state = loaded()
