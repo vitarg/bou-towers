@@ -166,10 +166,6 @@ function heroMarkers(view,ui) {
       outline(color)
     }
   }
-  const [x,y]=point(h)
-  c.beginPath()
-  c.ellipse(x,y,15*size,8*size,0,0,TAU)
-  outline(h.support?gold:color,2.4)
   // In portrait the far post can be directly behind Leyla's banner.
   if(ui.previewWatch) {
     const r=clampSize(view.scale*.45,9,21)

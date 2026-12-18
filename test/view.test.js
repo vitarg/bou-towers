@@ -10,7 +10,7 @@ import { View } from '../src/view.js'
 // Use the real animations and instance buffers without creating a WebGL context.
 function scene() {
   const view=Object.assign(Object.create(View.prototype),{
-    renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, area:{},
+    renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, area:{}, scale:32,
     land:{stream(){},groundY:()=>0,heroY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
     allies:[], heroes:{leyla:createHero('leyla')}, fx:[], buildings:[],
@@ -21,6 +21,30 @@ function scene() {
   b.start()
   return view
 }
+
+test('Круг остаётся в плоскости земли под ногами героя между шагами и при смене масштаба',()=>{
+  const view=scene(), {b}=view
+  view.land.heroY=x=>.2+x*.05
+  b.tick()
+  for(const scale of [18,100]) {
+    view.scale=scale
+    view.render(null,step/2)
+    const ring=view.heroRing
+    assert.ok(ring?.parent)
+    assert.deepEqual(ring.position,view.position(b.hero))
+    assert.ok(ring.position.x>b.hero.x)
+    assert.ok(ring.renderOrder<view.allies[0].root.renderOrder)
+    ring.updateMatrixWorld()
+    const edge=new Vector3()
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4
+      edge.set(Math.cos(a),Math.sin(a),0).applyMatrix4(ring.matrixWorld)
+      assert.ok(Math.abs(edge.y-ring.position.y)<1e-8)
+      assert.ok(Math.abs(dist(edge,ring.position)-ring.scale.x)<1e-8)
+    }
+    assert.ok(ring.scale.x*scale>=12)
+  }
+})
 
 test('Поиск героя сохраняет масштаб, движение и время умений при обеих ориентациях камеры',()=>{
   const view=scene(), {b}=view

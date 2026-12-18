@@ -6,7 +6,7 @@ import { createTower } from './towers.js'
 import { createUnit, createHero } from './units.js'
 import { dist } from './battle.js'
 import { Instances } from './instances.js'
-import { units, heroKinds } from './campaign.js'
+import { units, heroes, heroKinds } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
 const clamp=(n,a,b)=>min(b,max(a,n))
@@ -48,6 +48,20 @@ function foundations(pads) {
   for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,0,z))
   obj.castShadow=obj.receiveShadow=true
   return obj
+}
+
+function heroRing() {
+  const segments=80, band=segments*6
+  const geometry=new T.RingGeometry(.7,1,segments,4)
+  geometry.addGroup(0,band,0)
+  geometry.addGroup(band,2*band,1)
+  geometry.addGroup(3*band,band,0)
+  // Draw over uneven terrain but before the boots, without cutting into either.
+  const rim=new T.MeshBasicMaterial({color:0x102324,depthTest:false,depthWrite:false,fog:false})
+  const ring=new T.Mesh(geometry,[rim,rim.clone()])
+  ring.rotation.x=-PI/2
+  ring.renderOrder=-1
+  return ring
 }
 
 function disposeScenery(group) {
@@ -144,6 +158,7 @@ export class View {
         disposeScenery(this.land.scene)
       }
       this.land=landscape(battle)
+      this.land.scene.renderOrder=-2
       this.land.scene.add(foundations(battle.pads))
       this.scene.add(this.land.scene)
     }
@@ -359,6 +374,7 @@ export class View {
         model.kind=kind
         model.root.scale.setScalar(1.34)
         this.actors.add(model.root)
+        if(i===0) this.actors.add(this.heroRing ??= heroRing())
         this.renderer.shadowMap.needsUpdate=true
       }
       let {x,z}=person
@@ -406,6 +422,10 @@ export class View {
     }
     const time=this.b.time+elapsed
     if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
+    const hero=this.b.hero
+    this.heroRing.position.copy(this.position(hero))
+    this.heroRing.scale.setScalar(max(.56,13/this.scale))
+    this.heroRing.material[1].color.set(hero.support?'#ffe19b':heroes[hero.kind].color)
     this.renderer.render(this.scene,this.camera)
     this.ctx.clearRect(0,0,this.w,this.h)
   }
