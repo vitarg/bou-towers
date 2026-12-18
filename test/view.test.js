@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group } from 'three'
+import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
 import { units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
@@ -13,7 +13,7 @@ function scene() {
     renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, area:{},
     land:{stream(){},groundY:()=>0,heroY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
-    allies:[], heroes:{leyla:createHero('leyla')}, fx:[],
+    allies:[], heroes:{leyla:createHero('leyla')}, fx:[], buildings:[],
   })
   const b=view.b=new Battle(0,(type,data)=>view.event(type,data))
   b.selectHero('leyla',1)
@@ -21,6 +21,51 @@ function scene() {
   b.start()
   return view
 }
+
+test('Поиск героя сохраняет масштаб, движение и время умений при обеих ориентациях камеры',()=>{
+  const view=scene(), {b}=view
+  b.useSkill(0)
+  b.tick()
+  const {x,z,goal,cooldowns}=b.hero
+  const before={...b.hero,goal:{...goal},cooldowns:[...cooldowns]}
+  for(const [w,h] of [[1440,900],[390,844],[844,390]]) {
+    Object.assign(view,{
+      w,h,vertical:h>w,zoom:3.6,distance:40,center:new Vector3(-8,0,6),
+      scene:{fog:{}},hud:{classList:{toggle(){}}},camera:new PerspectiveCamera(34,w/h,.2,160),
+    })
+    view.move()
+    view.findHero()
+    const [u,v]=view.screen(x,1,z)
+    assert.ok(Math.abs(u-w/2)<.01 && Math.abs(v-h/2)<.01)
+    assert.equal(view.zoom,3.6)
+    assert.deepEqual(b.hero,before)
+  }
+  b.tick()
+  assert.ok(b.hero.x>x && b.hero.cooldowns[0]<before.cooldowns[0])
+})
+
+test('Быстрая продажа и повторная постройка убирают старую башню и её пыль',()=>{
+  const view=scene(), {b}=view
+  b.build(0,'archer')
+  const first=view.buildings[0]
+  view.render(null)
+  b.upgrade(0)
+  const upgraded=view.buildings[0]
+  assert.equal(first.root.parent,null)
+  assert.equal(view.fx.length,1)
+  assert.ok(view.fx[0].y>2)
+  b.sell(0)
+  assert.equal(upgraded.root.parent,null)
+  assert.equal(view.buildings[0],null)
+  assert.equal(view.fx.length,1)
+  assert.equal(view.fx[0].action,'sell')
+  assert.ok(view.fx[0].y<1)
+  b.build(0,'archer')
+  assert.equal(view.fx.length,1)
+  assert.equal(view.fx[0].action,'build')
+  assert.equal(view.buildings[0].crew.length,1)
+  assert.equal(b.gold,185)
+})
 
 test('За 60 шагов боя на 120 Гц герой и отряд проходят 120 разных положений',()=>{
   const view=scene(), {b}=view

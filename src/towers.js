@@ -19,7 +19,7 @@ const cache = new Map()
 
 // Each rigid part is a single mesh. Work in a facade's local coordinates,
 // turning the frame by a quarter turn to lay out the next wall.
-function mesh(key, draw, mat = material) {
+function geometry(key, draw) {
   if (!cache.has(key)) {
     const positions = [], colors = [], color = new THREE.Color()
     let c = 1, s = 0
@@ -72,16 +72,21 @@ function mesh(key, draw, mat = material) {
     geo.computeVertexNormals()
     cache.set(key, geo)
   }
-  const obj = new THREE.Mesh(cache.get(key), mat)
+  return cache.get(key)
+}
+
+function mesh(key, draw, mat = material) {
+  const obj = new THREE.Mesh(geometry(key, draw), mat)
   obj.castShadow = obj.receiveShadow = true
   return obj
 }
 
-function masonry({ turn, box, quad }, width, neck, h) {
+function masonry({ turn, box, quad }, width, neck, h, height = h) {
   let state = Math.round(width * 852 + h * 731)
   const rand = () => (state = state * 16807 % 2147483647) / 2147483647
   const radius = y => (width + (neck - width) * y / h) / 2
-  box(mortar, 0, h / 2, 0, width - 0.03, h, width - 0.03, neck - 0.03, neck - 0.03)
+  const top = 2 * radius(height) - 0.03
+  box(mortar, 0, height / 2, 0, width - 0.03, height, width - 0.03, top, top)
   box(stone[0], 0, 0, 0, width + 0.16, 0.24, width + 0.16, width + 0.06, width + 0.06)
   // Irregular limestone courses. A tiny bevel catches the sun on each edge.
   for (let side = 0; side < 4; side++) {
@@ -94,9 +99,15 @@ function masonry({ turn, box, quad }, width, neck, h) {
         let b = a + (0.25 + 0.29 * rand()) / radius(lo)
         if (b > 1 - 0.21 / radius(lo)) b = 1
         const r = 0.006 + 0.019 * rand()
+        // Consume the same random values on every side, even for unlaid stones.
+        const tint = stone[Math.floor(rand() * stone.length)]
+        if (hi > height) {
+          a = b
+          continue
+        }
         const point = (u, y, z = r) => [u * radius(y), y, radius(y) + z]
         const left = point(a, hi - 0.017), right = point(b - 0.012, hi - 0.017)
-        quad(stone[Math.floor(rand() * stone.length)], point(a, lo), point(b - 0.012, lo), right, left)
+        quad(tint, point(a, lo), point(b - 0.012, lo), right, left)
         quad(stone[3], left, right, point(b - 0.012, hi, -0.01), point(a, hi, -0.01))
         quad(stone[0], right, point(b - 0.012, lo), point(b - 0.012, lo, -0.02), point(b - 0.012, hi, -0.02))
         a = b
@@ -120,7 +131,7 @@ function hanging({ tri, box, rod, quad }, cloth, x, y, z, width, length) {
   }
 }
 
-function facade(p, kind, upgraded, radius) {
+function facade(p, kind, upgraded, radius, height = Infinity) {
   const { turn, box, rod } = p
   const [, , h, cloth] = profiles[kind]
   const watch = kind === 'watch'
@@ -128,7 +139,7 @@ function facade(p, kind, upgraded, radius) {
     turn(side)
     // Recessed windows with broad flat lintels and a raised stone sill.
     for (const y of watch ? [0.69, 1.7, 2.82] : [0.63, 1.55]) {
-      if (y > h - 0.75) continue
+      if (y > h - 0.75 || y + 0.22 > height) continue
       for (const x of [-0.43, 0.43]) {
         const z = radius(y)
         box(shade, x, y, z + 0.025, 0.102, 0.32, 0.062)
@@ -136,7 +147,7 @@ function facade(p, kind, upgraded, radius) {
         box(stone[0], x, y - 0.17, z + 0.06, 0.22, 0.06, 0.1)
       }
     }
-    if (side % 2 === 0) {
+    if (side % 2 === 0 && height >= 0.95) {
       const z = radius(0.26) + 0.065
       box(shade, 0, 0.46, z - 0.04, 0.51, 0.76, 0.09)
       for (let i = -2; i <= 2; i++) box(i % 2 ? cedar : timber, i * 0.089, 0.46, z + 0.012, 0.084, 0.72, 0.04)
@@ -146,6 +157,7 @@ function facade(p, kind, upgraded, radius) {
       rod(brass, [0.13, 0.46, z + 0.04], [0.13, 0.46, z + 0.08], 0.035)
     }
     const y = h - (watch ? 0.88 : 0.33)
+    if (y > height) continue
     const length = watch ? 1.54 : kind === 'cannon' ? 0.48 : 0.93
     if (!upgraded || kind === 'rifle') {
       hanging(p, cloth, 0, y, radius(y - length * 1.16) + 0.067, watch ? 0.6 : 0.5, length)
@@ -248,18 +260,30 @@ function towerBody(kind, upgraded) {
   const x = kind === 'watch' ? -0.61 : kind === 'archer' ? -0.77 : -1.03
   const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 1.45 : 1.28)
   const z = kind === 'watch' ? -0.39 : kind === 'archer' ? -0.69 : -1.01
-  root.add(mesh(kind + upgraded, p => {
+  const body = mesh(kind + upgraded, p => {
     const radius = masonry(p, width, neck, h - 0.09)
     facade(p, kind, upgraded, radius)
     if (kind !== 'watch') gallery(p, kind, upgraded, radius)
     if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded)
     p.rod(timber, [x, h - 0.28, z], [x, y + 0.08, z], 0.036)
     p.rod(brass, [x, y + 0.05, z], [x, y + 0.19, z], 0.067, 6, 0.007)
-  }))
+  })
   const banner = flag(kind, upgraded)
   banner.position.set(x, y, z)
-  root.add(banner)
-  return { root, banner }
+  root.add(body, banner)
+  return { root, body, banner }
+}
+
+function archerWall(progress) {
+  const [width, neck, h] = profiles.archer
+  const wall = h - 0.09
+  const courses = Math.round(wall / 0.19)
+  const laid = 1 + Math.floor(progress * courses)
+  return geometry('wall-' + laid, p => {
+    const height = wall * laid / courses
+    const radius = masonry(p, width, neck, wall, height)
+    facade(p, 'archer', false, radius, height)
+  })
 }
 
 function cannonModel(upgraded) {
@@ -297,7 +321,7 @@ export function createWatchtower(seed = 0) {
 }
 
 export function createTower(kind, upgraded = false, seed = 0) {
-  const { root, banner } = towerBody(kind, upgraded)
+  const { root, body, banner } = towerBody(kind, upgraded)
   const platform = new THREE.Group()
   platform.position.y = profiles[kind][2]
   root.add(platform)
@@ -319,6 +343,36 @@ export function createTower(kind, upgraded = false, seed = 0) {
   const muzzle = new THREE.Object3D()
   const source = cannon || crew[0]
   source.muzzle.add(muzzle)
+  let construction
+  function startConstruction(start, initialShots = 0) {
+    const finished = body.geometry
+    const arriving = crew[crew.length - 1].root
+    const hatch = mesh('archer-hatch', ({ box }) => {
+      box(timber, 0, 0, 0, 0.59, 0.018, 0.66)
+      box(shade, 0, 0.01, 0, 0.53, 0.016, 0.6)
+    })
+    hatch.position.set(arriving.position.x, 0.005, arriving.position.z)
+    platform.add(hatch)
+    construction = (time, shots) => {
+      // The first arrow always leaves the finished tower, even during an upgrade.
+      const age = shots > initialShots ? 1 : Math.max(0, time - start)
+      const deck = age - (upgraded ? 0 : 0.45)
+      body.geometry = deck < 0 ? archerWall(age / 0.45) : finished
+      if (upgraded) crew[0].root.position.x = -0.28 * THREE.MathUtils.smoothstep(age, 0, 0.2)
+      hatch.scale.z = THREE.MathUtils.smoothstep(deck, 0, 0.08) - THREE.MathUtils.smoothstep(deck, 0.28, 0.39)
+      hatch.visible = hatch.scale.z > 0
+      arriving.visible = deck >= 0.08
+      arriving.position.y = THREE.MathUtils.smoothstep(deck, 0.08, 0.28) - 1
+      const spread = THREE.MathUtils.smoothstep(deck, 0.05, 0.39)
+      banner.visible = spread > 0
+      banner.scale.set(spread, 1, spread)
+      if (spread === 1) {
+        platform.remove(hatch)
+        construction = null
+      }
+    }
+    construction(start, initialShots)
+  }
   function animate(time, yaw, recoil, shots = 0) {
     // At rear targets the marksmen fire from a side balcony, clear of the roof.
     const split = kind === 'rifle' && upgraded && Math.abs(yaw) > 2.35
@@ -338,6 +392,9 @@ export function createTower(kind, upgraded = false, seed = 0) {
       if (alternate && active && muzzle.parent !== defender.muzzle) defender.muzzle.add(muzzle)
       defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56))
     }
+    if (!construction) return false
+    construction(time, shots)
+    return true
   }
-  return { root, animate, muzzle, platform, crew }
+  return { root, animate, muzzle, platform, crew, startConstruction: kind === 'archer' ? startConstruction : undefined }
 }

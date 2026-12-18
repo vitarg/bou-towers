@@ -298,19 +298,27 @@ export class View {
       this.renderer.shadowMap.needsUpdate=true
       const prev=this.buildings[data.id]
       if(prev) this.actors.remove(prev.root)
+      const dust={type:'dust',id:data.id,x:data.x,z:data.z,y:.3,t:b.time}
+      if(prev?.startConstruction || data.tower?.kind==='archer') {
+        this.fx=this.fx.filter(fx=>fx.type!=='dust'||fx.id!==data.id)
+        dust.action=name
+      }
       if(data.tower){
         const model=createTower(data.tower.kind,data.tower.level===1,data.id)
         model.root.position.set(data.x,.259,data.z)
         // The bowstring reverses scale during recoil. InstancedMesh cannot
         // render mirrored transforms, so keep archers on the regular path.
-        if(data.tower.kind==='archer') this.actors.add(model.root)
-        else {
+        if(data.tower.kind==='archer') {
+          model.startConstruction(b.time,data.tower.shots)
+          if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
+          this.actors.add(model.root)
+        } else {
           model.meshes=[]
           model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
         }
         this.buildings[data.id]=model
       } else this.buildings[data.id]=null
-      this.fx.push({type:'dust',...data,y:.3,t:b.time})
+      this.fx.push(dust)
     }
     if(name==='kill' || name==='leak') {
       this.models.get(data).fell=b.time-(name==='leak'?.64:0)
@@ -367,7 +375,7 @@ export class View {
       const t=pad.tower
       if(!t) continue
       const model=this.buildings[pad.id]
-      model.animate(time,t.yaw,max(0,1-(time-t.lastShot)/.45),t.shots)
+      if(model.animate(time,t.yaw,max(0,1-(time-t.lastShot)/.45),t.shots)) this.renderer.shadowMap.needsUpdate=true
       if(model.meshes) this.instances.collect(model)
     }
     for(const [e,m] of this.models) {

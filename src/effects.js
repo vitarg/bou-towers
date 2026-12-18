@@ -293,7 +293,7 @@ function battleFx(view) {
   }
   let live=0
   for(const fx of view.fx) {
-    const age=t-fx.t
+    const age=(t-fx.t)*(fx.action==='sell'?2:1)
     // Drop effects as soon as the last visible layer fades.
     if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
     if((fx.type==='impact'||fx.type==='assist') && age>=.22) continue
@@ -321,7 +321,8 @@ function battleFx(view) {
       disc(c,x,y,4*scale,'#fff1c1')
     } else {
       const blast=fx.type==='blast', smoke=fx.type==='fire', dust=fx.type==='dust'
-      const r=scale*(blast?41:dust?35:fx.kind==='cannon'?19:smoke?11:12)
+      const falling=fx.action==='upgrade'
+      const r=scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
       if(smoke && fx.kind==='rifle' && age<.19) {
         const to=targetPoint(fx.to)
         c.globalAlpha=1-age/.19
@@ -344,7 +345,8 @@ function battleFx(view) {
       if(blast||dust||smoke) for(let j=0;j<8;j++){
         const a=j*2.39
         c.globalAlpha=max(0,.61-age*.72)
-        disc(c,x+r*cos(a)*(.34+age),y+r*sin(a)*(.3+age*.71)-age*25*scale,r*(.17+.28*age),smoke?'#f7f4e3':dust?'#f6dfad':'#64534b')
+        const dy=falling ? 50*age*age : -25*age
+        disc(c,x+r*cos(a)*(.34+age),y+r*sin(a)*(.3+age*.71)+dy*scale,r*(.17+.28*age),smoke?'#f7f4e3':dust?'#f6dfad':'#64534b')
       }
     }
     c.restore()
