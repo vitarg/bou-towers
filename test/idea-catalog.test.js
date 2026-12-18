@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import test from 'node:test'
+import { ideaCatalog } from '../src/idea-catalog.js'
+
+test('Все записи и источники из копилки доступны в игре', () => {
+  const index = readFileSync(new URL('../IDEAS.md', import.meta.url), 'utf8')
+  const directory = new URL('../docs/ideas/', import.meta.url)
+  const files = {}
+  for (const file of readdirSync(directory).filter(name => name.endsWith('.md'))) {
+    files[`../docs/ideas/${file}`] = readFileSync(new URL(file, directory), 'utf8')
+  }
+  const ideas = ideaCatalog(index, files)
+  const titles = Object.values(files).flatMap(file => [...file.matchAll(/^## (.+)/gm)].map(match => match[1]))
+  assert.ok(ideas.length > 0)
+  assert.ok(ideas.every(idea => idea.body && idea.category))
+  assert.deepEqual(ideas.map(idea => idea.title).sort(), titles.sort())
+  const findings = index.split('## Находки')[1].split('\n## ')[0]
+  const urls = [...findings.matchAll(/\((https?:\/\/[^)]+)\)/g)].map(match => match[1])
+  assert.deepEqual(new Set(ideas.flatMap(idea => idea.sources.map(source => source.url))), new Set(urls))
+})
+
+test('Порядок и подписи берутся из указателя, новые разделы добавляются в конец', () => {
+  const index = `## Где искать
+- [Второй](docs/ideas/b.md)
+- [Первый](docs/ideas/a.md)
+
+## Находки
+| [Автор](https://example.org) | [Идея](docs/ideas/a.md#идея) |
+| [Автор](https://example.org) | [Детали](docs/ideas/a.md#ещё-один-шаг) |
+| [Источник](https://example.org/more) | [Детали](docs/ideas/a.md#ещё-один-шаг) |`
+  const body = 'Описание.\n\n### Ещё один шаг!\n\n- **Проверить**'
+  const ideas = ideaCatalog(index, {
+    '../docs/ideas/new.md': '# Новый\n\n## Новая запись\n\nТекст',
+    '../docs/ideas/a.md': `# А\n\n## Идея\n\n${body}\n`,
+    '../docs/ideas/b.md': '# Б\n\n## Идея\n\nТекст',
+  })
+  assert.deepEqual(ideas.map(idea => idea.category), ['Второй', 'Первый', 'Новый'])
+  assert.deepEqual(ideas[0].sources, [])
+  assert.deepEqual(ideas[1], {
+    topic: 'a', category: 'Первый', title: 'Идея', body,
+    sources: [{ label: 'Автор', url: 'https://example.org' }, { label: 'Источник', url: 'https://example.org/more' }],
+  })
+})

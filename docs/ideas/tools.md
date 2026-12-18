@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [Three.js](https://github.com/mrdoob/three.js) | Уже используется для камеры, света, моделей, материалов и анимации. | Özgür Atilla, plus |
 | [Three.js Game Skills](https://github.com/majidmanzarpour/threejs-game-skills) | Примеры заданий для ИИ по сборке игровой сцены, интерфейсу и проверке результата. | Özgür Atilla |
-| [Playwright](https://github.com/microsoft/playwright) | Автоматизировать [первую волну](../../IDEAS.md#проверка-первой-волны), сравнивать кадры и собирать ошибки браузера. | Özgür Atilla |
+| [Playwright](https://github.com/microsoft/playwright) | Автоматизировать [первую волну](mechanics.md#проверка-первой-волны), сравнивать кадры и собирать ошибки браузера. | Özgür Atilla |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | Упрощать сложные модели для дальнего плана, упорядочивать и сжимать геометрию перед загрузкой. | Liyana |
 
 ## Рельеф и графика

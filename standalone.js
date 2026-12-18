@@ -3,7 +3,7 @@ import {readFileSync, writeFileSync} from 'node:fs'
 import {resolve,dirname} from 'node:path'
 
 const read=path=>readFileSync(path,'utf8')
-const licenses=['three','@fontsource/pt-serif','@fontsource-variable/manrope']
+const licenses=['three','marked','@fontsource/pt-serif','@fontsource-variable/manrope']
   .map(name=>read('node_modules/'+name+'/LICENSE')).join('\n\n')
 const html=read('dist/index.html')
   .replace(/<script [^>]+src="([^"]+)"><\/script>/,(_,path)=>{

@@ -1,4 +1,9 @@
 const art={
+ book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M6 9l2 .3M6 13l2 .3M16 9.3l2-.3M16 13.3l2-.3"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
+ tower:'<path d="M4 21h16M6 21l2-11-2-2V3h3v3h6V3h3v5l-2 2 2 11M8 10h8m-4 4v2"/>',
+ compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/>',
+ tools:'<path d="M4 20 3 17l9-9a5.5 5.5 0 0 1 7-6l-4 4 3 3 4-4a5.5 5.5 0 0 1-6 7l-9 9z"/>',
  crest:`<path fill="#183e3c" stroke="#cda661" d="M4 3h40v29L24 45 4 32z"/><path stroke="#b48b4b" stroke-width=".7" d="M7 6h34v24L24 41 7 30z"/>
  <path fill="#edc780" stroke="none" fill-rule="evenodd" d="M15 33h18l-2.8-17H17.8z M21.6 33v-5q2.4-4.6 4.8 0v5z M23 19h2v4h-2z M16 12h16v3H16z M24 5l-7 6h14z"/>
  <path stroke="#edc780" stroke-width="1" d="M11 22l1 2-1 2-1-2zM37 22l1 2-1 2-1-2z"/> `,

@@ -1,6 +1,7 @@
 import { language, setLanguage, t } from './language.js'
 import './style.css'
 import './mobile.css'
+import './ideas.css'
 import { Battle, step, onMap } from './battle.js'
 import { towers, units, maps, heroKinds } from './campaign.js'
 import { View } from './view.js'
@@ -65,12 +66,19 @@ function resetInput(){
 
 function modal(name) {
   if(!name && battle.ended) name='end'
+  const wasIdeas=ui.modal==='ideas'
   resetInput()
   ui.modal=name
   ui.inspect=null
   $('toast').hidden=true
   audio.setPaused(!!name||battle.paused)
   dialog(battle,ui,done)
+  if(wasIdeas || name==='ideas') {
+    for(const element of $('hud').children) {
+      if(element!==$('veil')) element.inert=name==='ideas'
+    }
+    if(wasIdeas && !name) $('ideas').focus({preventScroll:true})
+  }
   refresh()
 }
 
@@ -223,6 +231,7 @@ function clickAction(id) {
       save('language',language)
       break
     case 'help': modal('help');break
+    case 'ideas': modal('ideas');break
     case 'chapter': modal('campaign');break
     case 'scouts': modal('intel');break
     case 'pause': pause();break

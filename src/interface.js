@@ -1,5 +1,6 @@
 import { t, language } from './language.js'
 import {icon as i} from './icons.js'
+import { showIdeas } from './ideas.js'
 import {towers, units, maps, heroes, heroKinds} from './campaign.js'
 import {preview, kinds, cooldowns} from './battle.js'
 
@@ -25,6 +26,7 @@ export function mount(portraits) {
         ${button('sound',t('Выключить звук · M', 'Mute · M'),'sound')}
         <button id="language" title="${t('Switch to English','Переключить на русский')}" lang="${t('en','ru')}"><b>${t('EN','RU')}</b></button>
         ${button('help',t('Как играть · H', 'How to play · H'),'help')}
+        <button id="ideas" aria-label="${t('Идеи','Ideas')}" title="${t('Копилка идей','Idea collection')}" aria-haspopup="dialog">${i('book')}<b>${t('Идеи','Ideas')}</b></button>
       </nav>
     </header>
     <div class="plate" id="zoom">
@@ -302,7 +304,12 @@ export function dialog(b,s,done) {
       action(won&&!last?'next':'retry',won?last?t('Пройти карту заново', 'Replay map'):t('Следующая глава', 'Next chapter'):t('Переиграть карту', 'Retry map'))+
       action('campaign',t('Все главы', 'All chapters'),'minor')
   }
-  $('veil').hidden=!content
-  $('modal').innerHTML=content && s.modal!=='end' ? cancel+content : content||''
-  $('modal').scrollTop=0
+  const modal=$('modal')
+  $('veil').hidden=!s.modal
+  modal.innerHTML=(s.modal && s.modal!=='end' ? cancel : '')+(content||'')
+  modal.scrollTop=0
+  if(s.modal==='ideas') {
+    modal.setAttribute('aria-labelledby','idea-heading')
+    showIdeas(modal)
+  } else modal.removeAttribute('aria-labelledby')
 }
