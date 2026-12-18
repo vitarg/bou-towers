@@ -70,7 +70,7 @@ export async function makeDraft({ kind, text, reply }, titles) {
     const request = promisify(execFile)('codex', [
       'exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only',
       ...disabled.flatMap(feature => ['--disable', feature]),
-      '-c', 'project_doc_max_bytes=0', '-c', 'web_search="disabled"', '-c', 'model_reasoning_effort="low"',
+      '-c', 'project_doc_max_bytes=0', '-c', 'web_search="disabled"', '-c', 'model_reasoning_effort="medium"',
       '--output-schema', 'schema.json', '-',
     ], {
       cwd, timeout: 120000, maxBuffer: 1024 * 1024,
