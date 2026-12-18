@@ -1,0 +1,152 @@
+// Запускается через Playwriter в Chrome, отдельно от тестов игровой логики.
+const assert = require('node:assert').strict
+const field = { x: 200, y: 200, width: 320, height: 320 }
+
+// Снимок видимой игры без счётчиков. Chrome сам декодирует PNG.
+async function frame(tab) {
+  const png = await tab.screenshot({ clip: field, scale: 'css' })
+  const pixels = await tab.evaluate(async data => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(image, 0, 0)
+    const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
+    // У одного лучника тёмная папаха по центру, у двух — по краям площадки.
+    function hat(x) {
+      const rgba = ctx.getImageData(x, 83, 9, 15).data
+      let brown = 0
+      for (let i = 0; i < rgba.length; i += 4) {
+        const r = rgba[i], g = rgba[i+1], b = rgba[i+2]
+        if (r < 85 && g < 70 && b < 65 && r > g && g > b) brown++
+      }
+      return brown > 40
+    }
+    return {
+      bridge: area(84, 94, 47, 30),
+      river: area(55, 180, 60, 110),
+      archers: hat(166) && hat(185) ? 2 : Number(hat(175))
+    }
+  }, png.toString('base64'))
+  return { png, ...pixels }
+}
+
+function changes(a, b) {
+  return a.reduce((count, pixel, i) => count + (pixel !== b[i]), 0)
+}
+
+// Время до моста зависит от скорости отрисовки. Ждём изменений самого поля.
+async function waitForFrame(tab, matches, message, timeout = 3000) {
+  const deadline = Date.now() + timeout
+  do {
+    if (matches(await frame(tab))) return
+    await new Promise(resolve => setTimeout(resolve, 200))
+  } while (Date.now() < deadline)
+  throw new Error(message)
+}
+
+async function play(file) {
+  const tab = await context.newPage()
+  const button = name => tab.getByRole('button', { name })
+  const gold = () => tab.locator('#gold').innerText()
+  const requests = []
+  let step = 'загрузка «Долины Аргуна»'
+  async function logs() {
+    const messages = await getLatestLogs({ page: tab, sinceLastCall: true })
+    if (messages.length) console.log(messages)
+  }
+  async function click(name) {
+    if (name === 'площадка') await tab.mouse.click(403, 399)
+    else await button(name).click()
+    await logs()
+  }
+  try {
+    tab.setDefaultTimeout(5000)
+    await tab.setViewportSize({ width: 1440, height: 900 })
+    if (file === 'play.html') {
+      // Загружаем файл с диска в пустую вкладку. Отключаем сеть только в ней.
+      const cdp = await getCDPSession({ page: tab })
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0
+      })
+      await tab.route(/^https?:/, route => {
+        requests.push(route.request().url())
+        return route.abort()
+      })
+      await tab.setContent(require('node:fs').readFileSync('dist/play.html', 'utf8'))
+    } else await tab.goto(state.url + file, { waitUntil: 'domcontentloaded' })
+    await logs()
+    await tab.getByRole('heading', { name: /Долина Аргуна|Argun Valley/ }).waitFor()
+    await snapshot({ page: tab })
+    await ghostCursor.hide({ page: tab })
+    if (await button(/^RU$/).isVisible()) await click(/^RU$/)
+    if (await button(/^Выключить звук/).isVisible()) await click(/^Выключить звук/)
+    await tab.getByRole('heading', { name: 'Долина Аргуна' }).waitFor()
+    assert.equal(await gold(), '260')
+
+    step = 'время выхода двух групп пехоты'
+    await click(/^Разведка$/)
+    const scout = tab.getByRole('dialog')
+    const times = await scout.locator('time').allTextContents()
+    assert.deepEqual([...times], ['Сразу', 'Через 17 с'])
+    await click(/^К карте$/)
+
+    step = 'покупка лучников внутри первого изгиба'
+    await click(/^Лучники/)
+    await click('площадка')
+    assert.equal(await gold(), '185')
+    step = 'выход пехоты на мост'
+    await click(/^Начать волну/)
+    await button(/В бою/).waitFor()
+    const empty = await frame(tab)
+    await waitForFrame(tab, shot => changes(empty.bridge, shot.bridge) >= 100,
+      'Пехота не дошла до моста', 15000)
+
+    step = 'пауза на мосту'
+    await click(/^Пауза/)
+    await button(/^Продолжить · P/).waitFor()
+    const paused = await frame(tab)
+    const fps = await tab.locator('#fps').innerText()
+    assert(changes(empty.bridge, paused.bridge) >= 100, 'На мосту нет пехоты')
+    assert.equal(paused.archers, 1, 'На башне должен быть один лучник')
+    await tab.waitForTimeout(1000)
+    assert(paused.png.equals((await frame(tab)).png), 'За секунду паузы поле изменилось')
+    assert.equal(await tab.locator('#fps').innerText(), fps, 'Время паузы попало в замер частоты кадров')
+
+    step = 'продолжение боя'
+    await click(/^Продолжить · P/)
+    await button(/В бою/).waitFor()
+    await waitForFrame(tab, shot => changes(paused.bridge, shot.bridge) >= 100, 'Пехота не пошла')
+    await waitForFrame(tab, shot => changes(paused.river, shot.river) >= 100, 'Пена не движется')
+
+    step = 'улучшение лучников за 85 монет'
+    await click('площадка')
+    // Сверяем счётчик в начале и конце одного клика. Между кадрами может прийти награда.
+    const purchase = await tab.locator('#gold').evaluateHandle(counter => {
+      const balance = {}
+      window.addEventListener('click', () => { balance.before = Number(counter.textContent) }, { capture: true, once: true })
+      window.addEventListener('click', () => { balance.after = Number(counter.textContent) }, { once: true })
+      return balance
+    })
+    await click(/^Улучшить 85/)
+    const { before, after } = await purchase.jsonValue()
+    assert.equal(before - after, 85, 'Счётчик монет должен уменьшиться на 85')
+    await tab.getByRole('heading', { name: 'Лучники · II уровень' }).waitFor()
+    await tab.getByText(/^Максимальный уровень\. Второй лучник/).waitFor()
+    await click(/^Отменить выбор/)
+    await waitForFrame(tab, shot => shot.archers === 2, 'На башне должны быть два лучника')
+    step = 'проверка автономной работы'
+    assert.equal(requests.length, 0, 'Автономная сборка запросила ресурсы')
+    console.log(`${file || 'Исходники'} — 260 → 185 монет, пауза, движение пехоты и пены, улучшение за 85, два лучника`)
+  } catch (error) {
+    throw new Error(`${file || 'Исходники'} — ${step}. ${error.message}` +
+      (requests.length ? ` Запросы: ${requests.join(', ')}` : ''))
+  } finally {
+    await tab.close()
+  }
+}
+
+if (state.dist) {
+  await play('index.html')
+  await play('play.html')
+} else await play('')
