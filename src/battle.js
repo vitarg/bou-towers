@@ -190,8 +190,23 @@ export class Battle {
     return true
   }
 
+  restore(opening) {
+    if (opening?.map !== this.map || this.paused || this.wave || this.state !== 'ready' ||
+        this.gold < opening.cost || this.pads.some(p=>p.tower)) return false
+    for (const {id,kind,level} of opening.sites) {
+      this.build(id,kind)
+      if (level) this.upgrade(id)
+    }
+    return true
+  }
+
   start() {
     if (this.paused || this.state !== 'ready') return false
+    if (!this.wave) {
+      // Copy the layout before the first shot, without live cooldowns or kills.
+      const sites = this.pads.filter(p=>p.tower).map(({id,tower})=>({id,kind:tower.kind,level:tower.level}))
+      if (sites.length) this.opening = {map:this.map,sites,cost:this.map.coins-this.gold}
+    }
     this.state = 'active'
     this.started = this.time
     this.queue = []

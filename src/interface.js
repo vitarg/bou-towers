@@ -272,6 +272,15 @@ export function dialog(b,s,done) {
       `<p>${t('Текущий бой и постройки будут потеряны. Пройденные главы останутся открытыми.', 'Your current battle and towers will be lost. Completed chapters will stay unlocked.')}</p>`+
       `<div class="row">${action('resume',t('Отмена', 'Cancel'),'minor')}${action('switch',t('Начать заново', 'Restart'))}</div>`
   }
+  if(s.modal==='restore') {
+    const {sites,cost}=b.opening
+    const names=sites.map(({kind,level})=>towers[kind].name+(level?' II':' I')).join(' · ')
+    content=title(map.name,t('Вернуть первые башни?','Restore starting towers?'))+
+      `<p><b>${names}</b></p>
+      <p>${t('Глава начнётся заново. После покупки останется','The chapter will restart. After buying these towers you’ll have')} ${coins(map.coins-cost)}. ${t('До начала волны можно сменить героя.', 'You can switch heroes before the wave starts.')}</p>`+
+      action('restore',t('Вернуть за ','Restore for ')+coins(cost))+
+      action('switch',t('Начать без башен · ','Start without towers · ')+coins(map.coins),'minor')
+  }
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('Защитите аул от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'Defend the village from the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>

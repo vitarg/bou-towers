@@ -95,13 +95,14 @@ function clear() {
   ui.showUpgrade=false
 }
 
-function load(index) {
+function load(index,opening) {
   clear()
   ui.speed=1
   ui.unlocked=null
   battle=new Battle(index,onBattle)
   battle.selectHero(heroChoice,done)
   view.load(battle)
+  if(opening) battle.restore(opening)
   mapTitle(battle)
   modal(null)
   audio.setBattle(0,0)
@@ -263,6 +264,14 @@ function clickAction(id) {
   refresh()
 }
 
+function requestMap(target) {
+  if(target>done) return
+  ui.next=target
+  if(target===battle.index && battle.opening) modal('restore')
+  else if(battle.ended || (!battle.wave && battle.state==='ready' && !battle.pads.some(p=>p.tower))) load(target)
+  else modal('confirm')
+}
+
 function clickDialog(btn) {
   audio.play('click')
   if(btn.dataset.hero) {
@@ -273,16 +282,11 @@ function clickDialog(btn) {
     }
     return
   }
-  if(btn.dataset.map!==undefined){
-    const target=Number(btn.dataset.map)
-    if(target>done) return
-    if(battle.ended || (!battle.wave && battle.state==='ready' && !battle.pads.some(p=>p.tower))) load(target)
-    else {ui.next=target;modal('confirm')}
-    return
-  }
+  if(btn.dataset.map!==undefined) return requestMap(Number(btn.dataset.map))
   switch(btn.dataset.act){
     case 'next':load(battle.index+1);break
-    case 'retry':load(battle.index);break
+    case 'retry':requestMap(battle.index);break
+    case 'restore':load(battle.index,battle.opening);break
     case 'campaign':modal('campaign');break
     case 'switch':load(ui.next);break
     default:modal(null)
@@ -315,6 +319,7 @@ function updatePointer(){
 }
 
 function controls() {
+  let restartTap
   const unlock=()=>audio.unlock()
   window.addEventListener('pointerdown',unlock,true)
   window.addEventListener('keydown',unlock,true)
@@ -328,6 +333,9 @@ function controls() {
     if(btn.disabled) return
     // Pointer release handles taps, holds and drags. Keep keyboard activation.
     if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
+    if(e.detail && ui.modal==='restore' && btn.dataset.act) {
+      restartTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
+    }
     btn.blur()
     if(ui.modal) clickDialog(btn)
     else clickAction(btn.id)
@@ -338,6 +346,12 @@ function controls() {
   })
   canvas.addEventListener('pointerdown',e=>{
     if(ui.modal || skillDrag || e.button===2) return
+    // The second tap on the restart button can land on the newly opened map.
+    if(restartTap) {
+      const {x,y,time}=restartTap
+      restartTap=null
+      if(e.timeStamp-time<350 && Math.hypot(e.clientX-x,e.clientY-y)<10) return
+    }
     gestures.down(e)
     canvas.setPointerCapture(e.pointerId)
     pointer=gestures.dragging ? null : [e.clientX,e.clientY]
