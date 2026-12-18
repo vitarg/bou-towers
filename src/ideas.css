@@ -71,23 +71,23 @@ nav #ideas:hover {color:var(--text)}
   letter-spacing:.11em;text-transform:uppercase;
 }
 .idea-list section:not([hidden]) ~ section {margin-top:22px}
-.idea-list details {border-bottom:var(--rule)}
+.idea-list section>details {border-bottom:var(--rule)}
 .idea-list summary {
   display:flex;align-items:baseline;gap:18px;justify-content:space-between;
   cursor:pointer;list-style:none;padding:15px 0 17px;
 }
 .idea-list summary::-webkit-details-marker {display:none}
-.idea-list summary:hover,.idea-list details[open] summary {color:var(--gold)}
+.idea-list summary:hover,.idea-list details[open]>summary {color:var(--gold)}
 .idea-list summary>span {min-width:0;overflow-wrap:anywhere}
 .idea-list summary strong {font:700 20px/1.3 var(--serif)}
 .idea-list .i-down {align-self:flex-start;transition:transform .15s;margin:4px 0 0}
-.idea-preview {
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  color:var(--subtle);font-size:14px;line-height:1.55;font-weight:500;margin-top:5px;
-}
-.idea-list details[open] .i-down {transform:rotate(180deg)}
+.idea-preview {display:block;color:var(--subtle);font-size:14px;line-height:1.55;font-weight:500;margin-top:5px}
+.idea-list details[open]>summary .i-down {transform:rotate(180deg)}
 .idea-list details[open] .idea-preview {display:none}
-.idea-list details[open] summary {padding-bottom:3px}
+.idea-list section>details[open]>summary {padding-bottom:3px}
+.idea-text details {font-size:14px;color:var(--subtle)}
+.idea-text summary {justify-content:start;align-items:center;min-height:44px;padding:5px 0;gap:6px;font-weight:700}
+.idea-text summary .i-down {align-self:center;margin:0}
 .idea-text {
   line-height:1.64;color:#dedfcf;font-weight:500;overflow-wrap:anywhere;
   padding-bottom:14px;user-select:text;-webkit-user-select:text;

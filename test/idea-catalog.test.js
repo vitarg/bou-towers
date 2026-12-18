@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { ideaCatalog } from '../src/idea-catalog.js'
+import { ideaCatalog, ideaHtml } from '../src/idea-catalog.js'
 
 test('Все записи и источники из копилки доступны в игре', () => {
   const index = readFileSync(new URL('../IDEAS.md', import.meta.url), 'utf8')
@@ -14,10 +14,34 @@ test('Все записи и источники из копилки доступ
   const titles = Object.values(files).flatMap(file => [...file.matchAll(/^## (.+)/gm)].map(match => match[1]))
   assert.ok(ideas.length > 0)
   assert.ok(ideas.every(idea => idea.body && idea.category))
+  for (const {title,body} of ideas) {
+    const html = ideaHtml(body)
+    assert.match(html, /^<p>(?!<code>)/, `Начни «${title}» с короткого объяснения простыми словами`)
+    const notes = body.split('<details>').length - 1
+    assert.equal(html.split('<details>').length - 1, notes, title)
+    assert.equal(html.split('</details>').length - 1, notes, title)
+  }
   assert.deepEqual(ideas.map(idea => idea.title).sort(), titles.sort())
   const findings = index.split('## Находки')[1].split('\n## ')[0]
   const urls = [...findings.matchAll(/\((https?:\/\/[^)]+)\)/g)].map(match => match[1])
   assert.deepEqual(new Set(ideas.flatMap(idea => idea.sources.map(source => source.url))), new Set(urls))
+})
+
+test('Подробности для разработчиков свёрнуты, произвольный HTML не попадает в игру', () => {
+  const html = ideaHtml(`Камень падает со стуком.
+
+<details>
+<summary>Для разработчиков</summary>
+
+Проверить **звук**.
+
+</details>
+
+<details open onclick="alert(1)">Текст</details>
+
+<img src="example.png">`)
+  assert.match(html, /<details>\s*<summary>Для разработчиков<\/summary>\s*<p>Проверить <strong>звук<\/strong>\.<\/p>\s*<\/details>/)
+  assert.doesNotMatch(html, /onclick|<img|<details open/)
 })
 
 test('Порядок и подписи берутся из указателя, новые разделы добавляются в конец', () => {

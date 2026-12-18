@@ -1,6 +1,5 @@
-import { Marked } from 'marked'
 import index from '../IDEAS.md?raw'
-import { anchor, ideaCatalog } from './idea-catalog.js'
+import { anchor, ideaCatalog, ideaHtml } from './idea-catalog.js'
 import { icon } from './icons.js'
 import { t } from './language.js'
 
@@ -8,26 +7,14 @@ const files=import.meta.glob('../docs/ideas/*.md',{query:'?raw',import:'default'
 const symbols={mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools'}
 const normalize=text=>text.toLowerCase().replaceAll('ё','е')
 
-// Keep the text of code references readable offline. Only web links and other ideas are clickable.
-const markdown=new Marked({renderer:{
-  html(){return ''},
-  image(){return ''},
-  link({href,tokens}){
-    if(/^https?:\/\//i.test(href) || /^(?:[\w-]+\.md)?#/.test(href)) return false
-    return this.parser.parseInline(tokens)
-  },
-}})
-
 function entry({topic,title,body,sources},targets) {
   const row=document.createElement('details')
   row.innerHTML=`<summary><span><strong></strong><span class="idea-preview"></span></span>${icon('down')}</summary>
-    <div class="idea-text">${markdown.parse(body)}</div>`
+    <div class="idea-text">${ideaHtml(body)}</div>`
   row.querySelector('strong').textContent=title
   const text=row.querySelector('.idea-text')
-  const preview=text.firstElementChild
-  row.querySelector('.idea-preview').textContent=preview?.matches('table')
-    ? [...preview.querySelectorAll('tbody tr td:first-child')].map(cell=>cell.textContent).join(' · ')
-    : preview?.textContent
+  row.querySelector('.idea-preview').textContent=text.firstElementChild?.textContent
+  for(const summary of text.querySelectorAll('summary')) summary.insertAdjacentHTML('beforeend',icon('down'))
   if(sources.length) {
     const footer=document.createElement('footer')
     footer.textContent=t('Источники','Sources')

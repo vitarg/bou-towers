@@ -1,3 +1,22 @@
+import { Marked } from 'marked'
+
+// Only the fixed developer note is allowed through from raw HTML in the docs.
+const note='<details>\n<summary>Для разработчиков</summary>'
+const markdown=new Marked({renderer:{
+  html({text}) {
+    return text===note || text==='</details>' ? text : ''
+  },
+  image(){return ''},
+  link({href,tokens}){
+    if(/^https?:\/\//i.test(href) || /^(?:[\w-]+\.md)?#/.test(href)) return false
+    return this.parser.parseInline(tokens)
+  },
+}})
+
+export function ideaHtml(body) {
+  return markdown.parse(body)
+}
+
 function section(index, name) {
   return index.split(/^## /m).find(part => part.startsWith(name + '\n')) ?? ''
 }
