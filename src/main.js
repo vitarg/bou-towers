@@ -35,9 +35,14 @@ let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
 let heroChoice=heroKinds[loadNumber('hero')]
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
-let battle, skillDrag, toastTimer, lastFrame=performance.now(), elapsed=0, nextAudio=0
+let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
-let fpsStart=lastFrame, drawnFrames=0
+let fpsStart, drawnFrames
+
+function resetClock() {
+  lastFrame=fpsStart=performance.now()
+  drawnFrames=0
+}
 
 function notify(text,bad=false) {
   clearTimeout(toastTimer)
@@ -79,6 +84,7 @@ function modal(name) {
     }
     if(wasIdeas && !name) $('ideas').focus({preventScroll:true})
   }
+  if(!name) resetClock()
   refresh()
 }
 
@@ -100,7 +106,6 @@ function load(index) {
   modal(null)
   audio.setBattle(0,0)
   nextAudio=elapsed=0
-  lastFrame=performance.now()
 }
 
 function onBattle(event,data) {
@@ -136,6 +141,7 @@ function pause() {
   if(battle.ended) return
   cancelAim()
   battle.paused=!battle.paused
+  if(!battle.paused) resetClock()
   audio.setPaused(battle.paused)
   audio.play('click')
   refresh()
@@ -385,9 +391,7 @@ function controls() {
   window.addEventListener('blur',()=>{resetInput();refresh()})
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
-    lastFrame=performance.now()
-    fpsStart=lastFrame
-    drawnFrames=0
+    resetClock()
     audio.setMuted(document.hidden||ui.muted)
   })
 }
@@ -404,7 +408,8 @@ function frame(now) {
     updatePointer()
     dirty=true
   }
-  if(!battle.paused && !battle.ended && !ui.modal) {
+  const running=!battle.paused && !battle.ended && !ui.modal
+  if(running) {
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
     const advanced=elapsed>=step
     while(elapsed>=step) { battle.tick();elapsed-=step }
@@ -420,17 +425,20 @@ function frame(now) {
   if(statsDirty) refresh()
   if(dirty) {
     draw(view,ui,elapsed)
-    drawnFrames++
+    // Keep the last reading while the scene is intentionally still.
+    if(running) {
+      drawnFrames++
+      if(now-fpsStart>=1000) {
+        $('fps').textContent=Math.round(drawnFrames*1000/(now-fpsStart))+' FPS'
+        fpsStart=now
+        drawnFrames=0
+      }
+    }
     if(view.markersDirty) {
       markers(view)
       view.markersDirty=false
     }
     dirty=false
-  }
-  if(now-fpsStart>=1000) {
-    $('fps').textContent=Math.round(drawnFrames*1000/(now-fpsStart))+' FPS'
-    fpsStart=now
-    drawnFrames=0
   }
   requestAnimationFrame(frame)
 }
