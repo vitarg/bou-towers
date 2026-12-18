@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { DirectionalLight, Group, PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
 import { units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
@@ -21,6 +21,32 @@ function scene() {
   b.start()
   return view
 }
+
+test('Лёгкая графика уменьшает только карту и тени, а авто возвращает исходное разрешение',()=>{
+  for(const [w,h,dpr,shadowSize,low] of [[1440,900,1,2048,.75],[390,844,1.5,1024,1],[3840,2160,.63,2048,.4725]]){
+    const view=scene(), {renderer}=view
+    const sun=new DirectionalLight()
+    Object.assign(view,{w,h,dpr,sun,shadowSize,hud:{classList:{toggle(){}}}})
+    let buffer
+    renderer.setDrawingBufferSize=(...args)=>{buffer=args}
+    view.setGraphics(false)
+    assert.deepEqual(buffer,[w,h,dpr])
+    assert.equal(sun.shadow.mapSize.x,shadowSize)
+    sun.shadow.map=new WebGLRenderTarget(shadowSize,shadowSize)
+    for(const light of [true,false,true,false]){
+      renderer.shadowMap.needsUpdate=false
+      view.setGraphics(light)
+      const size=light?shadowSize/2:shadowSize
+      assert.deepEqual(buffer.slice(0,2),[w,h])
+      assert.ok(Math.abs(buffer[2]-(light?low:dpr))<1e-10)
+      assert.deepEqual(sun.shadow.mapSize.toArray(),[size,size])
+      assert.equal(sun.shadow.map.width,size)
+      assert.equal(sun.shadow.map.height,size)
+      assert.ok(renderer.shadowMap.needsUpdate)
+    }
+    sun.dispose()
+  }
+})
 
 test('Круг остаётся в плоскости земли под ногами героя между шагами и при смене масштаба',()=>{
   const view=scene(), {b}=view

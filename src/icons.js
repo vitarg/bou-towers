@@ -1,4 +1,5 @@
 const art={
+ tune:'<path d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h5m5 0h8"/><circle cx="8.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="10.5" cy="19" r="2.5"/>',
  locate:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',
  sketch:'<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="16.5" cy="9" r="1.5"/><path d="m3 17 6-7 5 6 3-3 5 5"/>',
  expand:'<path d="M3 9V3h6m6 0h6v6M3 15v6h6m12-6v6h-6"/>',

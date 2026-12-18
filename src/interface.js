@@ -13,7 +13,9 @@ export function mount(portraits) {
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
-      <span id="fps">– FPS</span>
+      <button id="graphics" title="${t('Настройки графики','Graphics settings')}" aria-label="${t('Настройки графики','Graphics settings')}" aria-describedby="fps" aria-haspopup="dialog">
+        ${i('tune')}<span id="fps">– FPS</span>
+      </button>
       <button class="plate" id="chapter" title="${t('Кампания и перезапуск карты', 'Campaign and restart')}">
         ${i('crest')}<div><small id="year"></small><h1 id="name"></h1></div>${i('down')}
       </button>
@@ -236,7 +238,7 @@ export function stats(b,s){
   detail(b,s)
 }
 
-export function dialog(b,s,done) {
+export function dialog(b,s,done,lowDetail) {
   const {map}=b
   const title=(kicker,head)=>`<small>${kicker}</small><h2>${head}</h2>`
   const action=(act,label,cls='primary')=>`<button class="${cls}" data-act="${act}">${label}</button>`
@@ -281,6 +283,13 @@ export function dialog(b,s,done) {
       action('restore',t('Вернуть за ','Restore for ')+coins(cost))+
       action('switch',t('Начать без башен · ','Start without towers · ')+coins(map.coins),'minor')
   }
+  if(s.modal==='graphics') {
+    const option=(value,selected,icon,name,hint)=>`<button class="mission" data-graphics="${value}" aria-pressed="${selected}">
+      ${i(icon)}<div><h3>${name}</h3><span>${hint}</span></div>${selected?i('check'):''}</button>`
+    content=title(t('Настройки','Settings'),t('Графика','Graphics'))+
+      option('auto',!lowDetail,'sketch',t('Авто','Auto'),t('Игра подбирает чёткость под размер экрана.','Detail matches your screen size.'))+
+      option('light',lowDetail,'double',t('Лёгкая','Low'),t('Карта и тени менее чёткие. Помогает, если бой тормозит.','Reduce map and shadow detail if battles feel slow.'))
+  }
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('Защитите аул от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'Defend the village from the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
@@ -290,6 +299,7 @@ export function dialog(b,s,done) {
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
       <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>
+      <p>${i('tune')} ${t('Если бой тормозит, нажмите на счётчик FPS и выберите «Лёгкая».','If battles feel slow, select the FPS counter and choose Low.')}</p>
       <div class="keys">
       <div>${t('Найти героя', 'Find hero')} <b>G</b></div>
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
@@ -327,5 +337,9 @@ export function dialog(b,s,done) {
   if(s.modal==='ideas') {
     modal.setAttribute('aria-labelledby','idea-heading')
     showIdeas(modal)
+  } else if(s.modal==='graphics') {
+    modal.querySelector('h2').id='graphics-heading'
+    modal.setAttribute('aria-labelledby','graphics-heading')
+    modal.querySelector('[aria-pressed="true"]').focus()
   } else modal.removeAttribute('aria-labelledby')
 }

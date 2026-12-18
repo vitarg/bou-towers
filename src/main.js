@@ -20,6 +20,7 @@ setLanguage(preferred)
 const audio=new GameAudio()
 const loader=new GLTFLoader()
 const view=new View(await loader.loadAsync(zelimkhan),await loader.loadAsync(shalta))
+view.lowDetail=loadNumber('lowDetail')===1
 const canvas=view.canvas
 const gestures=new Gestures(view)
 
@@ -71,18 +72,19 @@ function resetInput(){
 
 function modal(name) {
   if(!name && battle.ended) name='end'
-  const wasIdeas=ui.modal==='ideas'
+  const previous=ui.modal
   resetInput()
   ui.modal=name
   ui.inspect=null
   $('toast').hidden=true
   audio.setPaused(!!name||battle.paused)
-  dialog(battle,ui,done)
-  if(wasIdeas || name==='ideas') {
+  dialog(battle,ui,done,view.lowDetail)
+  const focused=name==='ideas'||name==='graphics'
+  if(focused || previous==='ideas'||previous==='graphics') {
     for(const element of $('hud').children) {
-      if(element!==$('veil')) element.inert=name==='ideas'
+      if(element!==$('veil')) element.inert=focused
     }
-    if(wasIdeas && !name) $('ideas').focus({preventScroll:true})
+    if(!name) $(previous).focus({preventScroll:true})
   }
   if(!name) resetClock()
   refresh()
@@ -241,6 +243,7 @@ function clickAction(id) {
       save('language',language)
       break
     case 'help': modal('help');break
+    case 'graphics': modal('graphics');break
     case 'ideas': modal('ideas');break
     case 'chapter': modal('campaign');break
     case 'scouts': modal('intel');break
@@ -283,6 +286,12 @@ function clickDialog(btn) {
     return
   }
   if(btn.dataset.map!==undefined) return requestMap(Number(btn.dataset.map))
+  if(btn.dataset.graphics) {
+    view.setGraphics(btn.dataset.graphics==='light')
+    modal(null)
+    save('lowDetail',Number(view.lowDetail))
+    return
+  }
   switch(btn.dataset.act){
     case 'next':load(battle.index+1);break
     case 'retry':requestMap(battle.index);break
@@ -319,7 +328,7 @@ function updatePointer(){
 }
 
 function controls() {
-  let restartTap
+  let dialogTap
   const unlock=()=>audio.unlock()
   window.addEventListener('pointerdown',unlock,true)
   window.addEventListener('keydown',unlock,true)
@@ -333,8 +342,8 @@ function controls() {
     if(btn.disabled) return
     // Pointer release handles taps, holds and drags. Keep keyboard activation.
     if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
-    if(e.detail && ui.modal==='restore' && btn.dataset.act) {
-      restartTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
+    if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics)) {
+      dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
     }
     btn.blur()
     if(ui.modal) clickDialog(btn)
@@ -346,10 +355,10 @@ function controls() {
   })
   canvas.addEventListener('pointerdown',e=>{
     if(ui.modal || skillDrag || e.button===2) return
-    // The second tap on the restart button can land on the newly opened map.
-    if(restartTap) {
-      const {x,y,time}=restartTap
-      restartTap=null
+    // A second tap on the closing dialog can land on the map.
+    if(dialogTap) {
+      const {x,y,time}=dialogTap
+      dialogTap=null
       if(e.timeStamp-time<350 && Math.hypot(e.clientX-x,e.clientY-y)<10) return
     }
     gestures.down(e)

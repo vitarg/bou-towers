@@ -23,7 +23,8 @@
   .touch {display:block}
   header,#dock {left:var(--left);right:var(--right);gap:var(--inset)}
   header {top:var(--top);align-items:center}
-  #hud.moved #fps {top:calc(100% + 60px)}
+  #graphics {height:40px}
+  #hud.moved #graphics {top:calc(100% + 60px)}
   #chapter,#stats,nav {height:var(--bar);min-height:0}
   #chapter {min-width:0;padding:0 10px;gap:6px}
   #chapter small {display:none}
@@ -122,8 +123,8 @@
   #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);row-gap:8px}
   #build {grid-column:1/-1}
   #guide,#zoom {top:calc(var(--top) + var(--bar) + 54px)}
-  #guide {padding-left:12px;max-width:calc(100% - var(--left) - var(--right) - 72px)}
-  #toast {max-width:calc(100% - 2 * (var(--right) + 72px))}
+  #guide {padding-left:12px;max-width:calc(100% - var(--left) - var(--right) - 98px)}
+  #toast {max-width:calc(100% - 2 * (var(--right) + 98px))}
   #guide span {display:block}
   #guide.intro {
     position:absolute;top:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);

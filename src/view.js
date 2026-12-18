@@ -91,7 +91,7 @@ export class View {
     this.scene.background=new T.Color(0xc0e2e8)
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
-    if(matchMedia('(pointer:coarse)').matches) this.sun.shadow.mapSize.set(1024,1024)
+    this.shadowSize=matchMedia('(pointer:coarse)').matches ? 1024 : this.sun.shadow.mapSize.x
     this.area=new T.Mesh(new T.CircleGeometry(1,96),
       new T.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}))
     this.area.rotation.x=-PI/2
@@ -182,15 +182,28 @@ export class View {
     this.move()
   }
 
+  setGraphics(lowDetail){
+    this.lowDetail=lowDetail
+    // Keep build sites, health bars and pointer coordinates at their usual scale.
+    this.renderer.setDrawingBufferSize(this.w,this.h,lowDetail ? min(1,this.dpr*.75) : this.dpr)
+    const shadow=this.sun.shadow, size=lowDetail ? this.shadowSize/2 : this.shadowSize
+    if(shadow.mapSize.x!==size){
+      shadow.mapSize.set(size,size)
+      shadow.map?.setSize(size,size)
+      this.renderer.shadowMap.needsUpdate=true
+    }
+    this.hud.classList.toggle('low-detail',lowDetail)
+  }
+
   resize(){
     this.compact=!!getComputedStyle(this.hud).getPropertyValue('--compact')
     this.w=this.hud.clientWidth
     this.h=this.hud.clientHeight
-    const dpr=min(devicePixelRatio,this.compact?1.5:1.75,Math.sqrt((this.compact?1600000:3340000)/(this.w*this.h)))
-    this.renderer.setDrawingBufferSize(this.w,this.h,dpr)
-    this.ctx.canvas.width=this.w*dpr
-    this.ctx.canvas.height=this.h*dpr
-    this.ctx.setTransform(dpr,0,0,dpr,0,0)
+    this.dpr=min(devicePixelRatio,this.compact?1.5:1.75,Math.sqrt((this.compact?1600000:3340000)/(this.w*this.h)))
+    this.setGraphics(this.lowDetail)
+    this.ctx.canvas.width=this.w*this.dpr
+    this.ctx.canvas.height=this.h*this.dpr
+    this.ctx.setTransform(this.dpr,0,0,this.dpr,0,0)
     // Fit the roads between the controls, including display cutouts and the home indicator.
     const {left,right,bottom}=document.querySelector('header').getBoundingClientRect()
     const {top}=document.querySelector('#dock').getBoundingClientRect()

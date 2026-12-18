@@ -91,11 +91,14 @@ header,nav,#stats,.stat,#build,.coins,.row,#guide,#scouts,.scout,#paused,#toast,
   align-items:center;
 }
 header {position:absolute;inset:var(--inset) var(--inset) auto;justify-content:space-between;align-items:flex-start}
-#fps {
+#graphics {
   position:absolute;right:0;top:calc(100% + 8px);
-  min-width:5em;padding:.2em .5em;border-radius:5px;background:#0d2021db;
-  text-align:center;font-weight:800;font-variant-numeric:tabular-nums;
+  pointer-events:auto;padding:0 .6em;height:2.5em;gap:.45em;
+  border:1px solid #d6bd8363;border-radius:7px;background:#0d2021eb;
 }
+#graphics .i {width:1.24em;color:var(--gold)}
+#graphics:hover,.low-detail #graphics {border-color:var(--gold)}
+#fps {min-width:3.85em;font-weight:800;font-variant-numeric:tabular-nums}
 #chapter {padding:.52rem 1rem .5rem .76rem;gap:.8rem;text-align:left;min-height:4.7rem}
 #chapter small {display:block;margin-bottom:.17rem}
 .i-crest {width:3.47rem!important;height:3.47rem!important}
@@ -364,6 +367,8 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
 .mission span {color:var(--subtle);font-size:.92rem}
 .mission em {font:700 1.53rem var(--serif);min-width:2rem;text-align:center;color:var(--gold)}
 .mission strong {color:var(--gold)}
+#modal .mission[aria-pressed="true"] {border-color:var(--gold);background:#edc78012}
+.mission[data-graphics] .i {color:var(--gold)}
 .keys {margin:1rem 0 .8rem;font-size:.94rem}
 .keys div {display:flex;justify-content:space-between;border-bottom:1px solid #8e937a38;padding:.42rem 0}
 .keys b {color:#f4ce90}
