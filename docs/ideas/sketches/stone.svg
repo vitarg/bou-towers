@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Камень падает, поднимает пыль при первом ударе, чуть отскакивает и ложится ровно</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#102624"/>
+      <stop offset="1" stop-color="#29524a"/>
+    </linearGradient>
+    <g id="stone">
+      <path fill="#996343" d="M-54-43-34-59H47L54-52V-12L39 0H-46L-54-8Z"/>
+      <path fill="#efc682" d="M-54-43-34-59H47L54-52 37-41Z"/>
+      <path fill="#ffe2a5" d="M-54-43-34-59H9L-17-55-32-53-39-47 34-44 37-39Z"/>
+      <path fill="#d39a61" d="M-54-43H30L39-36V-7L32-2H-46L-54-9Z"/>
+      <path fill="#eab577" d="M-54-43H30L16-33-13-32-31-23-54-19Z"/>
+      <path fill="#bd814d" d="M-54-9-33-14-2-12 13-21 39-25V-7L32-2H-46Z"/>
+      <path fill="#82523b" d="M39-18 54-30V-12L39 0 32-2 39-7Z"/>
+      <path fill="#ffe4ad" d="M-54-43H3L-23-39H-47L-54-31ZM30-43 50-54 39-36Z"/>
+      <path fill="#f3c586" d="M-34-20-19-26-5-25ZM8-30 27-34 23-30Z"/>
+      <path fill="#9d633f" d="M-15-2-11-10-17-15-8-11-11-2ZM15-13 25-16 21-12Z"/>
+    </g>
+    <g id="row">
+      <path fill="#85765c" d="M1 219 16 206H158L146 219Z"/>
+      <path fill="#645844" d="M1 220H146L152 226 148 250H6L0 244Z"/>
+      <path fill="#75674f" d="M1 220H137L110 228 53 232 26 241 0 244Z"/>
+      <path fill="#ada07c" d="M1 219H146L119 223 51 221 3 226Z"/>
+      <path fill="#4a4437" d="M146 219 158 206 159 241 148 250 151 228ZM24 250 29 241 26 235 33 241 30 250Z"/>
+      <path fill="#94815e" d="M60 238 92 231 78 237ZM109 232 129 228 123 232Z"/>
+    </g>
+    <g id="dust">
+      <path fill="#f29779" d="M-54-22-77-42-66-25ZM-40-33-51-65-54-44Z"/>
+      <path fill="#d49d65" d="M-25 1H-77L-79-8-73-14-61-12-58-19-45-17Z"/>
+      <path fill="#ffda91" d="M-79-8-73-14-61-12-58-19-45-17-38-9-54-13-60-6-71-9Z"/>
+      <path fill="#efc682" d="M-79-24-74-27-70-21-76-19ZM-63-51-61-57-56-53-58-49Z"/>
+    </g>
+  </defs>
+  <path fill="#102624" d="M0 0H640V320H0Z"/>
+  <path fill="url(#sky)" d="M0 0H640V206H0Z"/>
+  <path fill="#1c3934" d="M0 156 36 140 118 188 165 166 221 183 303 145 355 167 479 126 547 159 640 116V206H0Z"/>
+  <g transform="translate(-60)">
+    <use href="#row"/><use href="#row" x="160"/><use href="#row" x="320"/>
+    <use href="#row" x="480"/><use href="#row" x="640"/>
+  </g>
+  <g fill="#302b22">
+    <ellipse cx="80" cy="214" rx="34" ry="3" opacity=".35"/>
+    <ellipse cx="240" cy="214" rx="60" ry="6"/>
+    <ellipse cx="400" cy="214" rx="47" ry="4" opacity=".65"/>
+    <ellipse cx="560" cy="214" rx="60" ry="6"/>
+  </g>
+  <g fill="none" stroke="#efc682" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="4" opacity=".65" d="M48 18V49M75 26V43M108 12V34"/>
+    <path stroke-width="7" d="M80 122V184M62 166 80 184 98 166M400 102V69M383 86 400 69 417 86"/>
+    <path stroke="#7cddbe" stroke-width="9" d="M536 99 553 116 586 79"/>
+  </g>
+  <use href="#stone" transform="translate(80 105) rotate(-6)"/>
+  <use href="#stone" x="240" y="221"/>
+  <use href="#dust" x="240" y="221"/>
+  <use href="#dust" transform="translate(240 221) scale(-1 1)"/>
+  <use href="#stone" transform="translate(400 187) rotate(5)"/>
+  <use href="#stone" x="560" y="217"/>
+  <g fill="#fff1d2" font-family="Arial,sans-serif" font-size="26" font-weight="bold" text-anchor="middle">
+    <text x="80" y="294">Падает</text>
+    <text x="240" y="294">Удар</text>
+    <text x="400" y="294">Отскок</text>
+    <text x="560" y="294">На месте</text>
+  </g>
+</svg>

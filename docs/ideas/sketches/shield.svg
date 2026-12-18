@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Слева стрела попадает в открытый бок, справа отскакивает от щита</title>
+  <defs>
+    <g id="tower" stroke="#142c29" stroke-width="4" stroke-linejoin="round">
+      <path d="M-50 38 0 20 57 42 13 65Z" fill="#102624" stroke="none"/>
+      <path d="M-31-16 31-16 39 36 0 52-39 36Z" fill="#d2b88e"/>
+      <path d="M0 0 31-16 39 36 0 52Z" fill="#857364" stroke="none"/>
+      <path d="M-22 8v14M18 8v14" stroke-width="7"/>
+      <path d="M-43-30 0-48 43-30V-9L0 10-43-9Z" fill="#ac8863"/>
+      <path d="M-43-30 0-48 43-30 0-12Z" fill="#efc682"/>
+      <path d="M0-12V9M-29-24v10M-14-18v10M29-24v10M14-18v10"/>
+      <path d="M-21-30 0-39 21-30 0-21Z" fill="#675141" stroke="none"/>
+    </g>
+    <g id="pine">
+      <path d="M-23 13 0-31 23 13 0 23Z" fill="#102624"/>
+      <path d="M-22 6 0-31 22 6 0 15Z" fill="#36614b"/>
+      <path d="M0-31 22 6 0 15Z" fill="#204335"/>
+      <path d="M-16-9 0-39 0-3Z" fill="#548064"/>
+      <path d="M0-39 16-9 0-3Z" fill="#2b5242"/>
+    </g>
+    <g id="arrow" stroke="#102624" stroke-linejoin="round" stroke-width="4">
+      <path d="M-68-4-79-14H-58L-48-4H-25L-31-15 0 0-31 15-25 4H-48L-58 14H-79L-68 4Z"/>
+    </g>
+  </defs>
+  <rect width="640" height="320" fill="#102624"/>
+  <path fill="#24483d" d="M0 0H640V320H0Z" opacity=".8"/>
+  <path fill="#305647" d="M0 0H253L62 99 0 74ZM640 18 452 116 514 0H640ZM397 320 590 212 640 295V320Z"/>
+  <path fill="#193932" d="M0 100 175 126 256 216 0 281ZM640 76 475 132 406 225 640 264ZM300 0 221 56 322 166Z"/>
+  <use href="#pine" x="30" y="58"/>
+  <use href="#pine" x="69" y="92"/>
+  <use href="#pine" x="604" y="53"/>
+  <use href="#pine" x="577" y="92"/>
+  <use href="#pine" x="601" y="282"/>
+  <use href="#pine" x="555" y="303"/>
+
+  <path fill="#74563d" d="M-5 236 226 222 273 197 299 140 310-5H430L421 152 404 211 363 273 281 323H-5Z"/>
+  <path fill="#b68e59" d="M-5 245 228 231 280 204 309 143 319-5H421L411 150 394 207 356 265 275 315 0 320Z"/>
+  <path fill="#c69e68" d="M0 245 228 231 280 204 261 272 143 299ZM309 143 319 0 411 150 394 207Z"/>
+  <path fill="#987347" d="M20 286 100 272 68 287ZM338 111 345 38 352 54ZM378 85 390 20 392 66Z"/>
+  <path fill="none" stroke="#f4d296" stroke-width="8" d="m187 254 18 16-16 18m152-224 24-19 21 21"/>
+
+  <use href="#tower" x="148" y="62"/>
+  <use href="#tower" x="492" y="62"/>
+  <g transform="translate(320 234) rotate(-45)" stroke="#272720" stroke-width="5" stroke-linejoin="round">
+    <path fill="#473828" opacity=".55" stroke="none" d="M-56-20-12-47 41-28 41 36-32 40Z"/>
+    <path fill="#9d503c" d="M-44-31-6-44 20-33 20 33-6 44-44 31-32 0Z"/>
+    <path fill="#efc682" d="M-14-40 7-44 21-29 11 30 3 43-17 37Z"/>
+    <path fill="#8b9895" d="M-27-12-12-26 10-26 25-12 25 12 10 26-12 26-27 12Z"/>
+    <path fill="#d3d9cd" stroke="none" d="M-24-11-11-23 9-23 20-12-2-4-24 10Z"/>
+    <path fill="#efc682" d="M20-53 40-48 55 0 40 48 20 53 33 0Z"/>
+    <path fill="none" stroke="#95582e" stroke-width="7" d="M30-44 44 0 30 44"/>
+  </g>
+
+  <g fill="none" stroke-width="6" stroke-dasharray="12 9">
+    <path stroke="#7cddbe" d="M181 95 241 155"/>
+    <path stroke="#f29779" d="M459 95 430 124"/>
+  </g>
+  <use href="#arrow" fill="#7cddbe" transform="translate(291 205) rotate(45)"/>
+  <use href="#arrow" fill="#f29779" transform="translate(360 194) rotate(135)"/>
+  <use href="#arrow" fill="#f29779" transform="translate(443 262) rotate(39)"/>
+  <path stroke="#fff1d2" stroke-width="5" d="m351 175-7-15m31 41 16-3m-115 14-16 2m39-27 2-15"/>
+  <g font-family="Arial,sans-serif" font-weight="bold" font-size="26" text-anchor="middle" fill="#fff1d2">
+    <text x="109" y="169">Сбоку<tspan x="109" dy="32">попадание</tspan></text>
+    <text x="535" y="169">Спереди<tspan x="535" dy="32">отскок</tspan></text>
+  </g>
+</svg>

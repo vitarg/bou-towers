@@ -11,6 +11,7 @@ test('Все записи и источники из копилки доступ
     files[`../docs/ideas/${file}`] = readFileSync(new URL(file, directory), 'utf8')
   }
   const ideas = ideaCatalog(index, files)
+  const sketches = new Set(readdirSync(new URL('sketches/', directory)))
   const titles = Object.values(files).flatMap(file => [...file.matchAll(/^## (.+)/gm)].map(match => match[1]))
   assert.ok(ideas.length > 0)
   assert.ok(ideas.every(idea => idea.body && idea.category))
@@ -20,11 +21,32 @@ test('Все записи и источники из копилки доступ
     const notes = body.split('<details>').length - 1
     assert.equal(html.split('<details>').length - 1, notes, title)
     assert.equal(html.split('</details>').length - 1, notes, title)
+    const pictures = [...html.matchAll(/<img data-sketch="sketches\/([^"]+)" alt="[^"]+">/g)]
+    assert.equal(pictures.length, body.match(/^!\[/gm)?.length ?? 0, `Проверь путь и описание рисунка в «${title}»`)
+    for (const [,file] of pictures) assert.ok(sketches.has(file), `Нет рисунка ${file} для «${title}»`)
   }
   assert.deepEqual(ideas.map(idea => idea.title).sort(), titles.sort())
   const findings = index.split('## Находки')[1].split('\n## ')[0]
   const urls = [...findings.matchAll(/\((https?:\/\/[^)]+)\)/g)].map(match => match[1])
   assert.deepEqual(new Set(ideas.flatMap(idea => idea.sources.map(source => source.url))), new Set(urls))
+})
+
+test('Игра показывает только подписанные рисунки из папки копилки', () => {
+  const body = `План башен.
+
+![Зона "двух башен" & дорога](sketches/road-2.svg)
+
+![Внешний файл](https://example.org/road.png)
+
+![Другая папка](sketches/../map.webp)
+
+![](sketches/unsigned.jpg)
+
+![Произвольный код](sketches/page.html)`
+  const html = ideaHtml(body)
+  assert.deepEqual(html.match(/<img[^>]*>/g), [
+    '<img data-sketch="sketches/road-2.svg" alt="Зона &quot;двух башен&quot; &amp; дорога">',
+  ])
 })
 
 test('Подробности для разработчиков свёрнуты, произвольный HTML не попадает в игру', () => {

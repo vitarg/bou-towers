@@ -4,8 +4,64 @@ import { icon } from './icons.js'
 import { t } from './language.js'
 
 const files=import.meta.glob('../docs/ideas/*.md',{query:'?raw',import:'default',eager:true})
-const symbols={mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools'}
+const sketches=import.meta.glob('../docs/ideas/sketches/*.{svg,webp,png,jpg,jpeg}',{query:'?url&inline',import:'default',eager:true})
+const symbols={'*':'sketch',mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools'}
 const normalize=text=>text.toLowerCase().replaceAll('ё','е')
+
+function viewSketch(button,title) {
+  const viewer=document.createElement('dialog')
+  viewer.className='sketch-viewer plate'
+  viewer.setAttribute('aria-label',title)
+  viewer.innerHTML=`<div class="sketch-bar">
+    <h3 lang="ru"></h3>
+    <button aria-label="${t('Увеличить вдвое','Zoom in 2×')}">${icon('more')}</button>
+    <button aria-label="${t('Закрыть рисунок','Close sketch')}" autofocus>${icon('close')}</button>
+    </div><div class="sketch-frame" tabindex="0"></div><p lang="ru"></p>`
+  const [zoom,close]=viewer.querySelectorAll('button')
+  const frame=viewer.querySelector('.sketch-frame')
+  const image=button.querySelector('img').cloneNode()
+  viewer.querySelector('h3').textContent=title
+  viewer.querySelector('p').textContent=image.alt
+  image.alt=''
+  frame.append(image)
+  zoom.onclick=image.onclick=()=>{
+    const enlarged=frame.classList.toggle('enlarged')
+    zoom.innerHTML=icon(enlarged?'less':'more')
+    zoom.setAttribute('aria-label',enlarged?t('Уменьшить','Zoom out'):t('Увеличить вдвое','Zoom in 2×'))
+    frame.scrollTo((frame.scrollWidth-frame.clientWidth)/2,(frame.scrollHeight-frame.clientHeight)/2)
+  }
+  close.onclick=()=>viewer.close()
+  viewer.onclick=e=>{if(e.target===viewer) viewer.close()}
+  // Escape should close just the sketch, leaving the book at its current position.
+  viewer.onkeydown=e=>{if(e.key==='Escape') e.stopPropagation()}
+  viewer.onclose=()=>viewer.remove()
+  button.closest('.idea-book').append(viewer)
+  viewer.showModal()
+}
+
+function addSketch(row,image,title) {
+  const url=sketches['../docs/ideas/'+image.dataset.sketch]
+  if(!url) {
+    image.replaceWith(image.alt)
+    return
+  }
+  image.src=url
+  const button=document.createElement('button')
+  button.className='idea-sketch'
+  const label=t('Открыть крупнее','Enlarge')
+  button.setAttribute('aria-label',label+'. '+image.alt)
+  button.innerHTML=`<span>${icon('expand')}${label}</span>`
+  button.onclick=()=>viewSketch(button,title)
+  image.replaceWith(button)
+  button.prepend(image)
+  if(!row.querySelector('.sketch-thumb')) {
+    const thumb=image.cloneNode()
+    thumb.className='sketch-thumb'
+    thumb.alt=''
+    row.querySelector('summary .i-down').before(thumb)
+    row.querySelector('strong').insertAdjacentHTML('afterbegin',icon('sketch'))
+  }
+}
 
 function entry({topic,title,body,sources},targets) {
   const row=document.createElement('details')
@@ -14,6 +70,7 @@ function entry({topic,title,body,sources},targets) {
   row.querySelector('strong').textContent=title
   const text=row.querySelector('.idea-text')
   row.querySelector('.idea-preview').textContent=text.firstElementChild?.textContent
+  for(const image of text.querySelectorAll('img[data-sketch]')) addSketch(row,image,title)
   for(const summary of text.querySelectorAll('summary')) summary.insertAdjacentHTML('beforeend',icon('down'))
   if(sources.length) {
     const footer=document.createElement('footer')
@@ -71,7 +128,7 @@ export function showIdeas(modal) {
     const option=new Option(label,id)
     select.add(option)
     const group={button,option,label,rows:[]}
-    if(id) {
+    if(id && id!=='*') {
       group.section=document.createElement('section')
       const heading=document.createElement('h3')
       heading.textContent=label
@@ -82,24 +139,34 @@ export function showIdeas(modal) {
     return group
   }
   const all=addTopic('',t('Все идеи','All ideas'))
+  const pictured=addTopic('*',t('Со схемами','With sketches'))
   for(const idea of ideaCatalog(index,files)) {
     const group=topics.get(idea.topic) || addTopic(idea.topic,idea.category)
     const row=entry(idea,targets)
     group.section.append(row)
-    const item={row,text:normalize(idea.category+' '+row.textContent)}
+    const captions=[...row.querySelectorAll('.idea-sketch img')].map(img=>img.alt)
+    const item={row,text:normalize([idea.category,row.textContent,...captions].join(' ')),pictured:captions.length>0}
+    if(item.pictured) pictured.rows.push(item)
     group.rows.push(item)
     all.rows.push(item)
   }
 
   function filter() {
     const words=normalize(input.value).trim().split(/\s+/)
-    for(const {row,text} of all.rows) row.hidden=!words.every(word=>text.includes(word))
+    const onlySketches=select.value==='*'
+    for(const item of all.rows) {
+      item.matches=words.every(word=>item.text.includes(word))
+      item.row.hidden=!item.matches || onlySketches && !item.pictured
+    }
     for(const [id,{button,option,label,section,rows}] of topics) {
-      const count=rows.filter(({row})=>!row.hidden).length
+      const count=rows.filter(item=>item.matches).length
       button.setAttribute('aria-pressed',select.value===id)
       button.querySelector('b').textContent=count
       option.textContent=label+' · '+count
-      if(section) section.hidden=!count || !!select.value && select.value!==id
+      if(section) {
+        const selected=!select.value || onlySketches || select.value===id
+        section.hidden=!selected || rows.every(({row})=>row.hidden)
+      }
       if(id===select.value) empty.hidden=count>0
     }
     list.scrollTop=0

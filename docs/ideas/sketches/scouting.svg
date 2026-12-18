@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Разведка на Двух перевалах. Время выхода отрядов в первой волне</title>
+  <defs>
+    <linearGradient id="header" x2="1" y2="0">
+      <stop stop-color="#335049"/><stop offset="1" stop-color="#1b3733"/>
+    </linearGradient>
+    <g id="shield">
+      <path d="M-15-13 0-17 15-13 13 3Q10 13 0 18-10 13-13 3Z" fill="#32685e" stroke="#92ceb5" stroke-width="2.5"/>
+      <path fill="#71ad95" d="M-11-10 0-13V13Q-9 7-10 1Z"/>
+      <path fill="none" stroke="#ffedc5" d="M-7 2 0-5 7 2" stroke-width="3"/>
+    </g>
+  </defs>
+  <rect width="640" height="320" fill="#102624"/>
+  <rect x="14" y="12" width="612" height="296" rx="14" fill="#19332f" stroke="#9e8a5d" stroke-width="2"/>
+  <path d="M15 27Q15 13 29 13H611Q625 13 625 27V80H15Z" fill="url(#header)"/>
+  <path d="M15 80H625M86 149H600M86 218H600" fill="none" stroke="#d4b37c" stroke-opacity=".33" stroke-width="1.5"/>
+  <g transform="translate(53 47)" fill="none" stroke="#efc682" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle r="17"/><path d="M0-10V0L8 4M-4-23H4M0-23V-18"/>
+  </g>
+  <g font-family="Arial,sans-serif" font-weight="bold" fill="#fff1d2" font-size="26">
+    <text x="90" y="57" font-family="Georgia,serif" font-size="31">Разведка</text>
+    <text x="598" y="55" font-size="23" text-anchor="end" fill="#efcf98">Два перевала · Волна 1</text>
+    <path d="M54 115V257" stroke="#af986c" stroke-width="3"/>
+    <g fill="#f3cf86" stroke="#19332f" stroke-width="4">
+      <circle cx="54" cy="115" r="10"/><circle cx="54" cy="184" r="10"/>
+      <path d="M54 240 69 255 54 270 39 255Z"/>
+    </g>
+    <g fill="#ffdb8d">
+      <text x="85" y="124">Сразу</text>
+      <text x="85" y="193">Через 7 с</text>
+      <text x="85" y="264">Через 21 с</text>
+    </g>
+    <text x="265" y="124">Хребет</text>
+    <text x="265" y="193">Брод</text>
+    <text x="265" y="264">Брод</text>
+    <use href="#shield" x="416" y="115"/><use href="#shield" x="416" y="184"/>
+    <g transform="translate(416 255)" fill="none" stroke-linecap="round">
+      <path d="M-12 11C-27-23 27-23 12 11" stroke="#efc682" stroke-width="8"/>
+      <path d="M-12 11C-27-23 27-23 12 11" stroke="#704926" stroke-width="3.5" stroke-dasharray="1 9"/>
+      <path d="M-17 12H-9M9 12H17" stroke="#ffdc97" stroke-width="5"/>
+    </g>
+    <text x="453" y="124">8 пеших</text>
+    <text x="453" y="193">6 пеших</text>
+    <text x="453" y="264">4 всадника</text>
+  </g>
+</svg>

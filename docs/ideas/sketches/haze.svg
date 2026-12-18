@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Сравнение одного вида гор без дымки и с дымкой вдали</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#75acb4"/><stop offset="1" stop-color="#f6ddb3"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#c5e0dc" stop-opacity=".35"/><stop offset="1" stop-color="#ffe2b7" stop-opacity=".88"/>
+    </linearGradient>
+    <g id="ridge">
+      <path d="M0 91 45 63 77 79 149 14 188 52 207 48 267 97 320 67V223H0Z" fill="#355755"/>
+      <path d="M0 91 45 63 77 79 27 96 0 136ZM77 79 149 14 115 83 98 88 43 159ZM171 76 207 48 179 110 107 155ZM250 119 320 67V142Z" fill="#69836e"/>
+      <path d="M101 57 149 14 188 52 169 44 156 59 149 38 134 54 129 47Z" fill="#d9e5d6"/>
+      <path d="M149 14 188 52 169 44 156 59 149 38Z" fill="#a2c6c4"/>
+      <path d="M70 133 127 73 107 110 94 109ZM165 69 162 95 131 124ZM209 60 230 114 218 96Z" fill="#254748"/>
+    </g>
+    <g id="middle">
+      <path d="M0 83 52 115 88 108 167 158 213 114 267 68 320 120V236H0Z" fill="#315652"/>
+      <path d="M0 83 52 115 88 108 132 140 68 129 37 151 0 145ZM157 166 267 68 238 120 206 130 188 181Z" fill="#72906b"/>
+      <path d="M267 68 251 120 273 151 320 120ZM88 125 142 175 116 156Z" fill="#254641"/>
+    </g>
+    <g id="pine">
+      <path fill="#183f32" d="M-13 0 0-44 13 0 0 5Z"/>
+      <path fill="#548554" d="M-13 0 0-44V5Z"/>
+      <path fill="#336c47" d="M-9-18 0-50 9-18Z"/>
+    </g>
+    <g id="near">
+      <path fill="#203f37" d="M0 126 78 149 158 189 254 163 320 125V269H0Z"/>
+      <path fill="#4b744b" d="M0 172 80 165 143 193 208 190 265 159 320 191V267H0Z"/>
+      <path fill="#698646" d="M0 228 68 179 144 208 226 198 320 231V267H0Z"/>
+      <path d="M47 267Q27 221 135 214T219 177" fill="none" stroke="#99663d" stroke-width="24"/>
+      <path d="M47 267Q27 221 135 214T219 177" fill="none" stroke="#dbad68" stroke-width="18"/>
+      <use href="#pine" x="30" y="185"/><use href="#pine" x="57" y="165"/>
+      <use href="#pine" x="82" y="190"/><use href="#pine" x="261" y="175"/>
+      <use href="#pine" x="294" y="158"/><use href="#pine" x="280" y="191"/>
+      <use href="#pine" x="218" y="251"/><use href="#pine" x="250" y="266"/>
+      <ellipse cx="153" cy="181" rx="39" ry="9" fill="#324835"/>
+      <path fill="#f3cf96" d="M133 176 139 112H169L175 176 154 184Z"/>
+      <path fill="#aa7149" d="M154 184V114H169L175 176Z"/>
+      <path d="M154 114V69" stroke="#493623" stroke-width="4"/>
+      <path d="M155 69 189 74 180 83 187 90 155 86Z" fill="#d25932"/>
+      <path d="M129 111 154 94 179 111 154 120Z" fill="#db7240"/>
+      <path d="M154 94 179 111 154 120Z" fill="#a6482b"/>
+      <path fill="#503c2f" d="M142 130 148 132V146L142 144ZM160 132 166 130V144L160 146Z"/>
+    </g>
+  </defs>
+  <rect width="640" height="320" fill="#102624"/>
+  <rect width="640" height="200" fill="url(#sky)"/>
+  <use href="#ridge"/><use href="#middle"/><use href="#near"/>
+  <g transform="translate(320)">
+    <use href="#ridge"/><rect width="320" height="204" fill="url(#mist)"/>
+    <use href="#middle"/><rect width="320" height="199" fill="url(#mist)" opacity=".32"/>
+    <use href="#near"/>
+  </g>
+  <path d="M320 0V320" stroke-width="4" stroke="#102624"/>
+  <g font-family="Arial,sans-serif" font-weight="bold" font-size="26" text-anchor="middle">
+    <text x="160" y="302" fill="#fff1d2">Без дымки</text>
+    <text x="480" y="302" fill="#7cddbe">С дымкой вдали</text>
+  </g>
+</svg>

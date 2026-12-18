@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Пехота огибает башню, всадники скрыты под скалой. У выхода поднимается пыль.</title>
+  <defs>
+    <path id="road" d="M-20 142 62 126 163 78 244 73 344 115 412 117 524 76 660 83"/>
+    <g id="rock">
+      <path fill="#243f3d" d="M-25 2-17-18 4-25 24-14 29 1 5 10Z"/>
+      <path fill="#60796b" d="M-25 2-17-18 4-25-3-7Z"/>
+      <path fill="#435e55" d="M-25 2-3-7 4-25 11-2 5 10Z"/>
+    </g>
+    <g id="arch">
+      <path fill="#081919" d="M-26 250V202L-18 184 0 177 18 184 26 202V250Z"/>
+      <path fill="#6d7965" d="M-27 250V202H-15V250ZM15 250V202H27V250Z"/>
+      <path fill="#a4a287" d="M-27 202-19 183 0 175 19 183 27 202H15L11 192 0 188-11 192-15 202Z"/>
+      <path stroke="#304842" stroke-width="3" d="M-27 223H-15M15 223H27M-19 183-11 192M19 183 11 192"/>
+    </g>
+  </defs>
+  <path fill="#102624" d="M0 0H640V320H0Z"/>
+  <path fill="#1e3c36" d="M0 87 68 70 122 22 221 14 295 40 410 48 488 17 572 41 640 10V270L510 300 328 275 163 306 0 264Z"/>
+  <path fill="#325449" d="M0 105 85 77 176 40 282 44 380 78 540 36 640 50V247L507 268 300 247 122 269 0 258Z"/>
+  <path fill="#466855" d="M0 106 151 52 115 98 0 163ZM411 92 540 36 640 50 512 63Z"/>
+  <path fill="#233e39" d="M0 187 107 151 188 104 339 144 475 132 640 106V224H0Z"/>
+  <use href="#rock" transform="translate(48 95) scale(.8)"/>
+  <use href="#rock" transform="translate(604 53) scale(.7)"/>
+  <g fill="none" stroke-linejoin="round">
+    <use href="#road" stroke="#654c34" stroke-width="42"/>
+    <use href="#road" stroke="#bd915a" stroke-width="34"/>
+    <use href="#road" stroke="#efc682" stroke-width="23"/>
+  </g>
+  <path fill="#703e2d" d="m99 99 23-1-15 17-2-8Zm98-32 21 7-20 10 5-9Zm86 13 16 16-23-1 8-6Zm177 12 23 1-17 15-1-9Zm103-23 21 10-22 7 6-8Z"/>
+  <!-- Башня стоит за верхней дорогой. -->
+  <g transform="translate(370 86)">
+    <path fill="#152e2b" d="M-33 0-5-14 70-12 42 3 2 10Z"/>
+    <path fill="#d2bb8b" d="M-24-2-18-54 4-49 4 7Z"/>
+    <path fill="#8e805e" d="M4 7V-49L21-54 27-3Z"/>
+    <path fill="#544a38" d="M-26-58 4-52 28-59 26-48 4-42-25-48Z"/>
+    <path fill="#f3d59b" d="M-26-58-1-80 28-59 4-52Z"/>
+    <path fill="#997447" d="M-1-80 28-59 4-52Z"/>
+    <path fill="#413d31" d="M-12-34H-6V-21H-12ZM11-27H16V-15H11Z"/>
+  </g>
+  <!-- Разрез скалы. -->
+  <path fill="#396055" d="M99 235 123 164 180 121 233 108 319 144 431 143 488 191 533 247 450 283 183 275Z"/>
+  <path fill="#4d7461" d="M123 164 180 121 233 108 319 144 431 143 397 159 259 157 209 136Z"/>
+  <path fill="#294841" d="M99 235 123 164 209 136 153 240ZM263 159 319 144 388 235 281 243ZM397 159 431 143 488 191 533 247 441 246Z"/>
+  <path fill="#112523" d="M161 252 192 208 242 192 399 190 459 208 491 253 439 272 203 267Z"/>
+  <path fill="#071919" d="M157 242 192 214 252 203 399 202 456 214 486 242Z"/>
+  <use href="#arch" x="195"/>
+  <use href="#arch" x="456"/>
+  <path fill="#926849" d="M0 222 94 231 184 225 201 237 186 254 98 264 0 257ZM447 239 468 224 555 224 640 202V236L555 256 470 254Z"/>
+  <path fill="#d7a566" d="M0 225 94 234 184 228 197 238 183 249 98 258 0 251ZM452 239 468 227 555 227 640 205V229L555 250 470 249Z"/>
+  <path fill="#493225" d="m94 236 22 9-22 9 5-9Zm41-4 22 9-22 9 5-9Zm441-13 24 3-19 14 2-10Z"/>
+  <path d="M209 239H425" stroke="#f29779" stroke-width="6" stroke-dasharray="14 12"/>
+  <path fill="#f29779" d="M419 227 444 239 419 251Z"/>
+  <use href="#rock" x="147" y="221"/>
+  <use href="#rock" transform="translate(166 257) scale(.65)"/>
+  <use href="#rock" transform="translate(449 276) scale(.85)"/>
+  <use href="#rock" transform="translate(417 275) scale(.5)"/>
+  <g fill="#efc682">
+    <path opacity=".6" d="M476 236Q465 220 489 216C476 193 506 178 521 196 531 172 566 188 555 208 583 208 568 239 545 236Z"/>
+    <path d="M486 234Q476 219 498 222C491 202 522 198 527 216 550 203 566 229 545 234Z"/>
+    <circle cx="502" cy="174" r="6"/><circle cx="573" cy="188" r="5"/>
+  </g>
+  <g font-family="Arial,sans-serif" font-weight="bold" font-size="26" fill="#fff1d2" text-anchor="middle">
+    <text x="191" y="40">Пехота</text>
+    <text x="86" y="296">Всадники</text>
+    <text x="320" y="192">Под скалой</text>
+    <text x="549" y="155">Пыль</text>
+  </g>
+</svg>

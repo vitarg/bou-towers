@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320">
+  <title>Штриховка показывает, где по дороге стреляют обе башни</title>
+  <defs>
+    <path id="road" d="M-25 240C110 208 172 297 277 177S475 51 660 98"/>
+    <clipPath id="archers"><circle cx="169" cy="127" r="160"/></clipPath>
+    <clipPath id="rifles"><circle cx="439" cy="216" r="215"/></clipPath>
+    <pattern id="stripes" width="17" height="17" patternUnits="userSpaceOnUse" patternTransform="rotate(22)">
+      <rect width="17" height="17" fill="#573e24"/>
+      <rect width="9" height="17" fill="#ffda76"/>
+    </pattern>
+    <g id="tree">
+      <ellipse cx="4" cy="0" rx="14" ry="5" fill="#091e1d"/>
+      <path d="M-14-4 0-35 15-3 0 3Z" fill="#30735d"/>
+      <path d="M-14-4 0-35 0 3Z" fill="#549271"/>
+      <path d="M-11-15 0-40 11-15 0-11Z" fill="#45886b"/>
+      <path d="M-11-15 0-40 0-11Z" fill="#87ae78"/>
+    </g>
+    <g id="tower">
+      <ellipse cy="8" rx="51" ry="16" fill="#091a1a" opacity=".58"/>
+      <path fill="#b78c5d" d="M-34-4-25-57 25-57 34-4 0 10Z"/>
+      <path fill="#ebc78a" d="M-34-4-25-57 0-46V10Z"/>
+      <path fill="none" stroke="#67472f" stroke-opacity=".44" stroke-width="2" d="M-32-14 0-2 33-14M-30-28 0-16 30-28M-18-23V-9M12-21V-7M21-24V-36"/>
+      <path fill="#372f26" d="M-17-33-10-30V-17L-17-20ZM9-30 16-33V-20L9-17Z"/>
+      <path fill="#8b6041" d="M-36-63 0-50 36-63V-48L0-33-36-48Z"/>
+      <path fill="#ffdc97" d="M-36-63 0-50V-33L-36-48Z"/>
+      <path fill="currentColor" d="M-42-61 0-83 42-61 0-44Z"/>
+      <path fill="#fff" opacity=".22" d="M-42-61 0-83 0-44Z"/>
+      <path fill="#152b29" opacity=".45" d="M0-83 42-61 0-44Z"/>
+      <path fill="#fff1d2" d="M-28-3-3 6V-1L-27-10Z" opacity=".34"/>
+    </g>
+  </defs>
+  <rect width="640" height="320" fill="#15322d"/>
+  <path fill="#213f36" d="M0 0H204L68 93 0 109ZM97 320 271 248 432 320ZM503 0H640V168L554 80Z"/>
+  <g fill="none" stroke-width="2" stroke="#668773" opacity=".27">
+    <path d="M0 134Q62 135 103 77T211 0M0 111Q55 108 90 61T160 0M531 320Q528 226 640 195M561 320Q556 249 640 217M591 320Q588 267 640 242"/>
+  </g>
+  <g stroke-width="2.5" stroke-dasharray="9 6" fill-opacity=".09">
+    <circle cx="169" cy="127" r="160" fill="#79debd" stroke="#7cddbe"/>
+    <circle cx="439" cy="216" r="215" fill="#ff916d" stroke="#ef9b7d"/>
+  </g>
+  <g fill="none">
+    <use href="#road" stroke="#142a25" stroke-width="55"/>
+    <use href="#road" stroke="#947654" stroke-width="49"/>
+    <use href="#road" stroke="#c49b65" stroke-width="39"/>
+    <use href="#road" stroke="#f3cf92" stroke-width="3" stroke-dasharray="13 14"/>
+    <g clip-path="url(#archers)"><g clip-path="url(#rifles)">
+      <use href="#road" stroke="#ffe29a" stroke-width="48"/>
+      <use href="#road" stroke="url(#stripes)" stroke-width="38"/>
+    </g></g>
+  </g>
+  <g>
+    <use href="#tree" x="30" y="71"/><use href="#tree" x="54" y="92"/>
+    <use href="#tree" x="371" y="292"/><use href="#tree" x="345" y="303"/>
+    <use href="#tree" x="566" y="183"/><use href="#tree" x="595" y="166"/>
+    <use href="#tree" x="66" y="318"/><use href="#tree" x="91" y="305"/>
+  </g>
+  <use href="#tower" x="169" y="127" color="#4fc6a7"/>
+  <use href="#tower" x="439" y="216" color="#db7657"/>
+  <path d="M310 139 344 40H370" stroke="#ffdc86" fill="none" stroke-width="3"/>
+  <circle cx="310" cy="139" r="6" fill="#ffdc86" stroke="#46301c" stroke-width="2"/>
+  <g font-family="Arial,sans-serif" font-size="26" font-weight="bold" fill="#fff1d2" stroke="#112c26" stroke-width="6" paint-order="stroke">
+    <text x="169" y="180" text-anchor="middle">Лучники</text>
+    <text x="439" y="266" text-anchor="middle">Стрелки</text>
+    <text x="382" y="46" fill="#ffdc86">Стреляют обе</text>
+  </g>
+</svg>

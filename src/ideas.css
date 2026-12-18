@@ -78,7 +78,7 @@ nav #ideas:hover {color:var(--text)}
 }
 .idea-list summary::-webkit-details-marker {display:none}
 .idea-list summary:hover,.idea-list details[open]>summary {color:var(--gold)}
-.idea-list summary>span {min-width:0;overflow-wrap:anywhere}
+.idea-list summary>span {min-width:0;overflow-wrap:anywhere;flex:1}
 .idea-list summary strong {font:700 20px/1.3 var(--serif)}
 .idea-list .i-down {align-self:flex-start;transition:transform .15s;margin:4px 0 0}
 .idea-preview {display:block;color:var(--subtle);font-size:14px;line-height:1.55;font-weight:500;margin-top:5px}
@@ -110,6 +110,38 @@ nav #ideas:hover {color:var(--text)}
 .idea-empty {display:grid;justify-items:center;gap:16px;margin-block:12%;color:var(--subtle)}
 .idea-empty button {padding:12px 16px}
 
+.sketch-thumb {
+  width:clamp(92px,10vw,128px);aspect-ratio:2;align-self:center;object-fit:contain;
+  background:#102624;border:1px solid #d6bd8352;border-radius:6px;
+}
+.idea-list [open]>summary .sketch-thumb,.idea-list strong .i-sketch {display:none}
+.idea-sketch {
+  display:block;width:100%;margin:16px auto;cursor:zoom-in;
+  background:#102624;overflow:hidden;border:1px solid #d6bd8359;border-radius:8px;
+}
+.idea-sketch img {display:block;width:100%;max-height:52dvh;object-fit:contain}
+.idea-sketch span {
+  display:flex;gap:7px;align-items:center;justify-content:center;min-height:32px;
+  font-size:13px;font-weight:700;color:var(--gold);border-top:var(--rule);
+}
+.idea-sketch:hover {border-color:var(--gold)}
+.sketch-viewer {
+  width:min(1120px,96vw,192dvh - 226px);max-width:96vw;max-height:96dvh;
+  padding:4px;color:var(--text);overscroll-behavior:contain;
+}
+.sketch-viewer::backdrop {background:#061514df}
+.sketch-bar {display:flex;align-items:center;padding:5px 6px 5px 16px}
+.sketch-bar h3 {margin-right:auto;font-size:clamp(16px,2.4vw,22px)}
+.sketch-bar button {width:44px;height:44px;flex:none}
+.sketch-bar button:focus-visible {outline-offset:-3px}
+.sketch-frame {
+  overflow:auto;max-height:calc(96dvh - 132px);overscroll-behavior:contain;
+  background:#102624;scrollbar-color:#93845e transparent;scrollbar-width:thin;
+}
+.sketch-frame img {display:block;width:100%;max-height:inherit;object-fit:contain;cursor:zoom-in}
+.sketch-frame.enlarged img {width:200%;max-height:none;cursor:zoom-out}
+#modal .sketch-viewer p {margin:10px 16px 12px;font-size:14px;line-height:1.45}
+
 @media (max-width:760px), (max-height:480px) {
   #modal:has(.idea-book) {width:100%;height:100%}
   .idea-book {grid-template-columns:minmax(0,1fr)}
@@ -126,6 +158,10 @@ nav #ideas:hover {color:var(--text)}
   .idea-list summary {gap:10px}
 }
 @media (max-width:620px) {
+  .sketch-thumb {display:none}
+  .idea-list details:not([open])>summary strong .i-sketch {
+    display:inline-block;color:var(--gold);width:18px;height:18px;margin-right:8px;vertical-align:-2px;
+  }
   .idea-heading {flex-wrap:wrap;padding:9px 12px 12px}
   #modal .idea-heading h2 {width:100%;min-height:35px}
   .idea-heading label {gap:5px}

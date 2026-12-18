@@ -6,7 +6,12 @@ const markdown=new Marked({renderer:{
   html({text}) {
     return text===note || text==='</details>' ? text : ''
   },
-  image(){return ''},
+  image({href,text}){
+    // The reader resolves these names against bundled files, never against the network.
+    if(!/^sketches\/[a-z0-9-]+\.(svg|png|webp|jpe?g)$/.test(href) || !text.trim()) return ''
+    const alt=text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    return `<img data-sketch="${href}" alt="${alt}">`
+  },
   link({href,tokens}){
     if(/^https?:\/\//i.test(href) || /^(?:[\w-]+\.md)?#/.test(href)) return false
     return this.parser.parseInline(tokens)
