@@ -9,7 +9,11 @@
     "build": "vite build --base=./ --emptyOutDir=false && node standalone.js",
     "phone": "npm run build && node phone.js",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "bot:install": "node telegram/mac.js install",
+    "bot:setup": "npm run bot:install && node telegram/mac.js connect",
+    "bot:status": "node telegram/mac.js status",
+    "bot:disconnect": "node telegram/mac.js disconnect"
   },
   "dependencies": {
     "marked": "18.4.2",
