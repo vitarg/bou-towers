@@ -503,5 +503,5 @@ export function createDefender(kind, seed = 0) {
     }
   }
   animate(0);
-  return {root, animate, muzzle};
+  return {root, animate, muzzle, arms};
 }

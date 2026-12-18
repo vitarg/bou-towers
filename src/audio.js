@@ -177,11 +177,13 @@ export class GameAudio {
     }
   }
 
-  play(name, pan = 0) {
+  play(name, pan = 0, shot) {
     if (!this.ctx || this.muted || (this.paused && combat[name])) return
-    const now = this.ctx.currentTime
-    if (now - this.last[name] < (combat[name] || .04)) return
-    this.last[name] = now
+    const now = this.ctx.currentTime, last = this.last[name]
+    // Merge simultaneous volleys, but keep a new shot from a just-upgraded tower.
+    const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
+    if (last && !followUp && now - last.at < (combat[name] || .04)) return
+    this.last[name] = {at:now, tower:shot?.tower, time:shot?.time}
     const out = this.pan(combat[name] ? this.field : this.mix, pan * .78)
     const pitch = random(.91, 1.09)
     const strike = (type, hz, end, volume, duration, delay = 0, attack) =>

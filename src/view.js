@@ -83,6 +83,7 @@ export class View {
       document.querySelector('#hud').innerHTML=`<div id="toast" class="plate">${t('Не удалось запустить 3D. Включите аппаратное ускорение в браузере с поддержкой WebGL 2 и обновите страницу.', 'Unable to start 3D. Enable hardware acceleration in a browser with WebGL 2 and reload.')}</div>`
     })
     this.renderer=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+    this.renderer.localClippingEnabled=true
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.autoUpdate=false
     this.renderer.shadowMap.type=T.PCFShadowMap
@@ -313,24 +314,14 @@ export class View {
       this.renderer.shadowMap.needsUpdate=true
       const prev=this.buildings[data.id]
       if(prev) this.actors.remove(prev.root)
-      const dust={type:'dust',id:data.id,x:data.x,z:data.z,y:.3,t:b.time}
-      if(prev?.startConstruction || data.tower?.kind==='archer') {
-        this.fx=this.fx.filter(fx=>fx.type!=='dust'||fx.id!==data.id)
-        dust.action=name
-      }
+      const dust={type:'dust',id:data.id,x:data.x,z:data.z,y:.3,t:b.time,action:name}
+      this.fx=this.fx.filter(fx=>fx.type!=='dust'||fx.id!==data.id)
       if(data.tower){
         const model=createTower(data.tower.kind,data.tower.level===1,data.id)
         model.root.position.set(data.x,.259,data.z)
-        // The bowstring reverses scale during recoil. InstancedMesh cannot
-        // render mirrored transforms, so keep archers on the regular path.
-        if(data.tower.kind==='archer') {
-          model.startConstruction(b.time,data.tower.shots)
-          if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
-          this.actors.add(model.root)
-        } else {
-          model.meshes=[]
-          model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
-        }
+        model.startConstruction(b.time,data.tower.shots)
+        if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
+        this.actors.add(model.root)
         this.buildings[data.id]=model
       } else this.buildings[data.id]=null
       this.fx.push(dust)
@@ -348,9 +339,13 @@ export class View {
       this.fx.push({type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:data.tower.kind,to:data.target})
     }
     if(name==='impact'){
-      const {x,z,kind}=data.target
-      this.fx.push({type:data.splash?'blast':'impact',x,y:data.splash?.4:units[kind].horse?1.18:.63,z,t:b.time})
+      const {x,z}=data.target
+      this.fx.push({type:data.splash?'blast':'impact',x,y:this.targetY(data.target),z,t:b.time})
     }
+  }
+
+  targetY({x,z,kind}) {
+    return this.land.groundY(x,z)+(units[kind].horse?1.18:.63)
   }
 
   position(person) {
@@ -392,6 +387,12 @@ export class View {
       if(!t) continue
       const model=this.buildings[pad.id]
       if(model.animate(time,t.yaw,max(0,1-(time-t.lastShot)/.45),t.shots)) this.renderer.shadowMap.needsUpdate=true
+      else if(!model.meshes && t.kind!=='archer') {
+        // Only batch the finished geometry. Archers keep their mirrored bowstrings.
+        this.actors.remove(model.root)
+        model.meshes=[]
+        model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
+      }
       if(model.meshes) this.instances.collect(model)
     }
     for(const [e,m] of this.models) {

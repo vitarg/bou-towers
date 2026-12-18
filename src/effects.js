@@ -283,7 +283,7 @@ function battleFx(view) {
   const t=view.time
   const targetPoint=e=>{
     const {x,z}=view.position(e)
-    return view.screen(x,units[e.kind].horse?1.23:.68,z)
+    return view.screen(x,view.targetY(e),z)
   }
   for(const p of view.land.chimneys) {
     for(let i=0;i<7;i++) {
@@ -296,7 +296,8 @@ function battleFx(view) {
     const {from,target,tower}=shot
     const a=min(1,(t-shot.time)/shot.flight)
     const {x,z}=view.position(target)
-    const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+((units[target.kind].horse?1.23:.68)-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
+    const y=view.targetY(target)
+    const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+(y-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
     const p=pos(a)
     if(tower.kind==='archer') {
       line(c,pos(max(0,a-.53)),p,3.8*scale,'#fff29199')
@@ -349,22 +350,26 @@ function battleFx(view) {
       }
       if(!dust && age<.22){
         c.globalAlpha=1-age/.22
-        c.shadowBlur=r*.92
+        const flash=blast?r*min(1,.48+age*7):r
+        c.shadowBlur=flash*.92
         c.shadowColor='#ff9f30'
-        disc(c,x,y,r*.79,'#ff9b27ce')
-        disc(c,x,y,r*.49,'#fff8cd')
+        disc(c,x,y,flash*.79,'#ff9b27ce')
+        disc(c,x,y,flash*.49,'#fff8cd')
         c.shadowBlur=0
         for(let i=0;i<9;i++){
           const a=i*TAU/9
-          const point=m=>[x+cos(a)*r*m,y+sin(a)*r*m*.8]
+          const reach=blast?flash*(1+.29*sin(5*i)):r
+          const point=m=>[x+cos(a)*reach*m,y+sin(a)*reach*m*.8]
           line(c,point(.45+age*3),point(.8+age*4),2*scale,'#ffe593')
         }
       }
       if(blast||dust||smoke) for(let j=0;j<8;j++){
         const a=j*2.39
         c.globalAlpha=max(0,.61-age*.72)
+        if(blast) c.globalAlpha*=min(1,age*6)
         const dy=falling ? 50*age*age : -25*age
-        disc(c,x+r*cos(a)*(.34+age),y+r*sin(a)*(.3+age*.71)+dy*scale,r*(.17+.28*age),smoke?'#f7f4e3':dust?'#f6dfad':'#64534b')
+        const spread=blast?r*(.7+.3*sin(7*j)):r
+        disc(c,x+spread*cos(a)*(.34+age),y+spread*sin(a)*(.3+age*.71)+dy*scale,r*(.17+.28*age),smoke?'#f7f4e3':dust?'#f6dfad':'#64534b')
       }
     }
     c.restore()

@@ -16,6 +16,7 @@ const iron = 0x282e33, shade = 0x28211d, mortar = 0x75664f
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
 const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })
 const cache = new Map()
+const hatchMaterials = new Map()
 
 // Each rigid part is a single mesh. Work in a facade's local coordinates,
 // turning the frame by a quarter turn to lay out the next wall.
@@ -206,7 +207,7 @@ function gallery(p, kind, upgraded, radius) {
   turn(0)
 }
 
-function summit({ box, turn }, kind, upgraded) {
+function summit({ box, turn }, kind, upgraded, rows = 11) {
   const [, neck, h, cloth] = profiles[kind]
   const watch = kind === 'watch'
   const y = watch ? h : h + 1.04
@@ -228,12 +229,12 @@ function summit({ box, turn }, kind, upgraded) {
   turn(0)
   const edge = watch ? 1.66 : 1.36
   box(cloth, 0, y - 0.064, 0, edge - 0.045, 0.105, edge - 0.045)
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < rows; i++) {
     const width = edge - i * (edge - 0.29) / 10
     const tint = upgraded && i % 4 === 0 ? brass : (watch ? slate : redSlate)[i % 4]
     box(tint, 0, y + 0.044 + 0.088 * i, 0, width, 0.091, width, width - 0.045, width - 0.045)
   }
-  box(upgraded ? brass : stone[3], 0, y + 1.058, 0, 0.2, 0.184, 0.2, 0.095, 0.095)
+  if (rows === 11) box(upgraded ? brass : stone[3], 0, y + 1.058, 0, 0.2, 0.184, 0.2, 0.095, 0.095)
 }
 
 function flag(kind, upgraded) {
@@ -260,30 +261,51 @@ function towerBody(kind, upgraded) {
   const x = kind === 'watch' ? -0.61 : kind === 'archer' ? -0.77 : -1.03
   const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 1.45 : 1.28)
   const z = kind === 'watch' ? -0.39 : kind === 'archer' ? -0.69 : -1.01
-  const body = mesh(kind + upgraded, p => {
+  function shell(p, rows) {
     const radius = masonry(p, width, neck, h - 0.09)
     facade(p, kind, upgraded, radius)
     if (kind !== 'watch') gallery(p, kind, upgraded, radius)
-    if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded)
+    if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded, rows)
     p.rod(timber, [x, h - 0.28, z], [x, y + 0.08, z], 0.036)
     p.rod(brass, [x, y + 0.05, z], [x, y + 0.19, z], 0.067, 6, 0.007)
-  })
+  }
+  const body = mesh(kind + upgraded, shell)
   const banner = flag(kind, upgraded)
   banner.position.set(x, y, z)
   root.add(body, banner)
-  return { root, body, banner }
+  return { root, body, banner, shell }
 }
 
-function archerWall(progress) {
-  const [width, neck, h] = profiles.archer
+function risingWall(kind, progress) {
+  const [width, neck, h] = profiles[kind]
   const wall = h - 0.09
   const courses = Math.round(wall / 0.19)
   const laid = 1 + Math.floor(progress * courses)
-  return geometry('wall-' + laid, p => {
+  return geometry(kind + '-wall-' + laid, p => {
     const height = wall * laid / courses
     const radius = masonry(p, width, neck, wall, height)
-    facade(p, 'archer', false, radius, height)
+    facade(p, kind, false, radius, height)
   })
+}
+
+// A gallery overhangs its stone walls. Hide the parts of the climbing defender
+// below the floor, including the rifle barrel, until they clear the hatch.
+function clipAtHatch(defender, height) {
+  if (!hatchMaterials.has(height)) {
+    const clipped = material.clone()
+    clipped.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -height)]
+    clipped.clipShadows = true
+    hatchMaterials.set(height, clipped)
+  }
+  const parts = []
+  defender.traverse(part => {
+    if (!part.isMesh) return
+    parts.push([part, part.material])
+    part.material = hatchMaterials.get(height)
+  })
+  return () => {
+    for (const [part, uniform] of parts) part.material = uniform
+  }
 }
 
 function cannonModel(upgraded) {
@@ -321,7 +343,7 @@ export function createWatchtower(seed = 0) {
 }
 
 export function createTower(kind, upgraded = false, seed = 0) {
-  const { root, body, banner } = towerBody(kind, upgraded)
+  const { root, body, banner, shell } = towerBody(kind, upgraded)
   const platform = new THREE.Group()
   platform.position.y = profiles[kind][2]
   root.add(platform)
@@ -346,27 +368,44 @@ export function createTower(kind, upgraded = false, seed = 0) {
   let construction
   function startConstruction(start, initialShots = 0) {
     const finished = body.geometry
-    const arriving = crew[crew.length - 1].root
-    const hatch = mesh('archer-hatch', ({ box }) => {
+    const {root: arriving, arms} = crew.at(-1)
+    const uncover = clipAtHatch(arriving, root.position.y + platform.position.y)
+    const hatch = mesh('hatch', ({ box }) => {
       box(timber, 0, 0, 0, 0.59, 0.018, 0.66)
       box(shade, 0, 0.01, 0, 0.53, 0.016, 0.6)
     })
-    hatch.position.set(arriving.position.x, 0.005, arriving.position.z)
+    hatch.position.y = 0.005
     platform.add(hatch)
     construction = (time, shots) => {
-      // The first arrow always leaves the finished tower, even during an upgrade.
+      // Firing always takes priority over an unfinished animation.
       const age = shots > initialShots ? 1 : Math.max(0, time - start)
       const deck = age - (upgraded ? 0 : 0.45)
-      body.geometry = deck < 0 ? archerWall(age / 0.45) : finished
-      if (upgraded) crew[0].root.position.x = -0.28 * THREE.MathUtils.smoothstep(age, 0, 0.2)
-      hatch.scale.z = THREE.MathUtils.smoothstep(deck, 0, 0.08) - THREE.MathUtils.smoothstep(deck, 0.28, 0.39)
+      if (deck < 0) body.geometry = risingWall(kind, age / 0.45)
+      else if (kind === 'rifle' && !upgraded && deck < 0.18) {
+        const rows = 3 * Math.floor(deck / 0.045)
+        body.geometry = geometry('rifle-roof-' + rows, p => shell(p, rows))
+      } else body.geometry = finished
+      if (cannon) {
+        cannon.gun.visible = deck >= 0
+        if (!upgraded) cannon.gun.position.z -= 0.38 * (1 - THREE.MathUtils.smoothstep(deck, 0, 0.26))
+      } else if (upgraded) {
+        const left = crew[0].root.position
+        left.x = (kind === 'rifle' ? left.x : -0.28) * THREE.MathUtils.smoothstep(age, 0, 0.2)
+      }
+      hatch.position.x = arriving.position.x
+      hatch.position.z = arriving.position.z
+      const open = THREE.MathUtils.smoothstep(deck, 0, 0.08) - THREE.MathUtils.smoothstep(deck, 0.28, 0.39)
+      hatch.scale.z = open * (kind === 'rifle' ? 0.6 : 1)
       hatch.visible = hatch.scale.z > 0
       arriving.visible = deck >= 0.08
       arriving.position.y = THREE.MathUtils.smoothstep(deck, 0.08, 0.28) - 1
+      // Bring the long barrel up through the hatch before lowering it over the rail.
+      if (kind === 'rifle') arms.rotation.x -= 1.18 * (1 - THREE.MathUtils.smoothstep(deck, 0.19, 0.34))
       const spread = THREE.MathUtils.smoothstep(deck, 0.05, 0.39)
       banner.visible = spread > 0
       banner.scale.set(spread, 1, spread)
       if (spread === 1) {
+        uncover()
         platform.remove(hatch)
         construction = null
       }
@@ -396,5 +435,5 @@ export function createTower(kind, upgraded = false, seed = 0) {
     construction(time, shots)
     return true
   }
-  return { root, animate, muzzle, platform, crew, startConstruction: kind === 'archer' ? startConstruction : undefined }
+  return { root, animate, muzzle, platform, crew, startConstruction }
 }

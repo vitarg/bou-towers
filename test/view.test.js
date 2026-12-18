@@ -91,6 +91,36 @@ test('Быстрая продажа и повторная постройка у�
   assert.equal(b.gold,185)
 })
 
+test('Стрелки и пушка попадают в общую отрисовку только после стройки и исчезают при продаже',()=>{
+  for(const kind of ['rifle','cannon']){
+    const view=scene(), {b}=view
+    b.build(0,kind)
+    view.render(null)
+    const first=view.buildings[0]
+    assert.ok(first.root.parent && !first.crew[0].root.visible)
+    assert.equal(view.instances.children.length,0)
+    b.time=1
+    view.render(null)
+    view.render(null,step/2)
+    assert.equal(first.root.parent,null)
+    assert.ok(view.instances.children.some(m=>m.visible))
+    b.upgrade(0)
+    view.render(null)
+    assert.ok(view.instances.children.every(m=>!m.visible))
+    assert.equal(view.fx.length,1)
+    assert.equal(view.fx[0].action,'upgrade')
+    assert.ok(view.fx[0].y>1.8)
+    const upgraded=view.buildings[0]
+    b.sell(0)
+    b.build(0,kind)
+    view.render(null)
+    assert.equal(view.fx.length,1)
+    assert.equal(view.fx[0].action,'build')
+    assert.equal(upgraded.root.parent,null)
+    assert.equal(view.buildings[0].root.parent,view.actors)
+  }
+})
+
 test('За 60 шагов боя на 120 Гц герой и отряд проходят 120 разных положений',()=>{
   const view=scene(), {b}=view
   const hero=new Set(), enemy=new Set()

@@ -111,8 +111,8 @@ function load(index,opening) {
 
 function onBattle(event,data) {
   view.event(event,data)
-  if(event==='fire') audio.play(data.tower.kind,data.pad.x/21)
-  else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21)
+  if(event==='fire') audio.play(data.tower.kind,data.pad.x/21,data)
+  else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21,data)
   else if(event==='assist') audio.play('impact',data.target.x/21)
   else if(event==='skill') audio.play(data,battle.hero.x/21)
   else if(!['spawn','kill'].includes(event)) audio.play(event)
