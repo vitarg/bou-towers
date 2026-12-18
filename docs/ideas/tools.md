@@ -50,8 +50,7 @@
 | [tsParticles](https://github.com/tsparticles/tsparticles) | Подобрать разлёт и время жизни частиц пыли или искр в браузере. | plus |
 | [Effekseer](https://github.com/effekseer/Effekseer) | Собрать эффект в редакторе частиц, изучить его в движении или вывести последовательность кадров. | Liyana |
 | [pixelfx](https://github.com/patch-gg/pixelfx) | Короткие примеры пиксельных эффектов, созданных кодом. | Özgür Atilla |
-| [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) | Получить варианты музыкальных тем для карты и проверить стык при повторе. | Özgür Atilla |
-| [ElevenLabs](https://elevenlabs.io/mcp) | В примерах авторов — работа с озвучкой, музыкой и звуковыми эффектами. | Kimo, KANA |
+| [ElevenLabs](https://elevenlabs.io/mcp) | Подобрать звук удара камня при строительстве башни без музыкального сопровождения. | Kimo, KANA |
 
 ## Модели и движение
 
