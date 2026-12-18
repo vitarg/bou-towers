@@ -170,7 +170,25 @@ function heroMarkers(view,ui) {
   c.beginPath()
   c.ellipse(x,y,15*size,8*size,0,0,TAU)
   outline(h.support?gold:color,2.4)
-  banner(...point(h,1.83),size,h.support?h.support/6:1)
+  // In portrait the far post can be directly behind Leyla's banner.
+  if(ui.previewWatch) {
+    const r=clampSize(view.scale*.45,9,21)
+    for(const post of b.watchPositions()) {
+      const [x,y]=point(post)
+      disc(c,x,y,r,'#163a32ed')
+      c.setLineDash([r*.48,r*.24])
+      outline('#99e9ca',1.8)
+      c.setLineDash([])
+      c.beginPath()
+      c.moveTo(x,y-r*.56)
+      c.lineTo(x+r*.49,y-r*.33)
+      c.quadraticCurveTo(x+r*.48,y+r*.4,x,y+r*.6)
+      c.quadraticCurveTo(x-r*.48,y+r*.4,x-r*.49,y-r*.33)
+      c.closePath()
+      c.fillStyle='#99e9ca'
+      c.fill()
+    }
+  } else banner(...point(h,1.83),size,h.support?h.support/6:1)
   c.restore()
 }
 

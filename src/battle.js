@@ -86,6 +86,18 @@ export class Battle {
     return true
   }
 
+  watchPositions() {
+    // Keep the preview and the actual posts clear of pads and the map edge.
+    const h = this.hero, spots = []
+    for (const [dx,dz] of [[-1,0],[1,0],[1,1],[-1,-1],[-1,1],[1,-1],[0,1],[0,-1]]) {
+      const r = 1.6/Math.hypot(dx,dz)
+      const post = {x:h.x+r*dx, z:h.z+r*dz}
+      if (onMap(post)) spots.push(post)
+    }
+    const open = spots.filter(p=>this.pads.every(pad=>dist(pad,p)>=1.35))
+    return (open.length>=2 ? open : spots).slice(0,2)
+  }
+
   useSkill(slot, point) {
     const h = this.hero
     if (this.paused || this.state!=='active' || (slot!==0 && slot!==1) || h.cooldowns[slot]) return false
@@ -96,15 +108,7 @@ export class Battle {
         h.trail = true
       } else h.area = {x:point.x,z:point.z,range:heroes[h.kind].skills[1].range}
     } else if (h.kind==='leyla') {
-      // Start on either side of Leyla. Turn the posts if a tower or map edge is in the way.
-      const spots = []
-      for (const [dx,dz] of [[-1,0],[1,0],[1,1],[-1,-1],[-1,1],[1,-1],[0,1],[0,-1]]) {
-        const r = 1.6/Math.hypot(dx,dz)
-        const post = {x:h.x+r*dx, z:h.z+r*dz, cd:0, yaw:h.yaw, lastAction:-1}
-        if (onMap(post)) spots.push(post)
-      }
-      const open = spots.filter(p=>this.pads.every(pad=>dist(pad,p)>=1.35))
-      h.posts = (open.length>=2 ? open : spots).slice(0,2)
+      h.posts = this.watchPositions().map(p=>({...p,cd:0,yaw:h.yaw,lastAction:-1}))
     }
     h.cooldowns[slot] = cooldowns[slot]
     this.emit('skill',heroes[h.kind].skills[slot].icon)

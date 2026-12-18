@@ -1,4 +1,5 @@
 const art={
+ locate:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',
  sketch:'<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="16.5" cy="9" r="1.5"/><path d="m3 17 6-7 5 6 3-3 5 5"/>',
  expand:'<path d="M3 9V3h6m6 0h6v6M3 15v6h6m12-6v6h-6"/>',
  book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M6 9l2 .3M6 13l2 .3M16 9.3l2-.3M16 13.3l2-.3"/>',

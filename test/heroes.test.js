@@ -93,6 +93,27 @@ test('Дозорные обходят площадки башен и остаю�
   assert.ok(onMap(a) && onMap(b) && dist(a,b)>1)
 })
 
+test('Предпросмотр Дозора не тратит умение и показывает места после перемещения Лейлы', () => {
+  for (const point of [{x:3,z:0},{x:1.75,z:6.5},{x:-16,z:8}]) {
+    const game = new Battle(1)
+    game.selectHero('leyla',1)
+    game.build(6,'archer')
+    game.start()
+    const initial = game.watchPositions()
+    game.moveHero(point)
+    advance(game,300)
+    const shown = game.watchPositions()
+    assert.notDeepEqual(shown,initial)
+    assert.equal(shown.length,2)
+    assert.ok(shown.every(p=>onMap(p) && game.pads.every(pad=>dist(pad,p)>=1.35)))
+    assert.equal(game.hero.cooldowns[0],0)
+    assert.deepEqual(game.hero.posts,[])
+    assert.ok(game.useSkill(0))
+    assert.deepEqual(game.hero.posts.map(({x,z})=>({x,z})),shown)
+    assert.equal(game.useSkill(0),false)
+  }
+})
+
 test('Два дозорных атакуют вместе с Лейлой и остаются на месте ровно 6 секунд', () => {
   const game = duel('leyla')
   const [enemy] = game.enemies

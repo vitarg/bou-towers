@@ -201,18 +201,19 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
 #party {
   justify-self:center;display:flex;width:min(100%,23rem);height:calc(var(--card)*.52);
   padding:4px;container-type:inline-size;
-  background:radial-gradient(ellipse 52% 129% at 8% 85%,var(--cloth),transparent),var(--bg);
+  background:radial-gradient(ellipse 52% 129% at 24% 85%,var(--cloth),transparent),var(--bg);
 }
 #party.choose {width:min(100%,18rem)}
-#heroes {min-width:0;width:26%;align-items:center;text-align:left;overflow:hidden;border-radius:7px}
+#findHero {flex:0 0 min(25%,3rem);color:var(--gold);background:#0e1e1e66;border-radius:6px}
+#heroes {min-width:0;width:23%;align-items:center;text-align:left;overflow:hidden;border-radius:7px}
 #heroes img,.bust img {height:100%;object-fit:cover;filter:drop-shadow(0 3px 4px #07120f9c) brightness(1.13)}
 #heroes img {width:100%;object-fit:contain;object-position:center bottom}
-#heroes span,.choose .ability {display:none}
+#heroes>span,.choose .ability {display:none}
 .choose #heroes {width:100%;justify-content:start;padding-right:.5rem}
-.choose #heroes img {width:41%}
-.choose #heroes span {display:block;color:var(--gold);font-size:min(.92rem,6.6cqw)}
+.choose #heroes img {width:41%;min-width:0}
+.choose #heroes>span {display:block;white-space:nowrap;color:var(--gold);font-size:min(.92rem,6.6cqw)}
 .choose #heroes h2 {color:var(--text);font-size:min(1.48rem,10cqw);margin-bottom:.24rem}
-.choose #heroes .i {transform:rotate(-90deg);height:1em;margin:0 -.35em}
+.choose #heroes .i {transform:rotate(-90deg);width:1em;height:1em}
 #party button:hover:not(:disabled) {background-color:#ffe8b813}
 .ability {
   position:relative;flex:1;flex-direction:column;gap:.22rem;min-width:0;
@@ -222,7 +223,7 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
 .ability strong {font-size:1.32rem;font-variant-numeric:tabular-nums}
 .ability strong:empty,.ability:not([data-seconds="0"]) .i {display:none}
 .ability kbd {position:absolute;right:.3rem;top:.28rem;color:var(--gold);padding:0 .25em}
-#aim {touch-action:none}
+#aim,#skill {touch-action:none}
 .ability[aria-pressed=true],.ability.lit:disabled {background:var(--cloth);opacity:1;filter:none;border-radius:5px}
 .ability:not([data-seconds="0"]):after {
   content:"";position:absolute;left:7%;right:7%;bottom:3px;height:3px;background:var(--mark);
@@ -232,11 +233,12 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
   .ability kbd {display:none}
   .ability {font-size:min(.87rem,5.7cqw)}
 }
-@container (max-width:155px) {
-  #party:not(.choose) #heroes,.choose #heroes img {display:none}
-  .choose #heroes {justify-content:center;text-align:center;padding:0}
-  .choose #heroes span,.ability {font-size:.82rem}
-  .choose #heroes h2 {font-size:1.03rem}
+@container (max-width:210px) {
+  .ability span {display:none}
+  .choose #heroes {padding:0;gap:0}
+  .choose #heroes img {object-fit:cover}
+  .choose #heroes span span {display:none}
+  .choose #heroes h2 {display:inline;font-size:7.6cqw;margin:0}
 }
 #scouts {width:100%;margin:0 0 .25rem;padding:.38em .6em .47em;gap:1em;justify-content:space-between;border-radius:5px}
 .scout {gap:.77em;font-size:.96rem;white-space:nowrap;color:#e5e3d1}
@@ -327,6 +329,10 @@ kbd {font:700 .86rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
 #modal h2 {font-size:2rem;margin:.47rem 0 1.2rem}
 #modal h3 .i {width:1.27rem;color:#f69d7f}
 #modal h3+.numbers {margin:.52rem 0 .85rem}
+.numbers.schedule {display:grid;gap:.35rem;justify-content:stretch}
+.schedule span {display:flex;align-items:baseline}
+.schedule time {width:40%;color:var(--gold);font-variant-numeric:tabular-nums}
+.schedule b {margin-left:auto}
 #modal p b {color:#f4d18c}
 #modal p .i {width:1.14rem}
 #modal>.primary,#modal>.minor {width:100%;margin-top:1rem}

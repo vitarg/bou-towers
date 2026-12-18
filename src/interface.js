@@ -47,6 +47,7 @@ export function mount(portraits) {
       </button>`).join('')}
     </div>
     <section class="plate" id="party">
+      ${button('findHero',t('Найти героя · G','Find hero · G'),'locate','aria-keyshortcuts="G"')}
       <button id="heroes"></button>
       <button id="skill" class="ability"></button>
       <button id="aim" class="ability"></button>
@@ -169,7 +170,7 @@ function party(b,s) {
     el.style.setProperty('--cloth',def.cloth)
     el.style.setProperty('--mark',def.color)
     $('heroes').innerHTML=`<img alt="" src="${s.portraits[kind]}">
-      <span><h2>${def.name}</h2>${t('Выбор героя','Choose a hero')} ${i('down')}</span>`
+      <span><h2>${def.name}</h2><span>${t('Выбор героя','Choose a hero')}</span> ${i('down')}</span>`
     def.skills.forEach(({name,icon,info},j)=>{
       const btn=$(j?'aim':'skill')
       btn.title=name+' · '+info
@@ -278,7 +279,9 @@ export function dialog(b,s,done) {
       <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
+      <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>
       <div class="keys">
+      <div>${t('Найти героя', 'Find hero')} <b>G</b></div>
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
@@ -286,11 +289,14 @@ export function dialog(b,s,done) {
       </div>`+action('resume',t('К карте', 'Back to map'))
   }
   if(s.modal==='intel'){
-    const routes=preview(map,b.wave)
+    const groups=map.waves[b.wave]
     content=title(map.name,t('Разведка · Волна ', 'Scouting · Wave ')+(b.wave+1))+`<p>${map.hint}</p>`+
-      routes.map((r,j)=>`<h3>${i('swords')} ${map.gates[j]}</h3>
-        <div class="numbers">${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</div>`).join('')+
-      Object.keys(Object.assign({},...routes)).map(key=>`<p><b>${units[key].name} · −${units[key].damage} ${i('heart')}</b> ${units[key].hint}</p>`).join('')+
+      `<p>${t('Время выхода от начала волны', 'Time from wave start')}</p>`+
+      map.gates.map((gate,j)=>`<h3>${i('swords')} ${gate}</h3>
+        <div class="numbers schedule">${groups.filter(g=>g.path===j).map(({kind,count,start})=>
+          `<span><time datetime="PT${start}S">${start ? t('Через ','After ')+start+t(' с',' s') : t('Сразу','At start')}</time> ${units[kind].name} <b>×${count}</b></span>`
+        ).join('')}</div>`).join('')+
+      [...new Set(groups.map(g=>g.kind))].map(key=>`<p><b>${units[key].name} · −${units[key].damage} ${i('heart')}</b> ${units[key].hint}</p>`).join('')+
       action('resume',t('К карте', 'Back to map'))
   }
   if(s.modal==='end'){

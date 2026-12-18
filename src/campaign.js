@@ -14,7 +14,7 @@ export const heroes = {
     get name() { return t('Лейла', 'Leyla') }, color:'#e6c6ff', cloth:'#7845a1',
     skills: [
       { icon:'watch', get name() { return t('Дозор', 'Watch') },
-        get info() { return t('Оставляет двух дозорных на месте на 6 секунд.', 'Posts two sentries at her position for 6 seconds.') } },
+        get info() { return t('Оставляет двух дозорных на 6 секунд. Удерживайте кнопку, чтобы увидеть их места. Коротко нажмите, чтобы выставить дозор.', 'Posts two sentries for 6 seconds. Hold the button to see their positions. Tap briefly to post them.') } },
       { icon:'block', get name() { return t('Заслон', 'Roadblock') }, range:3.2,
         get info() { return t('На 5 секунд замедляет врагов вдвое, командиров на 20%.', 'Slows enemies by 50% and commanders by 20% for 5 seconds.') } },
     ],

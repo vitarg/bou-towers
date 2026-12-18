@@ -62,11 +62,7 @@
   .tower .coins {font-size:clamp(13px,4cqw,17px);gap:3px;margin-top:3px}
   .tower .coins svg {width:1.17em;height:1.17em}
   #party {padding:2px}
-  #party:not(.choose) #heroes,.choose #heroes img {display:flex}
-  #heroes {min-width:43px;gap:0}
-  .choose #heroes {padding-right:5px;text-align:left;justify-content:start}
-  .choose #heroes span {font-size:clamp(11px,7cqw,13px)}
-  .choose #heroes h2 {font-size:clamp(14px,9cqw,19px);margin-bottom:2px}
+  #heroes {gap:0;width:25%}
   .ability {font-size:clamp(10px,6cqw,13px);gap:2px}
   .ability .i,.ability strong {height:22px;line-height:22px}
   .ability:not([data-seconds="0"]) span {visibility:hidden;height:0}

@@ -238,6 +238,16 @@ export class View {
     this.move()
   }
 
+  findHero() {
+    const {x,z}=this.b.hero
+    // At high zoom the camera pivot is above the hero. Aim the centre ray at chest height.
+    const eye=this.camera.position
+    const offset=(this.center.y-this.land.heroY(x,z)-1)/(eye.y-this.center.y)
+    this.center.x=x+(eye.x-this.center.x)*offset
+    this.center.z=z+(eye.z-this.center.z)*offset
+    this.move()
+  }
+
   screen(x,y,z) {
     v.set(x,y,z).project(this.camera)
     return [(v.x+1)*this.w/2,(1-v.y)*this.h/2]

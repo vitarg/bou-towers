@@ -221,7 +221,9 @@ function upgrade() {
 function clickAction(id) {
   switch(id) {
     case 'heroes': modal('heroes');return
+    case 'findHero': view.findHero();updatePointer();break
     case 'skill':
+      if(skillDrag?.watchAt) cancelAim()
       if(battle.useSkill(0)) refresh()
       return
     case 'aim':
@@ -230,6 +232,7 @@ function clickAction(id) {
       else {clear();ui.aiming=true;updatePointer()}
       break
     case 'language':
+      resetInput()
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
       mapTitle(battle)
@@ -296,6 +299,7 @@ function setHover(hover){
 function cancelAim(){
   ui.aiming=false
   ui.target=null
+  ui.previewWatch=false
   skillDrag=null
   canvas.classList.remove('aiming')
 }
@@ -322,7 +326,8 @@ function controls() {
       return
     }
     if(btn.disabled) return
-    if(btn.id==='aim' && e.detail) return // Pointer release handles taps and drags.
+    // Pointer release handles taps, holds and drags. Keep keyboard activation.
+    if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
     btn.blur()
     if(ui.modal) clickDialog(btn)
     else clickAction(btn.id)
@@ -381,7 +386,7 @@ function controls() {
       e.preventDefault()
       return
     }
-    const key={Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
+    const key={Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
     if(key) {
       e.preventDefault()
       if(!e.repeat) clickAction(key)
@@ -424,6 +429,7 @@ function frame(now) {
   }
   if(statsDirty) refresh()
   if(dirty) {
+    if(skillDrag?.watchAt) ui.previewWatch=now>=skillDrag.watchAt
     draw(view,ui,elapsed)
     // Keep the last reading while the scene is intentionally still.
     if(running) {
@@ -455,7 +461,20 @@ function mountHud() {
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
   $('heroes').onpointerenter=e=>{ui.inspectHero=e.pointerType==='mouse';dirty=true}
   $('heroes').onpointerleave=()=>{ui.inspectHero=false;dirty=true}
-  const aim=$('aim')
+  const skill=$('skill'), aim=$('aim')
+  skill.onpointerdown=e=>{
+    if(battle.hero.kind!=='leyla' || e.button!==0 || skill.disabled || skillDrag || gestures.active) return
+    if(ui.aiming) {cancelAim();refresh()}
+    skill.setPointerCapture(e.pointerId)
+    skillDrag={id:e.pointerId,watchAt:e.timeStamp+300}
+  }
+  skill.onpointerup=e=>{
+    if(skillDrag?.id!==e.pointerId) return
+    const tap=e.timeStamp<skillDrag.watchAt && skill.contains(document.elementFromPoint(e.clientX,e.clientY))
+    cancelAim()
+    skill.blur()
+    if(tap) clickAction('skill')
+  }
   aim.onpointerdown=e=>{
     if(e.button!==0 || aim.disabled || skillDrag || gestures.active) return
     aim.setPointerCapture(e.pointerId)
@@ -481,9 +500,10 @@ function mountHud() {
     else if(document.elementFromPoint(e.clientX,e.clientY)===canvas) pick(e.clientX,e.clientY)
     else clickAction('cancel')
   }
-  aim.onpointercancel=aim.onlostpointercapture=e=>{
+  const cancelSkill=e=>{
     if(skillDrag?.id===e.pointerId) {cancelAim();refresh()}
   }
+  for(const button of [skill,aim]) button.onpointercancel=button.onlostpointercapture=cancelSkill
 }
 
 mountHud()
