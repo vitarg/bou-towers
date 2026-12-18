@@ -44,15 +44,25 @@ function reach(view,{pad,range:r,valid,upgrade}) {
     c.stroke()
     c.setLineDash([])
   }
+  const others=view.b.pads.filter(p=>p!==pad && p.tower).map(p=>({
+    pad:p, range:towers[p.tower.kind].levels[p.tower.level].range,
+  }))
+  const shared=new Path2D()
   for(const path of view.b.roads) {
     c.beginPath()
-    let drawing=false
+    let drawing=false,paired=false
     for(const p of path.samples) {
-      if(dist(p,pad)>r) { drawing=false; continue }
+      if(dist(p,pad)>r) { drawing=paired=false; continue }
       const point=view.screen(p.x,.17,p.z)
       if(!drawing) c.moveTo(...point)
       else c.lineTo(...point)
       drawing=true
+      const overlap=others.some(other=>dist(p,other.pad)<=other.range)
+      if(overlap) {
+        if(paired) shared.lineTo(...point)
+        else shared.moveTo(...point)
+      }
+      paired=overlap
     }
     c.lineWidth=9*view.zoom
     c.strokeStyle=shade+'ba'
@@ -60,6 +70,18 @@ function reach(view,{pad,range:r,valid,upgrade}) {
     c.lineWidth=2
     c.strokeStyle='#fffdd9'
     c.stroke()
+  }
+  if(others.length) {
+    const scale=view.zoom
+    c.lineWidth=12*scale
+    c.strokeStyle='#ffe29a'
+    c.stroke(shared)
+    c.lineWidth=9*scale
+    c.strokeStyle='#573e24'
+    c.stroke(shared)
+    c.setLineDash([6*scale,5*scale])
+    c.strokeStyle='#ffda76'
+    c.stroke(shared)
   }
   c.restore()
 }

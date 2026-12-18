@@ -108,7 +108,7 @@ function detail(b,s) {
     $('guide').classList.toggle('intro',!active)
     const hint=s.aiming?t('Укажите цель на карте','Tap a target on the map'):
       s.selected?t('Выберите башню','Choose a tower'):
-      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Коснитесь площадки с плюсом','Tap a site marked with a plus')):
+      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Нажмите + или удержите для обзора','Tap + to build or hold to preview')):
       t('Выберите башню и коснитесь +','Choose a tower and tap +')
     write('guide','<span>'+hint+'</span>'+(active?button('deselect',t('Отменить выбор','Cancel selection'),'close'):''))
     return
@@ -128,7 +128,8 @@ function detail(b,s) {
   $('guide').hidden=visible||b.state!=='ready' && !s.selected && !s.kind||s.modal!==null
   if(!visible) {
     const placed=b.pads.some(p=>p.tower)
-    write('guide',key?i('mouse')+def.name+' · '+(b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Недостаточно монет', 'Not enough coins'):s.selected?t('Нажмите на карточку, чтобы построить', 'Click the card to build'):t('Нажмите на площадку с плюсом', 'Click a site marked with a plus')):
+    const site=placed?t('Нажмите + · Полоски показывают общий огонь','Click + · Stripes show shared range'):t('Нажмите на площадку с плюсом', 'Click a site marked with a plus')
+    write('guide',key?i('mouse')+def.name+' · '+(b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Недостаточно монет', 'Not enough coins'):s.selected?t('Нажмите на карточку, чтобы построить', 'Click the card to build'):site):
       s.selected?`${i('mouse')}${t('Выберите башню для этой площадки', 'Choose a tower for this site')}`:b.wave===0?
       (placed?i('up')+t('Нажмите на башню для улучшения или начните волну', 'Click a tower to upgrade it or start the wave'):
         b.index===0?`${i('shield')}${t('Защитите аул. Выберите башню и нажмите на', 'Defend the village. Choose a tower and click')} <b>+</b>`:
@@ -274,7 +275,7 @@ export function dialog(b,s,done) {
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('Защитите аул от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'Defend the village from the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
-      <p>${t('Выберите башню и нажмите на площадку с плюсом. Подсветка показывает, до какой части дороги она достанет. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower and select a site marked with a plus. The highlighted road is within range. Select a built tower to upgrade or sell it.')}</p>
+      <p>${t('Выберите башню. Наведите мышь на плюс или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на плюс для постройки, на башню — для улучшения или продажи.', 'Choose a tower. Hover over a plus or hold it to preview its range. Stripes show where two towers can fire. Select the plus to build or a tower to upgrade or sell it.')}</p>
       <p class="desktop">${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
       <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>

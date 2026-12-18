@@ -29,6 +29,21 @@ test('Дрожание пальца допускает нажатие, а сме
   assert.deepEqual(calls,[['pan',5,0]])
 })
 
+test('Удержание для просмотра дальности не покупает башню, короткое касание строит',()=>{
+  const {gestures:g}=setup()
+  function tap(type,duration,preview) {
+    const p=pointer(1,10,20,type)
+    g.down({...p,timeStamp:50})
+    g.move({...p,timeStamp:80,clientX:12})
+    return g.up({...p,timeStamp:50+duration},preview)
+  }
+  assert.equal(tap('touch',450,true),false)
+  assert.equal(g.active,false)
+  assert.equal(tap('touch',100,true),true)
+  assert.equal(tap('touch',450,false),true)
+  assert.equal(tap('mouse',450,true),true)
+})
+
 test('Сдвиг считается от начала касания, возврат к началу не становится нажатием',()=>{
   const {gestures:g,calls}=setup()
   g.down(pointer(1,0))

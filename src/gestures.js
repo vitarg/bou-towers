@@ -19,6 +19,7 @@ export class Gestures {
   down(e) {
     const p=point(e)
     this.tap=this.active ? null : p
+    this.downAt=e.timeStamp
     this.points.push(p)
   }
 
@@ -47,8 +48,9 @@ export class Gestures {
     return true
   }
 
-  up(e) {
-    const pick=this.tap?.id===e.pointerId && this.withinTap(e)
+  up(e,preview=false) {
+    const held=preview && e.pointerType==='touch' && e.timeStamp-this.downAt>=300
+    const pick=!held && this.tap?.id===e.pointerId && this.withinTap(e)
     this.cancel(e)
     return pick
   }

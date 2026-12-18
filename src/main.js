@@ -352,7 +352,7 @@ function controls() {
   })
   canvas.onpointerleave=()=>{pointer=null;updatePointer()}
   canvas.onpointerup=e=>{
-    if(gestures.up(e) && e.button===0) pick(e.clientX,e.clientY)
+    if(gestures.up(e,!!ui.kind) && e.button===0) pick(e.clientX,e.clientY)
     if(e.pointerType==='touch') pointer=null
     canvas.classList.toggle('dragging',gestures.dragging)
     updatePointer()
