@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { makeDraft } from './codex.js'
+import { makeDrafts } from './codex.js'
 import { getTitles, publish } from './github.js'
 import { parseRequest } from './request.js'
 
@@ -47,36 +47,61 @@ export async function bindGroup(api, command, deadline) {
   throw new Error('Время привязки истекло')
 }
 
+function report(drafts, results) {
+  const messages = []
+  let next = 0
+  for (const [index, draft] of drafts.entries()) {
+    let line = draft.error
+    let url
+    if (!line) {
+      const result = results[next++]
+      const action = result.duplicate ? 'Уже записано' : draft.kind === 'idea' ? 'Идея сохранена' : 'Ошибка записана'
+      line = action + ' — ' + draft.title
+      url = result.url
+    }
+    if (drafts.length > 1) line = (index + 1) + '. ' + line
+    // Telegram counts entity offsets in UTF-16 units, just like JS string lengths.
+    if (!messages.length || messages.at(-1).text.length + line.length >= 4096) messages.push({ text: '', entities: [] })
+    const message = messages.at(-1)
+    if (message.text) message.text += '\n'
+    message.text += line
+    if (url) message.entities.push({
+      type: 'text_link', url, offset: message.text.length - draft.title.length, length: draft.title.length,
+    })
+  }
+  return messages
+}
+
 async function save(request, services) {
-  if (request.error) return request.error
+  if (request.error) return [{ text: request.error }]
   const { kind, text, reply, key } = request
+  const alreadySaved = [{ text: 'Это сообщение уже сохранено.' }]
   let failure = 'Не удалось прочитать записи на GitHub.'
   try {
-    const titles = await services.getTitles(kind, key)
-    if (titles === null) return 'Это сообщение уже сохранено.'
-    failure = 'Codex не смог подготовить запись.'
-    const entry = await services.makeDraft({ kind, text, reply }, titles)
-    if (entry.error) return entry.error
+    const titles = await services.getTitles(key)
+    if (titles === null) return alreadySaved
+    failure = 'Codex не смог разобрать сообщение.'
+    const drafts = await services.makeDrafts({ kind, text, reply }, titles)
+    const entries = drafts.filter(draft => !draft.error)
     failure = 'Не удалось подтвердить запись на GitHub.'
-    const result = await services.publish(entry, key)
-    const action = result.duplicate ? 'Уже записано' : kind === 'idea' ? 'Идея сохранена' : 'Ошибка записана'
-    return `${action}.\n${result.url}`
+    const results = entries.length ? await services.publish(entries, key) : []
+    return results === null ? alreadySaved : report(drafts, results)
   } catch {
-    return failure + ' Повторите команду позже.'
+    return [{ text: failure + ' Повторите команду позже.' }]
   }
 }
 
-export async function handleMessage(message, config, api, services = { getTitles, makeDraft, publish }) {
+export async function handleMessage(message, config, api, services = { getTitles, makeDrafts, publish }) {
   const request = parseRequest(message, config)
   if (!request) return
-  const text = await save(request, services)
-  const response = {
-    chat_id: config.chatId, text, link_preview_options: { is_disabled: true },
-    reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true },
-    ...(message.is_topic_message && { message_thread_id: message.message_thread_id }),
-  }
   try {
-    await api('sendMessage', response)
+    for (const response of await save(request, services)) {
+      await api('sendMessage', {
+        chat_id: config.chatId, ...response, link_preview_options: { is_disabled: true },
+        reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true },
+        ...(message.is_topic_message && { message_thread_id: message.message_thread_id }),
+      })
+    }
   } catch (error) {
     // A deleted thread or missing send permission must not run Codex in a loop.
     console.error(new Date().toISOString(), 'sendMessage', error.code || 'offline')

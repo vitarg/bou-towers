@@ -12,15 +12,20 @@ export const topics = Object.freeze([
 const files = new Map(topics.map(topic => [topic, `docs/ideas/${topic}.md`]))
 files.set('bugs', 'BUGS.md')
 const query = `{ repository(owner:"vitarg", name:"bou-towers") {
-  ${Array.from(files, ([name, path]) =>
-    `${name}: object(expression:"refs/heads/main:${path}") { ... on Blob { oid text isTruncated } }`
-  ).join('\n')}
+  head: object(expression:"refs/heads/main") { ... on Commit {
+    oid
+    ${Array.from(files, ([name, path]) =>
+      `${name}: file(path:"${path}") { object { ... on Blob { text isTruncated } } }`
+    ).join('\n')}
+  } }
 } }`
+const mutation = `mutation($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) { commit { oid } }
+}`
 
 const run = promisify(execFile)
 async function github(endpoint, data) {
-  const method = endpoint === 'graphql' ? 'POST' : 'PUT'
-  const request = run('gh', ['api', '--hostname', 'github.com', '--method', method, endpoint, '--input', '-'],
+  const request = run('gh', ['api', '--hostname', 'github.com', endpoint, '--input', '-'],
     { timeout: 30000, maxBuffer: 8 * 1024 * 1024 })
   request.child.stdin.on('error', () => {}) // gh may exit before reading stdin.
   request.child.stdin.end(JSON.stringify(data))
@@ -28,65 +33,91 @@ async function github(endpoint, data) {
   return JSON.parse(stdout)
 }
 
-async function catalog(kind, key, api) {
-  if (kind !== 'idea' && kind !== 'bug') throw new Error('Неизвестный тип записи')
-  if (key !== undefined && (typeof key !== 'string' || !/^[a-f0-9]{32}$/i.test(key))) {
-    throw new Error('Неверный ключ')
-  }
-  const marker = key && `<!-- telegram:${key.toLowerCase()} -->`
-  const { data: { repository } } = await api('graphql', { query })
-  const entries = []
+async function catalog(key, api) {
+  if (typeof key !== 'string' || !/^[a-f0-9]{32}$/i.test(key)) throw new Error('Неверный ключ')
+  const marker = `<!-- telegram:${key.toLowerCase()} -->`
+  const { data: { repository: { head } } } = await api('graphql', { query })
+  if (!head?.oid) throw new Error('Не удалось прочитать main')
+  const titles = { idea: [], bug: [] }
+  const links = { idea: new Map(), bug: new Map() }
   for (const [name, path] of files) {
-    const blob = repository[name]
-    if (!blob?.oid || typeof blob.text !== 'string' || blob.isTruncated) {
+    const blob = head[name]?.object
+    if (typeof blob?.text !== 'string' || blob.isTruncated) {
       throw new Error(`Не удалось прочитать ${path}`)
     }
-    for (const section of blob.text.split(/^## /m).slice(1)) {
-      const title = section.split('\n', 1)[0].trim()
-      const published = marker && section.includes(marker)
-      if (published || (kind === 'bug') === (name === 'bugs')) {
-        entries.push({ path, title, published })
-      }
+    if (blob.text.includes(marker)) return null
+    const kind = name === 'bugs' ? 'bug' : 'idea'
+    for (const [, title] of blob.text.matchAll(/^## (.+)$/gm)) {
+      titles[kind].push(title.trim())
+      const slug = anchor(title)
+      if (!links[kind].has(slug)) links[kind].set(slug, url(path, slug))
     }
   }
-  return { repository, entries, marker }
+  return { head, marker, titles, links }
 }
 
-export async function getTitles(kind, key, api = github) {
-  const { entries } = await catalog(kind, key, api)
-  return entries.some(entry => entry.published) ? null : entries.map(entry => entry.title)
+export async function getTitles(key, api = github) {
+  const snapshot = await catalog(key, api)
+  return snapshot?.titles ?? null
 }
 
-function url(path, title) {
-  return `https://github.com/vitarg/bou-towers/blob/main/${path}#${encodeURIComponent(anchor(title))}`
+function url(path, slug) {
+  return `https://github.com/vitarg/bou-towers/blob/main/${path}#${encodeURIComponent(slug)}`
 }
 
-export async function publish(entry, key, api = github) {
-  const { kind, topic, title, description, check, expected } = entry
-  if (!key) throw new Error('Неверный ключ')
-  if (kind === 'idea' && !topics.includes(topic)) throw new Error('Неизвестная тема')
-  const name = kind === 'bug' ? 'bugs' : topic
-  const path = files.get(name)
+function section({ kind, title, description, check, expected }, marker) {
   const body = kind === 'bug'
     ? `**Что происходит**\n\n${description}\n\n**Как повторить**\n\n${check}\n\n**Что ожидалось**\n\n${expected}`
     : `${description}\n\n${check}`
+  return `## ${title}\n\n${body}\n\n${marker}\n`
+}
 
-  for (let attempt = 1; ; attempt++) {
-    const { repository, entries, marker } = await catalog(kind, key, api)
-    const duplicate = entries.find(item => item.published)
-      ?? entries.find(item => anchor(item.title) === anchor(title))
-    if (duplicate) return { duplicate: true, url: url(duplicate.path, duplicate.title) }
+export async function publish(entries, key, api = github) {
+  if (!Array.isArray(entries) || !entries.length) throw new Error('Нет записей')
+  for (const { kind, topic } of entries) {
+    if (kind !== 'idea' && kind !== 'bug') throw new Error('Неизвестный тип записи')
+    if (!topics.includes(topic)) throw new Error('Неизвестная тема')
+  }
 
-    const { oid, text } = repository[name]
-    const markdown = `${text.trimEnd()}\n\n## ${title}\n\n${body}\n\n${marker}\n`
+  let snapshot = await catalog(key, api)
+  for (let attempt = 1; snapshot; attempt++) {
+    const { head, marker, links } = snapshot
+    const changes = new Map()
+    const results = entries.map(entry => {
+      const { kind, topic, title } = entry
+      const slug = anchor(title)
+      const duplicate = links[kind].get(slug)
+      if (duplicate) return { duplicate: true, url: duplicate }
+
+      const name = kind === 'bug' ? 'bugs' : topic
+      const path = files.get(name)
+      const text = changes.get(path) ?? head[name].object.text
+      changes.set(path, `${text.trimEnd()}\n\n${section(entry, marker)}`)
+      const link = url(path, slug)
+      links[kind].set(slug, link)
+      return { duplicate: false, url: link }
+    })
+    if (!changes.size) return results
+
+    const additions = Array.from(changes, ([path, text]) => ({
+      path, contents: Buffer.from(text).toString('base64'),
+    }))
+    const input = {
+      branch: { repositoryNameWithOwner: 'vitarg/bou-towers', branchName: 'main' },
+      expectedHeadOid: head.oid,
+      message: { headline: 'main: Добавил записи из Telegram.' },
+      fileChanges: { additions },
+    }
     try {
-      await api(`repos/vitarg/bou-towers/contents/${path}`, {
-        branch: 'main', sha: oid, content: Buffer.from(markdown).toString('base64'),
-        message: `main: Добавил ${kind === 'bug' ? 'описание ошибки' : 'идею'} «${title}».`,
-      })
-      return { duplicate: false, url: url(path, title) }
+      const response = await api('graphql', { query: mutation, variables: { input } })
+      if (!response.data?.createCommitOnBranch?.commit?.oid) throw new Error('Нет подтверждения записи')
+      return results
     } catch (error) {
-      if (attempt >= 3 || !error.stderr?.includes('(HTTP 409)')) throw error
+      if (attempt >= 3) throw error
+      // Check the actual branch tip instead of parsing gh's conflict message.
+      snapshot = await catalog(key, api)
+      if (snapshot?.head.oid === head.oid) throw error
     }
   }
+  return null
 }

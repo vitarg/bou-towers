@@ -17,8 +17,27 @@ test('Бот принимает только явные команды от уч
   ]) assert.equal(parse('/idea Мост', fields), null)
   for (const text of [
     '/idea@another_bot Мост', '/bugfix', 'вот /bug', '@tower_bot привет',
+    '/save@another_bot Текст', '/saved', 'дай /save', '@tower_bot сохранишь?', '@tower_bot сохранить',
     '@tower_bot2 добавь баг', '@tower_bot добавь багет', 'запиши это в идеи',
   ]) assert.equal(parse(text), null)
+})
+
+test('Для смешанного текста нужны /save или обращение «сохрани»', () => {
+  const text = '1. Башня исчезает после паузы.\n2. Хорошо бы видеть дальность до постройки.'
+  const auto = parse('/save ' + text)
+  assert.deepEqual(auto, { kind: 'auto', text, reply: '', key: auto.key })
+  assert.deepEqual(parse('/SAVE@Tower_Bot\n' + text), auto)
+  assert.deepEqual(parse('@Tower_Bot, сохрани: ' + text), auto)
+  const labeled = 'Баги: башня исчезла.\nИдеи: подсветить площадки.'
+  assert.deepEqual(parse('@tower_bot сохрани\n' + labeled), parse('/save ' + labeled))
+  const fields = { message_id: 43, reply_to_message: { message_id: 42, text } }
+  assert.deepEqual(parse('@tower_bot сохрани', fields), { ...auto, text: '', reply: text })
+  assert.deepEqual(parse('/save@tower_bot', fields), parse('@tower_bot сохрани', fields))
+  assert.equal(parse('@tower_bot сохрани в идеи ' + text).kind, 'idea')
+  assert.equal(parse('@tower_bot сохрани баг ' + text).kind, 'bug')
+  assert.equal(parse('@tower_bot', fields), null)
+  assert.equal(parse('/save', { ...fields, chat: { ...chat, id: -22 } }), null)
+  assert.ok(parse('/save', { reply_to_message: { message_id: 4, text: 'токен: abc' } }).error)
 })
 
 test('Одинаковые команды и ответ на один источник дают один ключ для каждого раздела', () => {
@@ -50,8 +69,8 @@ test('К описанию ошибки добавляется только ут�
 })
 
 test('Справка и пустые команды возвращают подсказку', () => {
-  for (const text of ['/help', '/help@tower_bot', '/idea', '/bug', '@tower_bot добавь это в идеи']) {
-    assert.match(parse(text).error, /\/idea@Tower_Bot.*\/bug@Tower_Bot.*GitHub/)
+  for (const text of ['/help', '/help@tower_bot', '/save', '@tower_bot сохрани', '/idea', '/bug', '@tower_bot добавь это в идеи']) {
+    assert.match(parse(text).error, /\/save@Tower_Bot.*\/idea@Tower_Bot.*\/bug@Tower_Bot.*GitHub/)
   }
 })
 

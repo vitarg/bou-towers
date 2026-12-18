@@ -1,22 +1,24 @@
 import { createHash } from 'node:crypto'
 
 function help(username) {
-  return { error: `Напишите /idea@${username} и идею или /bug@${username} и описание ошибки. Можно ответить командой на текст или подпись. Суть выбранного текста попадёт в открытый репозиторий на GitHub.` }
+  return { error: `Напишите /save@${username} и текст или ответьте на сообщение командой «@${username} сохрани». Разберу идеи и ошибки по отдельности. Для одного типа есть /idea@${username} и /bug@${username}. Записи сразу попадут в открытый репозиторий на GitHub.` }
 }
 
 function command(input, username) {
-  const slash = input.match(/^\/(idea|bug|help)(?:@(\w+))?(?:\s+|$)/i)
+  const slash = input.match(/^\/(save|idea|bug|help)(?:@(\w+))?(?:\s+|$)/i)
   if (slash) {
     if (slash[2] && slash[2].toLowerCase() !== username) return null
-    return { kind: slash[1].toLowerCase(), text: input.slice(slash[0].length) }
+    const name = slash[1].toLowerCase()
+    return { kind: name === 'save' ? 'auto' : name, text: input.slice(slash[0].length) }
   }
 
   const mention = input.match(/^@(\w+)[,\s]+/i)
   if (!mention || mention[1].toLowerCase() !== username) return null
   const body = input.slice(mention[0].length)
-  const action = body.match(/^(?:добавь|запиши|сохрани|занеси)(?:\s+это)?(?:\s+в)?\s+(идею|идеи|баги?|ошибку|ошибки)(?=$|[\s:,.!—–-])[\s:,.!—–-]*/iu)
-  if (!action) return null
-  return { kind: /^иде/iu.test(action[1]) ? 'idea' : 'bug', text: body.slice(action[0].length) }
+  const action = body.split('\n', 1)[0].match(/^(?:добавь|запиши|сохрани|занеси)(?:\s+это)?(?:\s+в)?\s+(идею|идеи|баги?|ошибку|ошибки)(?=$|[\s:,.!—–-])[\s:,.!—–-]*/iu)
+  if (action) return { kind: /^иде/iu.test(action[1]) ? 'idea' : 'bug', text: body.slice(action[0].length).trimStart() }
+  const save = body.match(/^сохрани(?=$|[\s:,.!—–-])[\s:,.!—–-]*/iu)
+  return save ? { kind: 'auto', text: body.slice(save[0].length) } : null
 }
 
 export function privateData(text, message) {

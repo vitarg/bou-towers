@@ -46,15 +46,21 @@ function install() {
     RunAtLoad: true, KeepAlive: { SuccessfulExit: false }, ThrottleInterval: 15,
   }
   const xml = command('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', '--', '-'], JSON.stringify(agent))
-  unload()
+  // Avoid racing bootout and bootstrap when only the bot's code changed.
+  const restart = loaded() && existsSync(plist) && readFileSync(plist, 'utf8') === xml
+  if (!restart) unload()
   for (const file of ['bot.js', 'codex.js', 'github.js', 'request.js', 'mac.js']) {
     copyFileSync(join(import.meta.dirname, file), join(directory, file))
   }
   writeFileSync(join(directory, 'package.json'), '{"type":"module"}\n')
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   writeFileSync(connectScript, `#!/bin/zsh\nexec ${quote(process.execPath)} ${quote(entry)} connect\n`, { mode: 0o700 })
-  writeFileSync(plist, xml)
-  command('/bin/launchctl', ['bootstrap', domain, plist])
+  if (restart) {
+    command('/bin/launchctl', ['kickstart', '-k', service])
+  } else {
+    writeFileSync(plist, xml)
+    command('/bin/launchctl', ['bootstrap', domain, plist])
+  }
   console.log('Автозапуск установлен.', existsSync(config) ? 'Группа уже подключена.' : 'Для подключения откройте ' + connectScript)
 }
 
