@@ -127,6 +127,64 @@ function trackDistance(roads) {
   }
 }
 
+// Follow the bend at the eastern end of the ridge. Adjacent stones share
+// cross sections, so the outside of the turn never opens up between them.
+function stoneBridge(layer,paving,path,start,end) {
+  const at=(u,w,y)=>{
+    const {x,z}=path.at(blend(start,end,(u+1)/2),w)
+    return [x,y,z]
+  }
+  const mortar=tint('#696866')
+  const limestone=tint('#c6bcaa')
+  const block=(a,b,left,right,y,hue)=>{
+    const ring=(inset,h)=>[
+      at(a+inset,left+inset,h),at(b-inset,left+inset,h),
+      at(b-inset,right-inset,h),at(a+inset,right-inset,h),
+    ]
+    const base=ring(0,.134), top=ring(.012,y)
+    const shade=hue.clone().multiplyScalar(.8)
+    paving.tri(top[0],top[1],top[2],shade,hue,hue)
+    paving.tri(top[0],top[2],top[3],shade,hue,shade)
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4
+      layer.quad(base[i],base[j],top[j],top[i],hue)
+    }
+  }
+  for(let i=0;i<10;i++) {
+    const a=i/5-1, b=(i+1)/5-1
+    const joints=i%2 ? [-.91,-.36,.27,.91] : [-.91,-.65,-.04,.59,.91]
+    for(let j=1;j<joints.length;j++) {
+      block(a,b,joints[j-1],joints[j],.15,tint('#dfdacd',.94+.16*sin(i*7+j*4)))
+    }
+    for(const side of [-1,1]) {
+      const cap=i===0 || i===9
+      block(a,b,side-.09,side+.09,cap?.41:.31,cap?limestone:tint('#bfb7a8',.94+.12*cos(i*4)))
+    }
+  }
+
+  // The vault rises under the level paving. The outer ends of the wedges
+  // fan out towards the banks, with a projecting keystone at the crown.
+  const inner=(u,w)=>at(u*.82,w,-.16-1.08*u*u)
+  const outer=(u,w)=>at(u,w,.1-.94*u*u)
+  for(let i=0;i<11;i++) {
+    const a=2*i/11-1, b=2*(i+1)/11-1
+    layer.quad(inner(a,-1.04),inner(b,-1.04),inner(b,1.04),inner(a,1.04),mortar)
+    for(const side of [-1,1]) {
+      const w=side*1.04
+      layer.quad(inner(a,w),inner(b,w),at(b,w,.136),at(a,w,.136),mortar)
+      const face=(a,b,w)=>[inner(a,w),inner(b,w),outer(b,w),outer(a,w)]
+      const base=face(a,b,w)
+      const front=face(a+.009,b-.009,side*(i===5?1.18:1.13))
+      const hue=i===5?tint('#f1d395'):tint('#cfc4af',.84+.23*sin(i*4))
+      layer.quad(...front,hue)
+      for(let j=0;j<4;j++) {
+        const k=(j+1)%4
+        layer.quad(base[j],base[k],front[k],front[j],hue)
+      }
+    }
+  }
+}
+
 export function landscape(battle) {
   const {map, pads, roads, index}=battle
   const scene=new T.Group()
@@ -235,10 +293,12 @@ export function landscape(battle) {
       layer.quad(base[i],base[j],top[j],top[i],hue)
       layer.tri(top[i],top[j],[x+.09*r,y+h,z],hue)
     }
+    return h
   }
 
   // A rippled stream and bank stones follow an independent winding spline.
   const waterY=-.69
+  const rocks=[], posts=[]
   prev=[]
   for(let z=-26;z<22;z+=.42) {
     const row=[]
@@ -254,7 +314,13 @@ export function landscape(battle) {
     prev=row
     for(const side of [-1,1]) {
       const x=rx(z)+side*(width(z)+range(-.24,.45))
-      rock(x,height(x,z)-.11,z,range(.18,.67),tint('#858987',range(.7,1.25)))
+      const r=range(.18,.67)
+      let y=height(x,z)-.11
+      if(index===1 && roadDistance(x,z)<1.07+r) y=min(y,.1-1.28*r)
+      const h=rock(x,y,z,r,tint('#858987',range(.7,1.25)))
+      if(index===0 && z>-9 && z<-3 && y+h>waterY) {
+        rocks.push({x,z,r:r*blend(.64,1,ramp(0,h,y+h-waterY)),side})
+      }
     }
   }
   const foamGeo=new T.PlaneGeometry(1,1)
@@ -265,6 +331,28 @@ export function landscape(battle) {
   const streaks=Array.from({length:foam.count},()=>[range(-.95,.95),range(-19,15),range(.055,.48)])
   foam.frustumCulled=false
   scene.add(foam)
+  // Keep the side of each post fixed for the whole passage, even where
+  // the river turns. Ease back into the original current downstream.
+  function current(u,z) {
+    const center=rx(z), half=.95*(width(z)-.12)
+    let left=center-half, right=center+half
+    for(const stone of rocks) {
+      const dz=(z-stone.z)/(stone.r*1.6)
+      if(abs(dz)>=1) continue
+      const weight=(1-dz*dz)**2
+      if(stone.side<0) left=max(left,blend(center-half,stone.x+stone.r,weight))
+      else right=min(right,blend(center+half,stone.x-stone.r,weight))
+    }
+    let x=blend(left,right,(u+.95)/1.9)
+    for(const post of posts) {
+      const dz=z-post.z
+      if(abs(dz)>.84) continue
+      const side=u<post.u?-1:1
+      const push=max(0,.23-.6*side*(x-post.x))
+      x+=side*push*(1-(dz/.84)**2)**2
+    }
+    return clamp(x,left,right)
+  }
   let streamTime
   function stream(t) {
     if(t===streamTime) return
@@ -273,13 +361,17 @@ export function landscape(battle) {
       const [u,base,len]=streaks[i]
       const z=((base+19+t*1.55)%34)-19
       // The stream tangent gives the rotated Z axis directly, without Euler angles.
-      const slope=(rx(z+.1)-rx(z-.1))*5
+      const bend=index===0 ? ramp(4,3,abs(z+6)) : 0
+      const x=rx(z)+u*(width(z)-.12)
+      let slope=(rx(z+.1)-rx(z-.1))*5
+      if(bend) slope=blend(slope,(current(u,z+.1)-current(u,z-.1))*5,bend)
       const c=1/sqrt(1+slope*slope), s=slope*c
       const w=.036+.013*sin(t*4+i), length=len*(1+.35*cos(z*6+i))
+      const span=blend(length,min(length,.3),bend)
       flake.set(
-        c*w,0,s*length,rx(z)+u*(width(z)-.12),
+        c*w,0,s*span,bend?blend(x,current(u,z),bend):x,
         0,1,0,waterY+.036,
-        -s*w,0,c*length,z,
+        -s*w,0,c*span,z,
         0,0,0,1)
       foam.setMatrixAt(i,flake)
     }
@@ -360,11 +452,14 @@ export function landscape(battle) {
   }
 
   const road=new Layer(true)
+  const approaches=[]
   const distanceToMain=roads.length>1 ? trackDistance([roads[0]]) : null
   roads.forEach((path,k)=>{
-    let last, bridge=false
+    let last, bridge=false, start
+    const masonry=index===1 && k===0
     const end=path.length
     const n=Math.ceil((end+8)*3.65)
+    const step=(end+8)/n
     const first=path.at(0)
     for(let i=0;i<=n;i++) {
       const s=(end+8)*i/n-8
@@ -379,16 +474,44 @@ export function landscape(battle) {
         const lift=k ? clamp((distanceToMain(px,pz)-abs(w))*.012,-.006,.006) : 0
         return [px,.026+lift+min(1,s/end)*.002,pz]
       })
+      if(index===1 && (deck || bridge)) {
+        // Close both approaches against the last strip of dirt. Dark backing
+        // keeps water from showing between planks on the curved ford.
+        if(deck!==bridge) {
+          const at=deck?s:s-step, sign=deck?1:-1
+          const wet=path.at(at), dry=path.at(at-sign*step)
+          const overhang=masonry?0:.129
+          wet.x-=sign*overhang*sin(wet.yaw)
+          wet.z-=sign*overhang*cos(wet.yaw)
+          approaches.push({wet,dry,sign})
+          const row=deck?last:p
+          const edge=w=>[wet.x+w*cos(wet.yaw),.15,wet.z-w*sin(wet.yaw)]
+          const lip=[-1.075,-.82,-.57,-.39,.39,.57,.82,1.075].map(edge)
+          for(let j=0;j<7;j++) {
+            details.quad(row[j],row[j+1],lip[j+1],lip[j],tint(masonry?'#ada495':'#915d37'))
+          }
+          if(deck) start=s
+          else if(masonry) stoneBridge(details,road,path,start,at)
+        } else if(!masonry) {
+          const edge=v=>[v[0],.134,v[2]]
+          details.quad(edge(last[0]),edge(last[7]),edge(p[7]),edge(p[0]),tint('#55331e'))
+        }
+      }
       if(deck) {
+        // Keep the map's seeded colour sequence identical on both routes.
         const wood=tint('#955d32',range(.75,1.22))
-        details.box(x,.06,z,2.15,.18,.258,yaw,wood)
-        for(const m of [-1,1]) {
-          const ax=x+m*sx,az=z+m*sz
-          details.box(ax,-.11,az,.195,.23,.38,yaw,tint('#563721'))
-          details.box(ax,.42,az,.088,.091,.33,yaw,tint('#855633'))
-          if(i%4===0 || !bridge) {
-            details.box(ax,.06,az,.16,1.12,.16,yaw,tint('#59361f'))
-            details.box(ax,.55,az,.173,.07,.17,yaw,tint('#b7975a'))
+        if(!masonry) {
+          details.box(x,.06,z,2.15,.18,.258,yaw,wood)
+          for(const m of [-1,1]) {
+            const ax=x+m*sx,az=z+m*sz
+            details.box(ax,-.11,az,.195,.23,.38,yaw,tint('#563721'))
+            details.box(ax,.42,az,.088,.091,.33,yaw,tint('#855633'))
+            if(i%4===0 || !bridge) {
+              const support=index===0 && bank(ax,az)<0
+              if(support) posts.push({x:ax,z:az,u:(ax-rx(az))/(width(az)-.12)})
+              details.box(ax,support?-.22:.06,az,.16,support?1.68:1.12,.16,yaw,tint('#59361f'))
+              details.box(ax,.55,az,.173,.07,.17,yaw,tint('#b7975a'))
+            }
           }
         }
       } else {
@@ -447,11 +570,21 @@ export function landscape(battle) {
   village.root.position.set(vx,0,vz)
   scene.add(village.root)
   const chimneys=village.chimneys.map(p=>p.clone().multiply(village.root.scale).add(village.root.position))
+  function groundY(x,z,b=bank(x,z)) {
+    for(const {wet,dry,sign} of approaches) {
+      const dx=x-wet.x, dz=z-wet.z
+      if(dx*dx+dz*dz>1.3) continue
+      const toDeck=-sign*(dx*sin(wet.yaw)+dz*cos(wet.yaw))
+      const fromRoad=sign*((x-dry.x)*sin(dry.yaw)+(z-dry.z)*cos(dry.yaw))
+      return blend(.04,.15,clamp(fromRoad/(fromRoad+toDeck)))
+    }
+    return b<.67?.15:.04
+  }
   function heroY(x,z) {
     if (padDist(x,z)<1.17) return .26
     const b=bank(x,z), d=roadDistance(x,z)
-    if (d<1.08) return b<.67?.15:.04
+    if (d<1.08) return groundY(x,z,b)
     return max(waterY+.08,height(x,z,b,d)+.04)
   }
-  return {scene, stream, chimneys, heroY, groundY:(x,z)=>bank(x,z)<.67?.15:.04}
+  return {scene, stream, chimneys, heroY, groundY}
 }

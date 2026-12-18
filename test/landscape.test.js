@@ -67,3 +67,77 @@ test('На слиянии дорог обочина не перекрывает 
     }
   }
 })
+
+test('На обоих мостах «Двух перевалов» настил и въезды совпадают с высотой шага', t => {
+  mockCanvas(t)
+  const battle = new Battle(1)
+  const {scene, groundY, heroY} = landscape(battle)
+  const surfaces = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
+  const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
+  for (const [k,start,end] of [[0,4.81,8.63],[1,2.22,6.29]]) {
+    const path = battle.roads[k]
+    // Both lanes at the joints and on the span, including the curved exits.
+    for (const side of [-.31,.31]) {
+      for (const s of [start-.2,start-.08,start+.01,(start+end)/2,end-.01,end+.07,end+.18]) {
+        const {x,z} = path.at(s,side)
+        const y = groundY(x,z)
+        assert.equal(heroY(x,z),y)
+        if (s>start && s<end) assert.ok(Math.abs(y-.15)<.01)
+        ray.ray.origin.set(x,1,z)
+        const [hit] = ray.intersectObjects(surfaces,false)
+        assert.ok(Math.abs(hit.point.y-y)<.03, `route ${k}, s=${s}, side=${side}`)
+      }
+    }
+  }
+  // The vault clears the water in the middle and drops towards both banks.
+  const underside = s => {
+    const {x,z} = battle.roads[0].at(s)
+    ray.ray.origin.set(x,-.62,z)
+    ray.ray.direction.set(0,1,0)
+    return ray.intersectObjects(surfaces,false)[0].point.y
+  }
+  const crown = underside(6.72)
+  assert.ok(crown<0 && crown>-.25)
+  for (const s of [5.92,7.52]) assert.ok(underside(s)<crown-.2)
+})
+
+test('В Долине Аргуна пена расходится по обе стороны опор и не задевает их', t => {
+  mockCanvas(t)
+  const {scene,stream} = landscape(new Battle(0))
+  const foam = scene.children.find(o => o.isInstancedMesh)
+  // The two posts facing the camera, just downstream of the deck.
+  for (const [x,z] of [[-12.488,-4.972],[-11.381,-5.017]]) {
+    const sides = new Set()
+    for (let frame=0; frame<220; frame++) {
+      stream(frame/10)
+      const m = foam.instanceMatrix.array
+      for (let i=0; i<m.length; i+=16) {
+        const dx = m[i+12]-x, dz = m[i+14]-z
+        if (Math.abs(dz)>.1 || Math.abs(dx)>.45) continue
+        const halfWidth = (Math.abs(m[i])+Math.abs(m[i+8]))/2
+        assert.ok(Math.abs(dx)-halfWidth>.08)
+        sides.add(Math.sign(dx))
+      }
+    }
+    assert.equal(sides.size,2)
+  }
+})
+
+test('На изгибе реки пена плавно обходит камни без скачков в сторону', t => {
+  mockCanvas(t)
+  const {scene,stream} = landscape(new Battle(0))
+  const foam = scene.children.find(o => o.isInstancedMesh)
+  const m = foam.instanceMatrix.array
+  stream(0)
+  const previous = m.slice()
+  for (let frame=1; frame<=1320; frame++) {
+    stream(frame/60)
+    for (let i=0; i<m.length; i+=16) {
+      const z = m[i+14]
+      if (z < -10.1 || z > -1.9) continue
+      const sideways = Math.abs(m[i+12]-previous[i+12])
+      assert.ok(sideways<.1, `jump of ${sideways} at z=${z}`)
+    }
+    previous.set(m)
+  }
+})
