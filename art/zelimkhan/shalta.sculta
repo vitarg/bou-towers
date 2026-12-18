@@ -1,0 +1,56 @@
+# Шаьлта Зелимхана • Горные башни
+# npx --yes sculta-3d@0.4.6 eval --scene --strict --out shalta.glb shalta.sculta
+# Миллиметры, Z вверх. Начало координат в зеве ножен; рукоять вверх, ножны вниз.
+# Референс: кинжал с ножнами, Дагестан 1856-61, Метрополитен-музей (met-kindjal.jpg).
+units("mm")
+
+def oval(x,y,a,b,n=12) = [(x+a*sin((i+0.5)*2*pi/n), y-b*cos((i+0.5)*2*pi/n)) for i in range(n)]
+
+def steel(m) = m | flat() | mat("Steel",color=(0.72,0.74,0.78),metallic=0.7,roughness=0.35)
+def brass(m) = m | flat() | mat("Brass",color=(0.71,0.55,0.26),metallic=0.65,roughness=0.42)
+def leather(m) = m | flat() | mat("Black_leather",color=(0.13,0.11,0.10),roughness=0.8)
+
+# Клинок: ромбическое сечение с центральным ребром, длинное игловидное остриё.
+def blade_ring(z,w,t) = (z,[(w,0),(0,t),(-w,0),(0,-t)])
+blade = steel(loft([
+  blade_ring(2,16,5),blade_ring(-140,13.5,4.2),blade_ring(-260,8,2.8),
+  blade_ring(-315,3.5,1.6),blade_ring(-335,0.6,0.4)
+],segs=1))
+
+# Рукоять: воротник с розеткой, суженная к середине латунная Grip,
+# щиток-пальметта с розеткой на голове.
+collar = brass(loft([
+  (0,oval(0,0,17,11,10)),(8,oval(0,0,20,13,10)),(16,oval(0,0,13,9,10))
+],segs=1))
+collar_rosette = brass(sphere(6) | scale(1,0.5,1) | move(0,-12,8))
+grip = brass(loft([
+  (16,oval(0,0,12.5,9.5,10)),(40,oval(0,0,10,8,10)),(70,oval(0,0,10.5,8.5,10)),
+  (95,oval(0,0,13,10,10)),(105,oval(0,0,11.5,9,10))
+],segs=1))
+pommel_pts = [
+  (0,0),(12,6),(24,16),(28,32),(27,46),(20,58),(10,54),(0,53),
+  (-10,54),(-20,58),(-27,46),(-28,32),(-24,16),(-12,6)
+]
+pommel = brass(extrude2d(pommel_pts,-4.5,4.5) | rot(90,0,0) | move(0,0,105))
+pommel_rosette = brass(sphere(5.5) | scale(1,0.55,1) | move(0,-5,135))
+
+# Ножны: чёрная кожа, латунный ожем на зеве, наконечник с рифлёной шейкой
+# и шарообразным набалдашником.
+scab_body = leather(loft([
+  (0,oval(0,0,17,10,10)),(-60,oval(0,0,16,9.5,10)),(-180,oval(0,0,13.5,8.5,10)),
+  (-280,oval(0,0,10.5,7,10)),(-330,oval(0,0,7.5,5.5,10)),(-350,oval(0,0,5,4,10))
+],segs=1))
+locket = brass(loft([
+  (2,oval(0,0,19,12,10)),(-6,oval(0,0,21,13.5,10)),(-20,oval(0,0,19,12,10)),
+  (-28,oval(0,0,17,10.5,10))
+],segs=1))
+chape = brass(loft([
+  (-300,oval(0,0,11,7.5,10)),(-320,oval(0,0,9.5,6.5,10)),(-338,oval(0,0,6,4.5,10))
+],segs=1))
+neck = brass(loft([(-338,oval(0,0,5,4,8)),(-352,oval(0,0,3.2,2.8,8)),
+  (-362,oval(0,0,2.6,2.2,8))],segs=1))
+finial = brass(sphere(5) | scale(1,1,1.25) | move(0,0,-366))
+
+group("Shalta/Blade",["blade"])
+group("Shalta/Hilt",["collar","collar_rosette","grip","pommel","pommel_rosette"])
+group("Shalta/Scabbard",["scab_body","locket","chape","neck","finial"])

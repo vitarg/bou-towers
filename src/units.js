@@ -325,8 +325,8 @@ export function createUnit(kind, seed = 0) {
   return {root, meshes, animate};
 }
 
-export function createHero(kind, zelimkhan) {
-  if (kind === 'zelimkhan') return createZelimkhan(zelimkhan);
+export function createHero(kind, zelimkhan, shalta) {
+  if (kind === 'zelimkhan') return createZelimkhan(zelimkhan, shalta);
   const leyla = kind === 'leyla', idris = kind === 'idris', sentry = kind === 'sentry';
   const coat = {leyla:0x8048ad, idris:0xb74a1b, sentry:0x51395f}[kind];
   const trim = {leyla:0xe1bbff, idris:0xffb33e, sentry:0xb586dc}[kind];

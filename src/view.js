@@ -61,8 +61,8 @@ function disposeScenery(group) {
 }
 
 export class View {
-  constructor(zelimkhan) {
-    this.heroes=Object.fromEntries(heroKinds.map(kind=>[kind,createHero(kind,zelimkhan)]))
+  constructor(zelimkhan, shalta) {
+    this.heroes=Object.fromEntries(heroKinds.map(kind=>[kind,createHero(kind,zelimkhan,shalta)]))
     this.canvas=document.querySelector('#world')
     this.hud=document.querySelector('#hud')
     this.canvas.addEventListener('webglcontextcreationerror',()=>{

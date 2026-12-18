@@ -1,9 +1,9 @@
-import { AnimationMixer, Group, LoopOnce } from 'three'
+import { AnimationMixer, Group, LoopOnce, Quaternion, Vector3 } from 'three'
 
 // The two loops were authored in place, at 5.2 and 8.4 map units per second.
 const runSpeed = 5.2, sprintSpeed = 8.4
 
-export function createZelimkhan({scene, animations}) {
+export function createZelimkhan({scene, animations}, shalta) {
   const root = new Group()
   scene.scale.setScalar(.75) // Match the other heroes in the portrait camera and on the map.
   root.add(scene)
@@ -12,6 +12,21 @@ export function createZelimkhan({scene, animations}) {
   })
   const rifle = scene.getObjectByName('Rifle')
   const pistol = scene.getObjectByName('Pistol')
+  if (shalta) {
+    // The belt rides on the pelvis bone, so the dagger hangs there at the front-left.
+    const dagger = shalta.scene.getObjectByName('Shalta')
+    dagger.position.set(.105,.115,.082)
+    // Rosette turned outward along the belt, grip tilted forward and the
+    // scabbard swung away from the flaring chokha skirt.
+    dagger.quaternion.setFromAxisAngle(new Vector3(1,0,0),.21)
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-2.52))
+      .premultiply(new Quaternion().setFromAxisAngle(new Vector3(.75,0,-.66),-.55))
+    dagger.scale.setScalar(.85)
+    dagger.traverse(part=>{
+      if (part.isMesh) part.castShadow = part.receiveShadow = true
+    })
+    scene.getObjectByName('pelvis').add(dagger)
+  }
   const mixer = new AnimationMixer(scene)
   const actions = Object.fromEntries(animations.map(clip=>[clip.name,mixer.clipAction(clip)]))
   for (const action of [actions.ShootPistol,actions.ShootRifle]) {

@@ -1,0 +1,275 @@
+# Кавказская шашка Зелимхана (Bou Towers)
+# Low-poly faceted Caucasian shashka sword matching zelimkhan-shashka.jpg, rifle & pistol
+# Units: meters (Z-up in Sculta -> Y-up in glTF/GLB), blade points +X, spine +Z, edge -Z
+
+# ============================================================
+# PALETTE (matched to zelimkhan-shashka.jpg + rifle/pistol set)
+# ============================================================
+# Bright brushed silver steel for blade bevels
+BLADE_R = 0.76
+BLADE_G = 0.78
+BLADE_B = 0.81
+
+# Cool brushed silver / pewter for bolsters & pommel collar
+SIL_R = 0.64
+SIL_G = 0.66
+SIL_B = 0.70
+
+# Dark charcoal-slate gunmetal for blade spine & fuller groove
+GUN_R = 0.27
+GUN_G = 0.30
+GUN_B = 0.35
+
+# Rich walnut brown wood for faceted grip
+WOOD_R = 0.43
+WOOD_G = 0.23
+WOOD_B = 0.13
+
+# Warm ivory / cream for split-eared pommel & diamond inlay
+IVO_R = 0.90
+IVO_G = 0.82
+IVO_B = 0.64
+
+# ============================================================
+# BLADE CURVE PARAMETRICS (u in [0, 1], X from 0.012 to 0.720)
+# Matches the gentle downward belly and graceful upward tip sweep of the reference.
+# ============================================================
+X0 = 0.012
+BLADE_LEN = 0.708
+
+def bx(u) = X0 + BLADE_LEN * u
+
+# Top spine Z(u): starts +0.025, dips slightly to +0.013 around u=0.35, rises to +0.058 at tip
+def z_spine(u) = 0.025 - 0.045 * u + 0.072 * u * u + 0.006 * u * u * u
+
+# Blade width W(u): 0.052 at root, holds strong through belly, tapers smoothly past u=0.72 to tip
+def blade_w(u) = 0.052 * (1.0 - 0.10 * u) * (1.0 - 0.92 * (u * u * u * u))
+
+def z_edge(u) = z_spine(u) - blade_w(u)
+
+# ============================================================
+# HELPERS (loft along Z, then rot(0, 90, 0): local Z -> +X, local Y -> +Y, local X -> -Z)
+# ============================================================
+# 12-point symmetric blade cross-section with recessed fuller groove (depth d_ful)
+def blade_sec(u, d_ful=0.0042) = (
+  bx(u),
+  [
+    (-z_spine(u),                                        0.0022 * (1.0 - 0.75 * u)),
+    (-(z_spine(u) - 0.0035 * (1.0 - 0.4 * u)),           0.0082 * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0075 * (1.0 - 0.3 * u)),           (0.0082 - d_ful) * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0185 * (1.0 - 0.25 * u)),          (0.0082 - d_ful) * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0225 * (1.0 - 0.25 * u)),          0.0086 * (1.0 - 0.55 * u)),
+    (-(z_edge(u)  + 0.0085 * (1.0 - 0.5 * u)),           0.0050 * (1.0 - 0.65 * u)),
+    (-z_edge(u),                                         0.0008),
+    (-z_edge(u),                                        -0.0008),
+    (-(z_edge(u)  + 0.0085 * (1.0 - 0.5 * u)),          -0.0050 * (1.0 - 0.65 * u)),
+    (-(z_spine(u) - 0.0225 * (1.0 - 0.25 * u)),         -0.0086 * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0185 * (1.0 - 0.25 * u)),         -(0.0082 - d_ful) * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0075 * (1.0 - 0.3 * u)),          -(0.0082 - d_ful) * (1.0 - 0.55 * u)),
+    (-(z_spine(u) - 0.0035 * (1.0 - 0.4 * u)),          -0.0082 * (1.0 - 0.55 * u)),
+    (-z_spine(u),                                       -0.0022 * (1.0 - 0.75 * u))
+  ]
+)
+
+# Slim tip cross-section (14 points matching loft vertex count!) converging cleanly to sharp point
+def blade_tip_sec(u) = (
+  bx(u),
+  [
+    (-z_spine(u),                                       0.0004),
+    (-(z_spine(u) - 0.0006),                            0.0009),
+    (-(z_spine(u) - 0.0012),                            0.0010),
+    (-(z_spine(u) - 0.0020),                            0.0010),
+    (-(z_spine(u) - 0.0026),                            0.0009),
+    (-(z_spine(u) - 0.0034),                            0.0006),
+    (-(z_spine(u) - 0.0040),                            0.0002),
+    (-(z_spine(u) - 0.0040),                           -0.0002),
+    (-(z_spine(u) - 0.0034),                           -0.0006),
+    (-(z_spine(u) - 0.0026),                           -0.0009),
+    (-(z_spine(u) - 0.0020),                           -0.0010),
+    (-(z_spine(u) - 0.0012),                           -0.0010),
+    (-(z_spine(u) - 0.0006),                           -0.0009),
+    (-z_spine(u),                                      -0.0004)
+  ]
+)
+
+# 8-point faceted octagonal/diamond cross-section for grip, bolster, and pommel
+def sec8(x_pos, z_c, hz, hy, cz=0.34, cy=0.34) = (
+  x_pos,
+  [
+    (-(z_c + hz),              hy * (1.0 - cy)),
+    (-(z_c + hz * (1.0 - cz)), hy),
+    (-(z_c - hz * (1.0 - cz)), hy),
+    (-(z_c - hz),              hy * (1.0 - cy)),
+    (-(z_c - hz),             -hy * (1.0 - cy)),
+    (-(z_c - hz * (1.0 - cz)),-hy),
+    (-(z_c + hz * (1.0 - cz)),-hy),
+    (-(z_c + hz),             -hy * (1.0 - cy))
+  ]
+)
+
+# Dark spine/fuller accent ribbon cross-section
+def rect_sec(x_pos, z_top, z_bot, hy) = (
+  x_pos,
+  [
+    (-z_top,  hy * 0.65),
+    (-(z_top - (z_top - z_bot) * 0.22), hy),
+    (-(z_bot + (z_top - z_bot) * 0.22), hy),
+    (-z_bot,  hy * 0.65),
+    (-z_bot, -hy * 0.65),
+    (-(z_bot + (z_top - z_bot) * 0.22),-hy),
+    (-(z_top - (z_top - z_bot) * 0.22),-hy),
+    (-z_top, -hy * 0.65)
+  ]
+)
+
+# ============================================================
+# 1. CURVED FACETED STEEL BLADE WITH RECESSED FULLER
+# ============================================================
+blade = loft([
+  blade_sec(0.00, 0.0000),
+  blade_sec(0.04, 0.0000),
+  blade_sec(0.06, 0.0044),
+  blade_sec(0.16, 0.0044),
+  blade_sec(0.28, 0.0044),
+  blade_sec(0.40, 0.0042),
+  blade_sec(0.52, 0.0040),
+  blade_sec(0.64, 0.0036),
+  blade_sec(0.75, 0.0032),
+  blade_sec(0.79, 0.0000),
+  blade_sec(0.86, 0.0000),
+  blade_sec(0.93, 0.0000),
+  blade_tip_sec(1.00)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("blade_steel", color=(BLADE_R, BLADE_G, BLADE_B), metallic=0.84, roughness=0.26)
+  | group("shashka/blade")
+
+# Dark gunmetal fuller floor inset cleanly inside the recessed fuller groove on both sides
+fuller_inlay = loft([
+  rect_sec(bx(0.055), z_spine(0.055) - 0.0080, z_spine(0.055) - 0.0178, 0.0044),
+  rect_sec(bx(0.180), z_spine(0.180) - 0.0076, z_spine(0.180) - 0.0172, 0.0042),
+  rect_sec(bx(0.340), z_spine(0.340) - 0.0072, z_spine(0.340) - 0.0164, 0.0039),
+  rect_sec(bx(0.500), z_spine(0.500) - 0.0068, z_spine(0.500) - 0.0154, 0.0035),
+  rect_sec(bx(0.640), z_spine(0.640) - 0.0064, z_spine(0.640) - 0.0144, 0.0031),
+  rect_sec(bx(0.770), z_spine(0.770) - 0.0060, z_spine(0.770) - 0.0132, 0.0026)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.72, roughness=0.38)
+  | group("shashka/blade")
+
+# Dark gunmetal upper spine rib along the blade back (stops where false-edge begins at u=0.84)
+blade_spine = loft([
+  rect_sec(bx(0.00), z_spine(0.00) + 0.0012, z_spine(0.00) - 0.0044, 0.0080),
+  rect_sec(bx(0.20), z_spine(0.20) + 0.0010, z_spine(0.20) - 0.0040, 0.0072),
+  rect_sec(bx(0.45), z_spine(0.45) + 0.0009, z_spine(0.45) - 0.0036, 0.0062),
+  rect_sec(bx(0.70), z_spine(0.70) + 0.0008, z_spine(0.70) - 0.0030, 0.0050),
+  rect_sec(bx(0.84), z_spine(0.84) + 0.0005, z_spine(0.84) - 0.0020, 0.0030)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("gunmetal", color=(GUN_R, GUN_G, GUN_B), metallic=0.72, roughness=0.38)
+  | group("shashka/blade")
+
+# ============================================================
+# 2. CHUNKY GEOMETRIC SILVER BOLSTER / FERRULE (no crossguard!)
+# ============================================================
+bolster = loft([
+  sec8(-0.032, -0.001, 0.029, 0.0175, 0.36, 0.36),
+  sec8(-0.025, -0.001, 0.035, 0.0205, 0.34, 0.34),
+  sec8(-0.019, -0.001, 0.032, 0.0190, 0.36, 0.36),
+  sec8(-0.004, -0.001, 0.037, 0.0218, 0.42, 0.42),
+  sec8( 0.011, -0.001, 0.032, 0.0185, 0.36, 0.36),
+  sec8( 0.021, -0.001, 0.028, 0.0135, 0.32, 0.34)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.82, roughness=0.28)
+  | group("shashka/hilt")
+
+# ============================================================
+# 3. FACETED DARK WALNUT WOODEN GRIP + IVORY DIAMOND INLAYS
+# ============================================================
+grip = loft([
+  sec8(-0.146, 0.000, 0.027, 0.0175, 0.38, 0.38),
+  sec8(-0.122, 0.000, 0.031, 0.0192, 0.44, 0.42),
+  sec8(-0.088, 0.000, 0.034, 0.0205, 0.46, 0.44),
+  sec8(-0.054, 0.000, 0.031, 0.0192, 0.44, 0.42),
+  sec8(-0.028, 0.000, 0.028, 0.0178, 0.38, 0.38)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("walnut_wood", color=(WOOD_R, WOOD_G, WOOD_B), metallic=0.0, roughness=0.65)
+  | group("shashka/hilt")
+
+# Raised warm ivory 4-sided diamond inlay centered on both sides of the wooden grip
+def make_grip_inlay(side_y) = loft([
+  (0.000, [(-0.017, 0.0), (0.0, 0.015), (0.017, 0.0), (0.0, -0.015)]),
+  (0.0062, [(-0.0015, 0.0), (0.0, 0.0015), (0.0015, 0.0), (0.0, -0.0015)])
+])
+  | rot(side_y * 90, 0, 0)
+  | move(-0.088, -side_y * 0.0195, 0.0)
+  | flat()
+  | unwrap()
+  | mat("ivory", color=(IVO_R, IVO_G, IVO_B), metallic=0.0, roughness=0.48)
+  | group("shashka/hilt")
+
+inlay_front = make_grip_inlay(1)
+inlay_back  = make_grip_inlay(-1)
+
+# ============================================================
+# 4. SILVER POMMEL COLLAR WITH SIDE DIAMOND STUDS
+# ============================================================
+pommel_collar = loft([
+  sec8(-0.184, 0.000, 0.044, 0.0215, 0.34, 0.36),
+  sec8(-0.168, 0.000, 0.036, 0.0205, 0.38, 0.38),
+  sec8(-0.154, 0.000, 0.031, 0.0190, 0.36, 0.36),
+  sec8(-0.148, 0.000, 0.034, 0.0202, 0.34, 0.34),
+  sec8(-0.142, 0.000, 0.029, 0.0182, 0.36, 0.36)
+])
+  | rot(0, 90, 0)
+  | cut(box(0.036, 0.060, 0.024, at=(-0.188, 0.0, 0.0)))
+  | flat()
+  | unwrap()
+  | mat("silver", color=(SIL_R, SIL_G, SIL_B), metallic=0.82, roughness=0.28)
+  | group("shashka/pommel")
+
+def make_collar_stud(side_y) = loft([
+  (0.000, [(-0.011, 0.0), (0.0, 0.011), (0.011, 0.0), (0.0, -0.011)]),
+  (0.0055, [(-0.001, 0.0), (0.0, 0.001), (0.001, 0.0), (0.0, -0.001)])
+])
+  | rot(side_y * 90, 0, 0)
+  | move(-0.167, -side_y * 0.0195, 0.0)
+  | flat()
+  | unwrap()
+  | mat("blade_steel", color=(BLADE_R, BLADE_G, BLADE_B), metallic=0.86, roughness=0.24)
+  | group("shashka/pommel")
+
+stud_front = make_collar_stud(1)
+stud_back  = make_collar_stud(-1)
+
+# ============================================================
+# 5. ICONIC CAUCASIAN SPLIT-EARED WARM IVORY POMMEL
+# Rounded horseshoe ears curving gently inward at the rear tips around a clean U-notch.
+# ============================================================
+def make_pommel_ear(sz) = loft([
+  sec8(-0.232, sz * 0.021, 0.011, 0.0110, 0.44, 0.44),
+  sec8(-0.222, sz * 0.028, 0.017, 0.0158, 0.38, 0.38),
+  sec8(-0.204, sz * 0.032, 0.019, 0.0185, 0.36, 0.36),
+  sec8(-0.186, sz * 0.030, 0.018, 0.0190, 0.36, 0.36),
+  sec8(-0.172, sz * 0.021, 0.014, 0.0175, 0.38, 0.38)
+])
+  | rot(0, 90, 0)
+  | flat()
+  | unwrap()
+  | mat("ivory", color=(IVO_R, IVO_G, IVO_B), metallic=0.0, roughness=0.48)
+  | group("shashka/pommel")
+
+pommel_ear_top = make_pommel_ear(1)
+pommel_ear_bot = make_pommel_ear(-1)

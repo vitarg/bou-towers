@@ -7,6 +7,7 @@ import { View } from './view.js'
 import { Gestures } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
+import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
 import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
@@ -16,7 +17,8 @@ try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
 setLanguage(preferred)
 
 const audio=new GameAudio()
-const view=new View(await new GLTFLoader().loadAsync(zelimkhan))
+const loader=new GLTFLoader()
+const view=new View(await loader.loadAsync(zelimkhan),await loader.loadAsync(shalta))
 const canvas=view.canvas
 const gestures=new Gestures(view)
 
