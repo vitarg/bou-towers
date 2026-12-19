@@ -65,30 +65,39 @@ export function mount(portraits) {
   for(const kind of kinds) $(kind).querySelector('.portrait').append(portraits[kind])
 }
 
+function routeIcon(index,k){
+  return i(index===2?(k?'bridge':'pass'):'swords')
+}
+
 export function mapTitle({map,index}) {
   $('year').textContent=t('Глава ', 'Chapter ')+map.numeral+'  ·  '+map.year+t(' год','')
   $('name').textContent=map.name
   $('labels').innerHTML=map.gates.map((gate,k)=>`
-    <div class="marker plate banded" id="gate${k}">${i('swords')}${gate}</div>`).join('')+
+    <div class="marker plate banded entrance" id="gate${k}">${routeIcon(index,k)}${gate}</div>`).join('')+
     `<div class="marker plate banded" id="aula">${i('tower')}${t('Аул','Village')}</div>`
   $('hud').classList.toggle('later',index>0)
 }
 
 export function markers(view){
   const {map}=view.b
-  if(view.compact) return
+  const stand=view.painted&&view.b.index===2
+  if(view.compact&&!stand)return
   function place(id,x,y,z) {
     const [u,v]=view.screen(x,y,z), el=$(id)
-    const hide=view.zoom>1.92 || u<0 || u>view.w || v<80 || v>view.h-95
+    const inset=view.compact?39:0,top=view.compact?view.mapTop+28:80
+    const edge=view.compact?view.mapBottom-9:view.h-95
+    const hide=view.zoom>1.92 || u<inset || u>view.w-inset || v<(view.compact?view.mapTop:top) || v>edge
     el.hidden=hide
-    const bottom=id==='aula'?Math.max(v,Math.min(148,view.w*.02+103)):v
-    if(!hide) el.style.transform=`translate3d(${Math.round(u)}px,${Math.round(bottom)}px,0) translate(-50%,-100%)`
+    const bottom=id==='aula'?Math.max(v,Math.min(148,view.w*.02+103)):Math.max(v,top)
+    // Keep an approach label clear of the two camera buttons on small screens.
+    const left=view.compact&&!view.vertical&&v<view.mapTop+73?Math.min(u,view.w-142):u
+    if(!hide) el.style.transform=`translate3d(${Math.round(left)}px,${Math.round(bottom)}px,0) translate(-50%,-100%)`
   }
   const dir=Math.sign(map.village[0])
   // Riders appear under both labels on the passes. The ford also climbs
   // towards the top of the screen before crossing the bridge.
-  const height=view.b.index===1?[3.1,4]:[1.75,2.36]
-  map.paths.forEach(([[x,z]],k)=>place('gate'+k,x+.83*dir,height[k],z))
+  const height=view.b.index===1?[3.1,4]:stand?[2.36,3.38]:[1.75,2.36]
+  map.paths.forEach(([[x,z]],k)=>place('gate'+k,x+(stand?1.55:.83)*dir,height[k],z))
   place('aula',map.village[0]+.68*dir,5.74,map.village[1]-1.77)
 }
 
@@ -229,10 +238,13 @@ export function stats(b,s){
   $('sound').title=s.muted?t('Включить звук · M','Unmute · M'):t('Выключить звук · M','Mute · M')
   $('sound').setAttribute('aria-label',$('sound').title)
   write('sound',i(s.muted?'muted':'sound'))
+  const stand=b.index===2&&s.painted
+  $('labels').classList.toggle('scouting',stand&&b.state==='ready')
+  $('labels').classList.toggle('engaged',stand&&b.state!=='ready')
   const scouts=$('scouts')
   const waveKey=b.index+'-'+b.wave
   if(scouts.dataset.wave!==waveKey) {
-    const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${i('swords')}<strong>${map.gates[j]}</strong>
+    const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${routeIcon(b.index,j)}<strong>${map.gates[j]}</strong>
       ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
     scouts.innerHTML=`<div>${rows}</div><span class="touch">${i('swords')}</span>`
     scouts.dataset.wave=waveKey
@@ -250,6 +262,7 @@ export function stats(b,s){
 
 export function dialog(b,s,done,lowDetail,graphics) {
   const {map}=b
+  const hint=s.painted&&map.paintedHint||map.hint
   const title=(kicker,head)=>`<small>${kicker}</small><h2>${head}</h2>`
   const action=(act,label,cls='primary')=>`<button class="${cls}" data-act="${act}">${label}</button>`
   const cancel=button('dismiss',t('Закрыть · Esc', 'Close · Esc'),'close')
@@ -299,7 +312,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <span class="landscape"></span><div><h3>${name}</h3><span class="hint" id="hint-${value}">${hint}</span></div>
       <span class="ring">${selected?i('check'):''}</span></button>`
     content=`<div class="window-head banded">${i('tune')}<div>${title(t('Настройки','Settings'),t('Графика','Graphics'))}</div></div>`
-    if(b.index<2 && !graphics.unavailable){
+    if(!graphics.unavailable){
       const modes=['auto','gouache','etching','light']
       const selected=graphics.classic?'classic':lowDetail?'light':modes[graphics.look]||'auto'
       const styles=looks()
@@ -326,6 +339,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
       <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>
       ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. В портрете героя потяните за фон, чтобы обойти героя. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. In Hero portrait, drag to orbit. Use the download arrow for a clean still, then Return to resume.')}</p>`:''}
+      ${s.painted&&b.index===2?`<p>${i('bridge')} ${t('В третьей главе откройте фоторежим во время боя. Выберите «Игровое поле» и нажмите на солдата или всадника, чтобы рассмотреть его вблизи.', 'In Chapter III, enter photo mode during a wave. Choose Battlefield, then tap a soldier or rider for a close-up.')}</p>`:''}
       <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>
       <div class="keys">
       ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
@@ -338,9 +352,9 @@ export function dialog(b,s,done,lowDetail,graphics) {
   }
   if(s.modal==='intel'){
     const groups=map.waves[b.wave]
-    content=title(map.name,t('Разведка · Волна ', 'Scouting · Wave ')+(b.wave+1))+`<p>${map.hint}</p>`+
+    content=title(map.name,t('Разведка · Волна ', 'Scouting · Wave ')+(b.wave+1))+`<p>${hint}</p>`+
       `<p>${t('Время выхода от начала волны', 'Time from wave start')}</p>`+
-      map.gates.map((gate,j)=>`<h3>${i('swords')} ${gate}</h3>
+      map.gates.map((gate,j)=>`<h3>${routeIcon(b.index,j)} ${gate}</h3>
         <div class="numbers schedule">${groups.filter(g=>g.path===j).map(({kind,count,start})=>
           `<span><time datetime="PT${start}S">${start ? t('Через ','After ')+start+t(' с',' s') : t('Сразу','At start')}</time> ${units[kind].name} <b>×${count}</b></span>`
         ).join('')}</div>`).join('')+
@@ -353,7 +367,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
     content=title(t('Глава ', 'Chapter ')+map.numeral+' · '+map.name,won?last?t('Кампания пройдена', 'Campaign complete'):t('Аул защищён', 'Village defended'):t('Оборона прорвана', 'Village overrun'))+
       `<div class="numbers"><span>${t('Аул', 'Village')} <b>${b.hp} / ${map.hp}</b></span><span>${t('Волна', 'Wave')} <b>${b.wave+1} / ${map.waves.length}</b></span><span>${t('Побеждено', 'Defeated')} <b>${b.kills}</b></span></div>`+
       (won?`<p>${t('Аул выстоял! За последнюю волну вы получили', 'The village held! Final wave reward')} ${coins(map.bonus)}. ${last?t('Все три главы можно пройти заново.', 'All three chapters are available to replay.'):t('Открыта следующая глава «','Next chapter unlocked “')+maps[b.index+1].name+t('».','”.')}</p>`:
-        `<p>${t('Последний прорыв через','Last breach at')} ${map.gates[lost.path]} — ${units[lost.kind].name.toLowerCase()}. ${units[lost.kind].hint}</p><p>${map.hint}</p>`)+
+        `<p>${t('Последний прорыв через','Last breach at')} ${map.gates[lost.path]} — ${units[lost.kind].name.toLowerCase()}. ${units[lost.kind].hint}</p><p>${hint}</p>`)+
       (won&&s.unlocked ? `<p><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b> ${t('Выберите героя перед первой волной.', 'Choose your hero before the first wave.')}</p>` : '')+
       action(won&&!last?'next':'retry',won?last?t('Пройти карту заново', 'Replay map'):t('Следующая глава', 'Next chapter'):t('Переиграть карту', 'Retry map'))+
       action('campaign',t('Все главы', 'All chapters'),'minor')

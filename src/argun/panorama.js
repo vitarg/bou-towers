@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {onMarch,pickSoldier} from '../stand/march.js'
+import {flashes} from '../stand/salvo.js'
+import {flyover,tourLength} from '../stand/tour.js'
 import {daylight} from './light.js'
 import {stormAge} from '../passes/weather.js'
 import {t} from '../language.js'
@@ -40,8 +43,11 @@ export class Panorama {
   get composition(){
     return this.shots[this.shot]
   }
+  get closeup(){
+    return this.composition==='portrait'||this.composition==='march'
+  }
   get adjustable(){
-    return this.composition==='field'||this.composition==='portrait'
+    return this.composition==='field'||this.closeup
   }
   get hold(){
     return this.active&&this.photo&&this.view.b.state==='active'
@@ -49,7 +55,7 @@ export class Panorama {
   // The main loop already draws while the world is running. A frozen
   // photo only needs another frame after input or a lighting change.
   get pendingFrame(){
-    return this.active && (!this.photo || this.repaint || this.capture || this.phase!==this.choice)
+    return this.active && ((!this.photo&&!this.flight?.paused) || this.repaint || this.capture || this.phase!==this.choice)
   }
   open(first=false,won=null){
     const v=this.view
@@ -57,6 +63,12 @@ export class Panorama {
     this.active=true
     if(v.renderLevel)v.setGraphics(v.lowDetail)
     this.photo=!first&&!won
+    this.shots=lenses(v.b.index)
+    this.soldier=this.photo&&v.b.index===2&&onMarch(v)
+    if(this.soldier){
+      this.shots=this.shots.slice()
+      this.shots.splice(-2,0,'march')
+    }
     this.onResults=won
     this.victoryTime=0
     this.shot=won?this.shots.indexOf('tower'):this.photo?this.shots.indexOf('field'):0
@@ -72,12 +84,22 @@ export class Panorama {
     this.gallery.show(first,won)
     this.setDay(Math.round(this.phase*3),true)
   }
+  selectSoldier(x,y){
+    if(!this.soldier||this.composition!=='field')return
+    const subject=pickSoldier(this.view,x,y)
+    if(!subject)return
+    this.soldier=subject
+    this.turn(-1)
+  }
   turn(dir) {
     if(this.onResults&&dir||this.exit)return
     this.gallery.dismiss()
     const count=this.shots.length
     this.shot=(this.shot+dir+count)%count
-    if(this.composition==='portrait')this.portrait.reset()
+    if(this.closeup){
+      this.portrait.subject=this.composition==='march'?this.soldier:null
+      this.portrait.reset()
+    }
     this.gallery.refresh()
     if(this.composition==='field')this.view.move()
     if(dir&&!reduced.matches)this.el.animate([{backgroundColor:'#09191be0'},{backgroundColor:'transparent'}],390)
@@ -85,6 +107,13 @@ export class Panorama {
   setDay(index,keep=false){
     if(!keep)this.choice=index/3
     for(const b of this.el.querySelectorAll('[data-day]'))b.setAttribute('aria-pressed',+b.dataset.day===index)
+  }
+  tour(open){
+    if(!this.onResults||this.view.b.index!==2)return
+    this.flight=open?{time:0,paused:reduced.matches}:null
+    this.arrival=-Infinity
+    this.repaint=true
+    this.gallery.tour(open)
   }
   play(){
     if(!this.active)return
@@ -104,6 +133,7 @@ export class Panorama {
   close(){
     const v=this.view
     this.active=false
+    this.flight=null
     this.exit=0
     if(v.budget.level)v.setGraphics(v.lowDetail)
     this.el.hidden=true
@@ -118,6 +148,7 @@ export class Panorama {
       v.options.weather=this.previous.weather
     }else if(!v.b.ended)this.phase=v.b.wave/(v.b.map.waves.length-1)
     this.previous=null
+    this.soldier=this.portrait.subject=null
     this.capture=false
     v.move()
     this.resume?.()
@@ -131,22 +162,37 @@ export class Panorama {
     if(!this.active)return
     this.repaint=false
     if(this.capture||reduced.matches)this.phase=target
-    if(this.onResults)this.victoryTime+=dt
+    if(this.onResults&&!this.flight?.paused)this.victoryTime+=dt
+    // Keep the last flight and the returning village on the same clock,
+    // including after a long pause at a particular lookout.
+    const clock=this.onResults&&b.index===2?this.victoryTime:now*.001
+    const motion=reduced.matches||this.hold||b.paused?0:clock*.115
+    if(this.flight){
+      const f=this.flight
+      if(!f.paused)f.time+=dt
+      if(f.time<=tourLength){
+        this.camera=this.lens
+        this.focus=flyover(v,this.lens,f.time,motion)
+        this.gallery.showTime(f.time)
+        return
+      }
+      this.tour(false)
+    }
     if(this.composition==='field'){
       this.camera=v.camera
       return
     }
-    if(this.composition==='portrait'){
+    if(this.closeup){
       this.camera=this.lens
       this.lens.near=.12
-      this.focus=4.52
-      return this.portrait.compose(this.lens)
+      this.focus=this.portrait.compose(this.lens)
+      return
     }
     const a=this.exit?max(0,(now-this.exit)/1780):0
     if(a>=1)return this.close()
-    const inward=this.onResults&&!reduced.matches?max(0,1-(now-this.arrival)/2550):0
+    const duration=b.index===2?4870:2550
+    const inward=this.onResults&&!reduced.matches?max(0,1-(now-this.arrival)/duration):0
     const p=smooth(min(1,max(inward,a))),cam=this.camera=this.lens
-    const motion=reduced.matches||this.hold||b.paused?0:now*.000115
     this.focus=frameValley(v,cam,this.shot,this.onResults,p,motion)
   }
   light(time) {
@@ -156,6 +202,10 @@ export class Panorama {
       const age=this.flashAge=stormAge(time)
       v.film.uniforms.airPulse.value=reduced.matches?0:
         T.MathUtils.smoothstep(age,0,.32)*(1-T.MathUtils.smoothstep(age,.32,1.16))
+    }
+    if(v.land.signals&&!v.lowDetail){
+      const {shots,shotCount}=v.film.uniforms
+      shotCount.value=reduced.matches?0:flashes(shots.value,v.fx,time)
     }
     this.illuminate(time,this.phase)
   }
@@ -170,7 +220,8 @@ export class Panorama {
     const v=this.view,r=v.renderer
     const old=r.getPixelRatio()
     const scale=Math.min(3.2,2400/max(v.w,v.h),Math.sqrt(3340000/(v.w*v.h)))
-    const name=(v.b.index===1?'Twin-Passes-':'Argun-')+(v.b.index+1)+'-'+(this.shot+1)+'-'+['cinema','gouache','etching','light'][v.lowDetail?3:v.film.look]
+    const frame=this.flight?'flight-'+Math.round(this.flight.time*10):this.shot+1
+    const name=['Argun-','Twin-Passes-','Last-Stand-'][v.b.index]+(v.b.index+1)+'-'+frame+'-'+['cinema','gouache','etching','light'][v.lowDetail?3:v.film.look]
     const succeed=blob=>{
       this.saving=false
       if(!blob){

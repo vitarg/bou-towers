@@ -1,9 +1,10 @@
 import * as T from 'three'
+import {sunPath,twilight} from '../stand/horizon.js'
 import {paint} from './surfaces.js'
 
 // A pair of high decks with independent flow speeds. This is evaluated only
 // where the opaque geometry left the sky clear, even under a steep camera.
-export function sky(scene) {
+export function sky(scene,stand=false) {
   const uniforms={high:{value:new T.Color()},low:{value:new T.Color()},phase:{value:0},
     field:paint.field,seconds:paint.breeze,climate:paint.climate}
   const dome=new T.Mesh(new T.SphereGeometry(195,40,28),new T.ShaderMaterial({
@@ -28,7 +29,7 @@ export function sky(scene) {
     }
     void main(){
       vec3 d=normalize(ray);
-      vec3 sun=normalize(vec3(mix(.13,.44,phase),.15 + .7*sin(phase*3.14159),-1.));
+      vec3 sun=${stand?sunPath:'normalize(vec3(mix(.13,.44,phase),.15 + .7*sin(phase*3.14159),-1.))'};
       float a=length(d-sun);
       float rim=exp(-a*4.2),dusk=smoothstep(.72,.99,phase);
       vec2 p=d.xz/max(.045,d.y+.14);
@@ -59,6 +60,7 @@ export function sky(scene) {
       overcast*=.9+.81*top+.66*f;
       c=mix(c,overcast*(1.-dusk*.59),climate.x*.951);
       c=mix(c,vec3(.637,.76,.82)*(1.-dusk*.46),.22*climate.y);
+      ${stand?twilight:''}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`

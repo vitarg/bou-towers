@@ -155,10 +155,10 @@ const surface=/* glsl */`
   diffuseColor.rgb=mix(channel,vec3(.84,.98,1.),froth);
 `
 
-export function rapids(settings,clock,lamps,wake){
+export function rapids(settings,clock,lamps,wake,signals){
   const mat=new T.MeshPhongMaterial({...settings,shininess:53,specular:0x152226})
   const lampsAtSpans=lamps.bridge.length
-  mat.customProgramCacheKey=()=>'rapids-'+lampsAtSpans
+  mat.customProgramCacheKey=()=>(signals?'melt-':'rapids-')+lampsAtSpans
   const filaments=cells()
   mat.addEventListener('dispose',()=>filaments.dispose())
   mat.onBeforeCompile=shader=>{
@@ -192,7 +192,7 @@ export function rapids(settings,clock,lamps,wake){
         normal=normalize(mat3(viewMatrix)*up);`)
       .replace('#include <opaque_fragment>',`
         float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-        vec3 sky=mix(vec3(.19,.39,.61),vec3(.64,.36,.25),sunHeight);
+        vec3 sky=mix(vec3(.19,.39,.61),${signals?'vec3(.117,.173,.398)':'vec3(.64,.36,.25)'},sunHeight);
         outgoingLight=mix(outgoingLight,sky,min(.52,.04+fresnel*.61)*(1.-froth));
         outgoingLight+=vec3(.001,.036,.047)*(.42+layer)*(.91-.62*sunHeight);
         outgoingLight+=mix(vec3(.18,.22,.24)*froth,vec3(.49,.72,.74),glimmer*rapid*.24)*(1.-.41*sunHeight);
@@ -209,6 +209,7 @@ export function rapids(settings,clock,lamps,wake){
           }
         }
         #include <opaque_fragment>`)
+    signals?.reflect(shader)
   }
   return mat
 }

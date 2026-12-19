@@ -5,11 +5,11 @@ import { createVillage } from './village.js'
 import { Layer,terrain,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
 import { valley } from './argun/valley.js'
 
-const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
+const { sin, cos, abs, min, max, floor, PI } = Math
 const tau = PI * 2
 
 export function landscape(battle,classic=false) {
-  if(battle.index<2 && !classic) return valley(battle)
+  if(!classic) return valley(battle)
   const {map, pads, roads, index}=battle
   const scene=new T.Group()
   const [vx,vz]=map.village

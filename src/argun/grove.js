@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { sprays } from './botany.js'
 
-const {PI,sin,cos,min,floor,hypot}=Math
+const {PI,sin,cos,floor,hypot}=Math
 const TAU=2*PI
 const radial=(p,a,r,h)=>[p[0]+cos(a)*r,p[1]+h,p[2]+sin(a)*r]
 const brown=new T.Color('#614531')

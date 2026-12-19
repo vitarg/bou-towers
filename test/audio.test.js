@@ -151,3 +151,34 @@ test('Гром приходит после зарницы один раз, с п
   frame(fourth+2.9)
   assert.equal(rolls.length,8)
 })
+
+test('Треск очага перемещается вместе с камерой и затихает вне главы',()=>{
+  const sound=new GameAudio()
+  sound.ctx={currentTime:7,state:'running'}
+  const param=()=>({calls:[],setTargetAtTime(v){this.calls.push(v)}})
+  sound.gain=()=>({gain:param()})
+  sound.pan=()=>({pan:param()})
+  sound.filter=()=>({})
+  let loops=0
+  sound.noise=()=>({start(){loops++}})
+  sound.setFire()
+  assert.equal(loops,0)
+  sound.setFire({level:.11,pan:-.43})
+  sound.setFire({level:.82,pan:.61})
+  sound.setFire({level:.821,pan:.6102})
+  assert.equal(loops,2)
+  const levels=sound.fire.gain.calls,position=sound.hearth.pan.calls
+  assert.ok(levels[1]>levels[0]&&levels[0]>0)
+  assert.equal(levels.length,2)
+  assert.ok(position[0]<0&&position[1]>0)
+  const pops=[]
+  sound.layer=(_,t,type)=>pops.push({t,type})
+  sound.ambient()
+  assert.ok(pops.length>=2&&pops.every(p=>p.t>=7&&p.type.endsWith('pass')))
+  sound.setFire()
+  assert.equal(levels.at(-1),0)
+  const count=pops.length
+  sound.ctx.currentTime=20
+  sound.ambient()
+  assert.equal(count,pops.length)
+})

@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-const {PI,sin,cos,min,max,floor,abs,hypot}=Math
+const {PI,sin,cos,max,floor,abs,hypot}=Math
 
 // Plant the roots on the rendered triangles. A cell can drift by up to 40%
 // of its width, so check the adjacent cell on either side of a grid line.
@@ -184,6 +184,13 @@ export function thickets(parent,map,land,ao,woodland) {
     const id=floor(rnd()*palette.length)
     const edge=abs(x)>12||z>7.38||z< -6.2
     clump(x,z,h*(edge?1.52:1),edge&&rnd()<.105?0xa73c1a:palette[id],edge?3:2)
+  }
+  if(index===2){
+    for(const [x,z,h] of [[15.13,4.76,.66],[9.24,2.52,.68],[8.46,8.35,.47],
+                            [-11.2,6.34,.73],[-5.58,9.26,.62],[1.81,-7.76,.69],[-13.53,.1,.76]]){
+      clump(x,z,h,0xc33312,5)
+      clump(x+.33,z+.3,h*.78,0xe05b12,3)
+    }
   }
   const mesh=new T.InstancedMesh(shrub(),new T.MeshLambertMaterial({
     map,vertexColors:true,side:T.DoubleSide,alphaTest:.32,alphaToCoverage:true,

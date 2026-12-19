@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {etching,Silhouettes} from '../stand/silhouettes.js'
+import {lamps,afterglow} from '../stand/salvo.js'
+import {snowline,riverMist} from '../stand/air.js'
 import {gorgeAir,clearing} from '../passes/weather.js'
 import {paint} from './surfaces.js'
 import {illustration} from './illustration.js'
@@ -58,12 +61,19 @@ const radiance=common+/*glsl*/`
       float bounds=max(max(abs(projected.x-.5),abs(projected.y-.5)),abs(projected.z-.5));
       float illumination=mix(texture(shadowDepth,projected),.58,smoothstep(.462,.499,bounds));
       float mountain=smoothstep(4.,14.,-point.z);
-      float side=smoothstep(6.,16.,-point.x)*smoothstep(1.,13.,-point.z);
+      #ifdef LAST_STAND
+        float side=smoothstep(6.,16.,point.x)*smoothstep(1.,13.,-point.z);
+      #else
+        float side=smoothstep(6.,16.,-point.x)*smoothstep(1.,13.,-point.z);
+      #endif
       float body=.43+mountain*1.52+side*1.31;
       float height=1.-smoothstep(1.,9.35,point.y);
       float local=textureLod(field,point.xz*.023-vec2(seconds*.001,0.),0.).r;
       float mist=height*body*(.14+local*1.52);
       amount+=(.051+.949*illumination)*mist*dt;
+      #ifdef LAST_STAND
+        ${riverMist}
+      #else
       if(point.z < -7.4 && point.y<5.4 && point.x < -.5){
         float channel=point.x+10.+(point.z+12.)*.51;
         vec2 taper=vec2(channel*.154,(point.z+13.8)*.16);
@@ -76,12 +86,19 @@ const radiance=common+/*glsl*/`
         float steam=smoothstep(-.35,.27,eddies.r+.51*eddies.g+.3*eddies.b);
         pool+=extent*layer*(.16+.84*steam)*(.66+.34*illumination)*dt;
       }
+      #endif
       #ifdef TWIN_PASSES
         ${gorgeAir}
       #endif
       point+=offset;
       projected+=stepSun;
     }
+    #ifdef LAST_STAND
+      // The layer at the river's head lies beyond the bridge. Do not mix
+      // its full thickness into a rider only a few paces from the camera.
+      pool*=.09+.91*smoothstep(3.,12.,len);
+      amount*=.48+.52*smoothstep(3.,11.,len);
+    #endif
     float forward=pow(max(0.,dot(ray,sunDirection)),4.);
     return 1.-exp(-vec2((1.+1.63*forward)*amount*.049,pool*.44));
   }
@@ -163,6 +180,9 @@ const printing=common+/*glsl*/`
   }
   vec3 focusNear(vec3 c,float z){
     float coc=(1.-smoothstep(.59,.82,z/focus))*iris;
+    #ifdef LAST_STAND
+      if(portrait>0.)coc*=1.-smoothstep(.45,.63,z/focus);
+    #endif
     if(coc<.027)return c;
     vec2 d=vec2(1.,.04);
     vec3 acc=c*1.52;
@@ -177,6 +197,10 @@ const printing=common+/*glsl*/`
     return acc/total;
   }
 
+  #ifdef LAST_STAND
+    ${afterglow}
+    ${etching}
+  #endif
   ${illustration}
   void main(){
     vec3 color=texture2D(beauty,uv0).rgb;
@@ -197,10 +221,15 @@ const printing=common+/*glsl*/`
     #else
       float dawn=(1.-smoothstep(.026,.37,phase))*(1.-climate.x*.94-climate.y*.42);
     #endif
-    vec2 farSide=vec2(-world.x,-world.z);
+    #ifdef LAST_STAND
+      vec2 farSide=vec2(world.x,-world.z);
+      float fringe=smoothstep(.699,1.026,uv0.y-(1.-uv0.x)*.65);
+    #else
+      vec2 farSide=vec2(-world.x,-world.z);
+      float fringe=smoothstep(.699,1.026,uv0.y-uv0.x*.65);
+    #endif
     float side=smoothstep(6.,19.,farSide.x)*smoothstep(3.,16.,farSide.y);
     float mountains=smoothstep(6.,16.,farSide.y);
-    float fringe=smoothstep(.699,1.026,uv0.y-uv0.x*.65);
     float warm=dawn*smoothstep(-.35,1.21,side*1.46+.33*(1.-mountains)+fringe*.72);
     vec3 warmth=mix(vec3(.146,.315,.446),vec3(1.,.58,.22),warm);
     warmth=mix(warmth,vec3(.89,.358,.173),sunset);
@@ -223,6 +252,9 @@ const printing=common+/*glsl*/`
     color*=1.+vec3(.86,1.,1.16)*dusk*(.235+.22*climate.x-.14*climate.y)*clearing*floorMask;
     #ifdef TWIN_PASSES
       ${clearing}
+    #elif defined(LAST_STAND)
+      ${snowline}
+      color=reflectedFire(world,color,dusk);
     #else
     float lightwell=smoothstep(1.43,8.35,-world.z)*smoothstep(6.6,14.4,-world.x);
     float amber=dawn*clearing*lightwell*(1.-smoothstep(12.,18.,-world.z))*(.5+.5*fringe);
@@ -253,6 +285,9 @@ const printing=common+/*glsl*/`
     c=(c-.41)*1.121+.427;
     c+=vec3(.007,.032,.048)*(1.-smoothstep(.0,.47,lum));
     if(pigment<-.01)c=engraving(c,z);
+    #ifdef LAST_STAND
+      c=traceFigures(c);
+    #endif
     c+=(noise(gl_FragCoord.xy)-.5)*.0039;
     gl_FragColor=vec4(c,1.);
   }`
@@ -282,7 +317,12 @@ export class Film {
       economy:{value:0},pigment:{value:0},portrait:{value:0},focus:{value:40},
       pixels:{value:1},phase:{value:0},airPulse:{value:0},
     }
-    const defines=view.b.index===1?{TWIN_PASSES:1}:{}
+    if(view.land.signals){
+      uniforms.shots={value:Array.from({length:lamps},()=>new T.Vector4())}
+      uniforms.shotCount={value:0}
+      this.outline=new Silhouettes(uniforms,view.b.pads)
+    }
+    const defines=view.b.index===1?{TWIN_PASSES:1}:view.b.index===2?{LAST_STAND:1}:{}
     const program=fragmentShader=>new T.ShaderMaterial({defines,uniforms,vertexShader,fragmentShader,
       depthWrite:false,depthTest:false,blending:T.NoBlending,toneMapped:false})
     this.scatter=program(radiance)
@@ -299,6 +339,7 @@ export class Film {
   dispose(){
     for(const target of [this.beauty,this.haze,this.scratch]) target.dispose()
     for(const pass of [this.scatter,this.blur,this.grade]) pass.dispose()
+    this.outline?.dispose()
     this.surface.geometry.dispose()
   }
 
@@ -340,6 +381,7 @@ export class Film {
     if(!enabled){
       // Release the multisampled and half-float targets on a small device.
       this.resize(1,1)
+      this.outline?.mask.setSize(1,1)
       return r.render(view.scene,camera)
     }
     const {x,y}=r.getDrawingBufferSize(this.size)
@@ -348,7 +390,7 @@ export class Film {
     r.render(view.scene,camera)
     u.phase.value=view.director.phase
     u.pixels.value=camera.projectionMatrix.elements[5]*y*.5
-    u.portrait.value=Number(camera!==view.camera&&view.director.composition==='portrait')
+    u.portrait.value=Number(camera!==view.camera&&view.director.closeup)
     u.focus.value=camera===view.camera?view.distance/view.zoom:view.director.focus
     u.planes.value.set(camera.near,camera.far)
     u.eye.value.copy(camera.position)
@@ -356,6 +398,7 @@ export class Film {
     const shadow=view.sun.shadow
     u.shadowDepth.value=shadow.map?.depthTexture
     u.fromSun.value=shadow.matrix
+    this.outline?.render(view,x,y,camera)
     this.pass(this.scatter,this.haze)
     u.axis.value.set(u.smallTexel.value.x,0)
     u.source.value=this.haze.texture

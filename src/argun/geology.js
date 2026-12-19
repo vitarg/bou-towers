@@ -3,20 +3,21 @@ import {Color} from 'three'
 // Exposed slate is grouped along a handful of leaning seams. Larger forms
 // anchor the backdrop and the smaller scales follow the line of erosion
 // towards the river. Each rock's base reaches below the local ground.
-export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}) {
+export function outcrops(layer,land,index,profile) {
+  const {height,bank,roadDistance,padDist,vd,ao,rx}=land
   const {min,max,sin,cos,abs,PI}=Math
   let seed=9037287+index*81881
   const rand=(a,b)=>a+(b-a)*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const baseColor=new Color(0x5b676e)
   const iron=new Color(0x827870), dry=new Color(0xa6a086), shale=new Color(0x485960)
   const lichen=new Color(0x677442)
-  function slab(x,y,z,w,h,d,az,lean,tone,buried,scale) {
+  function slab(x,y,z,w,h,d,az,lean,tone,buried,scale,shelf=false) {
     // The base and shoulder share the same fractures. The next strata
     // change direction slightly, giving each face an asymmetric outline.
     const C=cos(az),S=sin(az)
     const ring=[[-1,-.38],[-.65,-1],[.41,-1],[1,-.12],[.85,.75],[.23,1],[-.83,.77]]
-    const high=rand(.53,.83),rake=rand(-.19,.25),cut=rand(-.30,.3)
-    const cap=rand(.13,.5),off=rand(-.34,.34)
+    const high=rand(.53,.83),rake=rand(-.19,.25)*(shelf?.25:1),cut=rand(-.30,.3)
+    const cap=shelf?rand(.5,.53):rand(.13,.5),off=rand(-.34,.34)*(shelf?.2:1)
     const bands=ring.map(([a,b])=>{
       const dx=a*rand(.79,1.2),dz=b*rand(.84,1.25)
       const point=(k,r)=>{
@@ -25,11 +26,11 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
         const tilt=max(k,0),local=(dx*r+tilt*tilt*off)*w,l=dz*d*r
         return [x+local*C-l*S+lean*tilt*h,y+k*h,z+local*S+l*C+rake*tilt*h]
       }
-      const top=min(1.0,1.03+cut*dx+rand(-.17,.04))
+      const top=shelf?rand(.976,1):min(1.0,1.03+cut*dx+rand(-.17,.04))
       const face=high*.85+rand(-.165,.18)
-      return [point(-buried,1.03),point(rand(.055,.21),1.0),point(face,rand(.6,.91)),point(max(face+.04,top),cap)]
+      return [point(-buried,1.03),point(rand(.055,.21),1.0),point(face,shelf?rand(.65,1.04):rand(.6,.91)),point(max(face+.04,top),cap)]
     })
-    const corner=[x+w*off*C+lean*h,y+h*1.04,z+w*off*S+rake*h]
+    const corner=[x+w*off*C+lean*h,y+h*(shelf?1:1.04),z+w*off*S+rake*h]
     const cool=tone.clone().lerp(shale,.42).multiplyScalar(.56)
     const sun=tone.clone().lerp(dry,rand(.1,.32))
     for(let i=0;i<bands.length;i++){
@@ -53,6 +54,7 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
     return min(roadDistance(x,z)-1.19,padDist(x,z)-1.21,vd(x,z)-.1,bank(x,z)+.47)
   }
   function place(x,z,w,h,depth,angle,lean,back=false){
+    if(profile)h=profile.height(x,z,h)
     const limit=space(x,z)
     const extent=max(w,depth)+h*abs(lean)*.5
     if(limit<extent*.42||limit<.08)return
@@ -68,7 +70,8 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
   }
   // The river carves the gap between the two spurs. Stepped sets of
   // exposed blocks keep the shape from reading as a single upright wall.
-  const spurs=index===1?[
+  const ledge=profile?.ledge(layer,slab,land)
+  const spurs=profile?.shoulders??(index===1?[
     [-20.86,-14.5,4.35,6.41],[-16.65,-13.1,2.38,4.5],
     [-8.85,-15.1,3.54,3.51],[6.72,-15.2,4.4,6.9],
     [11.77,-15.38,3.22,3.26],[19.4,-12.56,4.9,5.32],
@@ -76,7 +79,7 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
     [-19.9,-13.6,4.7,4.1],[-14.8,-13.1,2.21,3.32],
     [-3.9,-15.1,3.02,2.51],[1.2,-13.8,4.1,3.79],[6.6,-14.9,3.4,2.6],
     [11.8,-14.2,3.1,2.26],[18.7,-13.5,2.63,3.11],
-  ]
+  ])
   for(const [x,z,r,h] of spurs) {
     const dir=rx(z)>x?-1:1
     for(let j=0;j<12;j++){
@@ -134,7 +137,7 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
         bins.get(key).push(i)
       }
   }
-  return (x,z)=>{
+  function surfaceY(x,z){
     const bin=bins.get(Math.floor(x)*128+Math.floor(z))
     let foot=-100
     if(!bin) return foot
@@ -149,4 +152,5 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
     }
     return foot
   }
+  return {surfaceY,ledge}
 }

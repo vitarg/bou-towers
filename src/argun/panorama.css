@@ -82,9 +82,31 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #vista.flying>*{pointer-events:none}
 #vista.celebrate .title {font-size:min(8vw,14vh)}
 #vista.celebrate .wordmark {animation:welcome 1.8s ease-out both}
+#vista.celebrate.stand .wordmark{animation-duration:3.26s}
 #vista.celebrate :is(.shots,.timeofday,.select){display:none}
+#vista.celebrate.stand.landed .wordmark{animation:none}
+#vista .controls #tour{width:auto;padding:0 1.12em;color:#ffefcf}
+#vista .controls #tour .i{width:1em}
+#vista .timeline{
+  position:absolute;display:flex;align-items:center;gap:12px;
+  left:var(--start-safe);right:var(--end-safe);bottom:var(--base-safe);margin:auto;
+  width:min(440px,calc(100% - var(--start-safe) - var(--end-safe)));
+  padding:0 3px;border-radius:32px;background:var(--shade);border:1px solid var(--key);
+  box-shadow:0 4px 12px #091a2838;color:#ffe4ae;
+}
+#vista .timeline button{
+  width:var(--control);height:var(--control);font-size:var(--type);border-radius:50%;
+}
+#vista .timeline button:hover{background:#ffdf9626}
+#vista .timeline input{
+  flex:1;min-width:0;height:var(--control);margin:0;cursor:pointer;touch-action:none;
+  accent-color:#ffcf80;
+}
+#vista .timeline time{font-weight:750;font-size:var(--type);font-variant-numeric:tabular-nums}
+
 @keyframes welcome{0%,30%{opacity:0}100%{opacity:1}}
 @media (min-aspect-ratio:1/1) and (min-height:521px){
+  #vista.opening.stand .title{font-size:min(7.85vw,14.4vh)}
   #vista.opening.passes:not(.field) .wordmark{top:43%}
   #vista.opening.passes .title{font-size:min(8.7vw,15vh)}
 }
@@ -99,6 +121,7 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
   #vista .shots{bottom:calc(var(--base-safe) + 56px)}
   #vista .timeofday button{padding:0 2.5vw}
+  #vista.opening.stand .title{font-size:min(14.55vw,10vh)}
   #vista.celebrate .title {font-size:min(16vw,11vh)}
   #vista.celebrate .wordmark {bottom:12%}
 }

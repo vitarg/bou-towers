@@ -221,7 +221,7 @@ export class View {
     const changed=this.b?.map!==battle.map
     this.b=battle
     // A restart reuses the terrain, but not the time or the old build sites.
-    if(changed) this.scenery(battle.index<2&&!this.options.classic)
+    if(changed) this.scenery(!this.options.classic)
     else {
       this.sites.sync?.(battle.pads)
       this.land.setPads?.(battle.pads)
@@ -282,13 +282,19 @@ export class View {
     // Fit the roads between the controls, including display cutouts and the home indicator.
     const {left,right,bottom}=document.querySelector('header').getBoundingClientRect()
     const {top}=document.querySelector('#dock').getBoundingClientRect()
+    this.mapTop=bottom
+    this.mapBottom=top
     this.vertical=this.compact && this.h>this.w*1.1
     this.camera.aspect=this.w/this.h
     if(this.compact){
       const width=right-left, height=max(100,top-bottom)
-      const scale=this.vertical ? min(width/19.5,height/29) : min(width/38,height/14.5)
+      // Leave space for the burning ridge above the road. Rotate the
+      // margins with the map so the markers stay clear of both controls.
+      const ridge=this.painted&&this.b.index===2
+      const scale=this.vertical?min(width/19.5,height/(ridge?31.4:29)):min(width/38,height/(ridge?16.65:14.5))
+      const lift=ridge?.84*scale:0
       this.distance=this.h/(2*scale*Math.tan(this.camera.fov*PI/360))
-      this.camera.setViewOffset(this.w,this.h,(this.w-left-right)/2,(this.h-bottom-top)/2,this.w,this.h)
+      this.camera.setViewOffset(this.w,this.h,(this.w-left-right)/2,(this.h-bottom-top)/2-lift,this.w,this.h)
     } else {
       this.distance=40.5*max(1,1.575/this.camera.aspect)
       this.camera.clearViewOffset()
@@ -324,6 +330,10 @@ export class View {
 
   mapPoint(x,y) {
     let p=this.ground(x,y,.1)
+    // A tall ledge can hide ground several paces behind it. Keep the
+    // target on the visible face even when the map has turned by 90°.
+    const hit=this.land.ledge?.pick(this.camera.position,p)
+    if(hit && hit.y+.04>=this.land.heroY(hit.x,hit.z))return {x:hit.x,z:hit.z}
     // At high zoom the camera pivot is well above the playing surface.
     for(let i=0;i<2;i++){
       const surface=max(this.land.waterY??-Infinity,this.land.heroY(p.x,p.z))
@@ -452,7 +462,8 @@ export class View {
     const dt=time-b.time
     this.land.stream(time)
     const yardMoved=this.land.yard?.(time)
-    if(yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
+    const bend=this.land.crossing?.update(b,time)
+    if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
     for(const [i,person] of allies.entries()) {
@@ -503,10 +514,11 @@ export class View {
       m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
       m.root.rotation.y=yaw
       const hoof=m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
-      if(hoof!==undefined && this.painted && b.index===1 && !this.director.active && !b.paused){
+      if(hoof!==undefined && this.painted && b.index>0 && !this.director.active && !b.paused){
         const span=this.land.bridges[e.path]
         const s=e.progress+speed*dt+hoof*m.root.scale.x
         const sound=s>=span.from&&s<=span.to?span.material:'earth'
+        if(sound==='wood')this.land.crossing?.hoof(s)
         const pan=v.set(x,.16,z).project(this.camera).x
         this.options.hoof?.(sound,clamp(pan,-1,1))
       }
@@ -538,7 +550,7 @@ export class View {
     this.volley?.update(this,time)
     this.director?.light(time)
     const active=this.director?.camera || this.camera
-    const close=this.painted&&((this.director.active&&this.director.composition==='portrait')||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
+    const close=this.painted&&((this.director.active&&this.director.closeup)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
     if(this.allies[0].equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)
     if(this.film)this.film.render(active)

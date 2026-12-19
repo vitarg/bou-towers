@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {Matrix4,Vector3} from 'three'
+import {Matrix4,Vector3,Vector4,PerspectiveCamera} from 'three'
+import {flashes} from '../src/stand/salvo.js'
+import {Silhouettes,sheltered} from '../src/stand/silhouettes.js'
+import {marchAngle,onMarch,pickSoldier} from '../src/stand/march.js'
 import {flight,Volley} from '../src/argun/volley.js'
 
 test('Стрела выходит из башни и достигает цели с учётом высоты берега',()=>{
@@ -45,4 +48,78 @@ test('У выстрела одна поза на паузе, после расс
   assert.equal(g.instanceCount,0)
   assert.equal(view.fx.length,0)
   assert.ok(volley.children.every(o=>!o.visible))
+})
+
+test('Орудийный огонь освещает место выстрела и разрыва только на время вспышки',()=>{
+  const slots=[new Vector4(),new Vector4()]
+  const shot={type:'fire',kind:'cannon',t:2,x:12,y:1,z:5}
+  const hit={type:'blast',t:2.1,x:4,y:.64,z:2}
+  const bow={...shot,kind:'archer'}
+  assert.equal(flashes(slots,[shot,hit,bow],1),0)
+  assert.equal(flashes(slots,[shot,hit,bow],2),1)
+  assert.deepEqual(slots[0].toArray(),[12,1,5,.7])
+  assert.equal(flashes(slots,[shot,hit,bow],2.1),2)
+  assert.deepEqual(slots[0].toArray(),[4,.64,2,1])
+  assert.ok(slots[1].w>0&&slots[1].w<.7)
+  assert.equal(flashes(slots,[shot,hit,bow],2.7),0)
+  assert.equal(flashes(slots,[shot,hit,hit,bow],2.1),slots.length)
+})
+
+test('В бою за башней виден силуэт, в фоторежиме и при свободном обзоре он исчезает',()=>{
+  const p=new Vector3(3,.13,2),cam=new PerspectiveCamera()
+  cam.position.set(3,10,12)
+  const pad={id:0,x:3,z:4,tower:null}
+  const pads=[pad]
+  assert.ok(!sheltered(p,cam.position,pads))
+  pad.tower={kind:'rifle'}
+  assert.ok(sheltered(p,cam.position,pads))
+  assert.ok(!sheltered(new Vector3(3,0,6),cam.position,pads))
+  assert.ok(!sheltered(new Vector3(8,0,2),cam.position,pads))
+  const uniforms={}
+  const silhouettes=new Silhouettes(uniforms,pads)
+  let calls=0
+  const view={
+    director:{active:false},camera:cam,b:{state:'active',pads},
+    renderer:{setRenderTarget(){},render(){calls++}},
+    models:new Map([[1,{root:{position:p,updateMatrixWorld(){}},meshes:[]}]]),
+  }
+  silhouettes.render(view,600,300,cam)
+  assert.equal(calls,1)
+  assert.equal(uniforms.concealed.value,1)
+  assert.equal(silhouettes.mask.width,600)
+  for(const settings of [{director:{active:true}},{director:{active:false},renderLevel:2},{renderLevel:0,models:new Map()}]){
+    Object.assign(view,settings)
+    silhouettes.render(view,600,300,cam)
+    assert.equal(uniforms.concealed.value,0)
+    assert.equal(calls,1)
+  }
+  silhouettes.dispose()
+})
+
+test('В ракурсе «В строю» камера находит всадника на мосту и слушается прямого выбора пехотинца',()=>{
+  const foot={kind:'infantry',x:7,z:-4,path:0,progress:6}
+  const rider={kind:'cavalry',x:11,z:7,path:1,progress:2}
+  const v={
+    b:{enemies:[foot,rider]},
+    land:{bridges:[{from:4,to:8},{from:1,to:5}],groundY:()=>.15},
+    position:p=>p,unit:()=>16,screen:(x,y,z)=>[x*16,z*16-y*12],
+  }
+  assert.equal(onMarch(v),rider)
+  assert.equal(pickSoldier(v,112,-72),foot)
+  assert.equal(pickSoldier(v,176,98),rider)
+  assert.equal(pickSoldier(v,0,0),undefined)
+  v.b.enemies=[]
+  assert.equal(onMarch(v),undefined)
+})
+
+test('Всадник и пехотинец видны в три четверти, пока на пути камеры нет стены',()=>{
+  const cost=()=>0
+  const rider=marchAngle(-1.36,true,cost)
+  const foot=marchAngle(-1.53,false,cost)
+  assert.ok(rider<-.26&&rider>-.66)
+  assert.ok(foot<-.65&&foot>-.98)
+  const wall=a=>a>-.8?1.24:0
+  const free=marchAngle(-1.36,true,wall)
+  assert.ok(free<=-.8&&free> -1.34)
+  assert.equal(marchAngle(1.36,true,cost),-rider)
 })

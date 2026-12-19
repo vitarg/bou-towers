@@ -188,6 +188,10 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   font:700 clamp(14px,1.1vw,21px) var(--serif);gap:.44em;padding:.35em 1.27em;
 }
 .marker .i {width:1.22em;height:1.22em}
+#labels.engaged .entrance {display:none}
+#labels.scouting #gate0 {background:linear-gradient(#8d392acf,#60211cdb),var(--timber)}
+#labels.scouting #gate1 {background:linear-gradient(#185d69da,#103742e0),var(--timber)}
+.scout .i-bridge,#modal .i-bridge {color:#81d6e0}
 #aula {background:linear-gradient(#006449ce,#00362cc9),var(--timber)}
 #dock {
   --gap:clamp(7px,.78vw,16px);

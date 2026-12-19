@@ -105,7 +105,8 @@ export const maps = [
   },
   {
     get name() { return t('Последний рубеж', 'Last Stand') }, numeral: 'III', year: 1844, hp: 16, coins: 510, bonus: 30,
-    get hint() { return t('Обход на треть короче перевала. Замедлите конницу на нижней дороге, а пушку поставьте у верхнего изгиба.', 'The shortcut is a third shorter than the pass. Slow cavalry on the lower road and place a cannon at the upper bend.') },
+    get paintedHint() { return t('Обход у светлых скал почти на 40 % короче Перевала. Поставьте лучников за подвесным мостом, а пушку за каменным.', 'The Shortcut by the pale rocks is nearly 40% shorter than the Pass. Place archers past the rope bridge and a cannon past the stone bridge.') },
+    get hint() { return t('Обход почти на 40 % короче Перевала. Поставьте лучников у моста на Обходе, а пушку у моста на Перевале.', 'The Shortcut is nearly 40% shorter than the Pass. Place archers near the Shortcut bridge and a cannon near the Pass bridge.') },
     village: [-13.25,-5.5], hero: [-5.45, 1.65], paths: [longWay,ravine], get gates() { return t(['Перевал','Обход'], ['Pass','Shortcut']) },
     river: [[18,-26],[16,-16],[13.5,-10],[11.9,-6.4],[11.5,-2.3],[12,1],[11.8,4],[10.65,7],[10.9,11.8],[7,21]],
     pads: [[8.95,-3.45],[3.05,-2.3],[4,5.44],[1.3,4.25],[-3.5,-3],[-3.7,.7],[-5.35,6.7],[-7.85,1.75],[-8.84,-4.4],[-12.5,3.5]],

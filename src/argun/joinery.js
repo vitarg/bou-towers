@@ -1,6 +1,6 @@
 import {Color,Vector3} from 'three'
 
-const {min,max,sin,cos,hypot,PI}=Math
+const {min,sin,cos,hypot,PI}=Math
 const TAU=2*PI
 const oak=new Color('#965c32'),honey=new Color('#c99157'),pine=new Color('#d79152')
 const shadow=new Color('#563c27'),twine=new Color('#ceb276'),iron=new Color('#42352c')
@@ -73,7 +73,7 @@ export function joinery(layer,detail,seed) {
     }
   }
   const fixtures=[]
-  function span(boards,{bank,posts,rx,width}){
+  function span(boards,{bank,posts,rx,width},deckOnly=false){
     if(boards.length<2)return
     const here=(board,side,y)=>[board.x+board.sx*side,y,board.z+board.sz*side]
     const last=boards.length-1
@@ -95,6 +95,7 @@ export function joinery(layer,detail,seed) {
         }else stations.push(j)
       }
     }
+    if(deckOnly)return
     for(const side of [-1,1]) {
       for(let i=0;i<stations.length;i++){
         const row=boards[stations[i]],prev=i?boards[stations[i-1]]:null
@@ -131,5 +132,5 @@ export function joinery(layer,detail,seed) {
       if(rand(0,1)<.39)bind(x,z,y+.297,.094,2)
     }
   }
-  return {span,fence,beam,fixtures}
+  return {span,fence,beam,fixtures,post,bind}
 }

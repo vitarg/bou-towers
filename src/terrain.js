@@ -96,7 +96,7 @@ export class Layer {
     }
     return normals
   }
-  mesh(parent, material, cast=true) {
+  geometry() {
     const g = new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(this.positions.slice(0,this.offset),3))
     g.setAttribute('color',new T.BufferAttribute(this.colors.slice(0,this.offset),3))
@@ -104,7 +104,10 @@ export class Layer {
     if(this.uv) g.setAttribute('uv',new T.BufferAttribute(this.uv.slice(0,this.offset/3*2),2))
     g.setAttribute('normal',new T.BufferAttribute(this.flatNormals(),3))
     this.positions=this.colors=this.uv=this.strata=null
-    const obj = new T.Mesh(g,material)
+    return g
+  }
+  mesh(parent, material, cast=true) {
+    const obj = new T.Mesh(this.geometry(),material)
     obj.receiveShadow = true
     obj.castShadow = cast
     parent.add(obj)
@@ -157,7 +160,7 @@ export function terrain(battle,painted=false) {
     const a=river[i], b=river[i+1]
     return blend(a.x,b.x,clamp((z-a.z)/(b.z-a.z)))
   }
-  const passes=painted&&index===1
+  const passes=painted&&index===1,stand=painted&&index===2
   const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
     +(passes?.3*ramp(6.7,10.6,z):painted?.178*ramp(-4.3,-1.7,z)+.13*ramp(6.7,10.6,z):0)
   const shore=(x,z)=>abs(x-rx(z))-width(z)
@@ -173,7 +176,7 @@ export function terrain(battle,painted=false) {
     const pad=padDist(x,z)
     const open=clamp(min((trail-1.08)*.64,(pad-1.21)*.72,vd(x,z)*.8))
     // A flat stone shelf supports the westernmost build site above the bend.
-    const toe=passes?ramp(1.27,1.81,pad):1
+    const toe=passes||stand?ramp(1.27,1.81,pad):1
     const riverBed=-1.52*clamp((.55-b)/1.07)*toe
     const crags = .58+.25*sin(x*1.63+z*.55)+.15*cos(z*1.35-x*.45)+.1*sin(x*3.1+z*.35)
     const back=-z-8.4+.68*sin(x*.72)+.87*sin(x*.35+index)
@@ -185,7 +188,7 @@ export function terrain(battle,painted=false) {
     const gate=ramp(13.6,17.4,abs(x))*ramp(9.8,7.6,abs(z))
     const limit=.52*(trail-1.4)+14*(1-gate)
     // Drop the outer slopes towards the next ridge beyond the playable area.
-    const spur=passes&&abs(x)>18
+    const spur=(passes||stand)&&abs(x)>18
       ? 1.4+3.1*crags+min(4.2,abs(z)*.29)+1.55*sin(z*.62+x*.41)
       : limit
     const edge=min(rim*(.93+crags*.6)*shoulder,limit,spur)
@@ -214,8 +217,8 @@ export function terrain(battle,painted=false) {
   }
   ao(vx,vz,5,.88)
   for(const pad of pads) ao(pad.x,pad.z,painted?1.62:1.96,painted?.17:.79)
-  const green=tint([painted?'#b3b868':'#a0bd58',passes?'#96a657':'#acb556','#c6b356'][index])
-  const soil=tint([painted?'#587347':'#518044',passes?'#30534a':'#517848','#727d42'][index])
+  const green=tint([painted?'#b3b868':'#a0bd58',passes?'#96a657':'#acb556',stand?'#b8b865':'#c6b356'][index])
+  const soil=tint([painted?'#587347':'#518044',passes?'#30534a':'#517848',stand?'#3c6551':'#727d42'][index])
   const sand=tint(painted?'#ce9e60':'#dac272'), bankColor=tint('#474f51'), snowColor=tint('#f1f8ff')
   const shade=tint(painted?'#354759':'#5b6b74'), sun=tint(painted?'#686867':'#959185'), stone=new T.Color()
   const vertex=(x,z)=>{
@@ -245,6 +248,26 @@ export function terrain(battle,painted=false) {
       ground.tri(b.p,v.p,c.p,b.c,v.c,c.c)
     }
     prev=row
+  }
+
+  // The wide, tilted finale lens sees beyond the edge of the playable
+  // grid in a phone screenshot. Stitch a coarser apron to its last row.
+  if(stand){
+    const keep=seed
+    for(let i=1;i<=21;i++){
+      const row=[]
+      for(let j=0;j<prev.length;j++){
+        const x=-32+j*stride
+        const v=vertex(x*(1+i*.034),22.98+i*.78)
+        row.push(v)
+        if(!j)continue
+        const a=prev[j-1],b=row[j-1],c=prev[j]
+        ground.tri(a.p,b.p,c.p,a.c,b.c,c.c)
+        ground.tri(b.p,v.p,c.p,b.c,v.c,c.c)
+      }
+      prev=row
+    }
+    seed=keep
   }
 
   function rock(x,y,z,size,hue,layer=stones) {
@@ -313,7 +336,7 @@ export function animateStream({scene,foam,rocks,posts,waterY,riverTime,index},{r
       const z=((base+19+t*1.55)%34)-19
       // The stream tangent gives the rotated Z axis directly, without Euler angles.
       const bend=index===0 ? ramp(4,3,abs(z+6))
-        : index===1&&riverTime ? ramp(4.5,3.55,abs(abs(z)-5.9)) : 0
+        : index>0&&riverTime ? ramp(4.5,3.55,abs(abs(z)-5.9)) : 0
       const x=rx(z)+u*(width(z)-.12)
       let slope=(rx(z+.1)-rx(z-.1))*5
       if(bend) slope=blend(slope,(current(u,z+.1)-current(u,z-.1))*5,bend)

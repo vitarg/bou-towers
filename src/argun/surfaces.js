@@ -205,7 +205,7 @@ const arch=/*glsl*/`
     diffuseColor.rgb*=mix(face,vec3(.067,.093,.027)*(1.+grain.r*2.),.89*moss);
 `
 const programs={ground,track,rocks,crags,timber,arch}
-export function terrainSurface(shader,name){
+export function terrainSurface(shader,name,stand=false){
   if(!programs[name]) return
   Object.assign(shader.uniforms,paint)
   if(name==='crags'){
@@ -215,6 +215,9 @@ export function terrainSurface(shader,name){
       float side=max(0.,dot(beam,slope));
       float scatter=.68+.32*mottling(vec2(place.x-.53*place.y,place.z)*.37).g;
       float bounce=smoothstep(.15,4.7,place.y+.28*sin(place.x*2.6))*scatter;
+      ${stand?`
+      outgoingLight*=mix(vec3(1.),vec3(.44,.55,.72),sunHeight*smoothstep(.8,5.1,place.y));
+      `:`
       float dawn=clamp(-mountainKey.x*.9-.97*mountainKey.z,0.,1.2);
       float rim=(1.-smoothstep(-16.,-8.,place.x))*smoothstep(1.38,4.8,place.y)*(1.-smoothstep(-13.,-4.,place.z));
       float morning=dawn*rim;
@@ -222,6 +225,7 @@ export function terrainSurface(shader,name){
       outgoingLight+=diffuseColor.rgb*morning*(vec3(.69,.31,.16)+vec3(3.55,2.29,.87)*rimlight);
       outgoingLight+=morning*vec3(.057,.032,.019);
       outgoingLight*=mix(vec3(1.),vec3(.7,.74,.85),dawn*.68*smoothstep(-.5,12.,place.x));
+      `}
 
       outgoingLight+=diffuseColor.rgb*bounce*(vec3(.98,.66,.31)*side*side*1.65*(1.-sunHeight)+vec3(.13,.21,.33));
       #include <opaque_fragment>

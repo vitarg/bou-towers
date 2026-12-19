@@ -1,3 +1,4 @@
+import {standLenses,standView,homecoming} from '../stand/views.js'
 import {MathUtils,Vector3} from 'three'
 
 const {sin,cos,min,max}=Math
@@ -5,7 +6,7 @@ const mix=MathUtils.lerp
 const point=new Vector3()
 const argun=['tower','bridge','valley','field','portrait']
 const twin=['crossings','stone','ford','falls','tower','passes','field','portrait']
-export const lenses=index=>index===1?twin:argun
+export const lenses=index=>index===2?standLenses:index===1?twin:argun
 
 function shotAt(view,shot,won,byWater){
   const [vx,vz]=view.b.map.village
@@ -23,16 +24,19 @@ function shotAt(view,shot,won,byWater){
 export function frameValley(v,cam,index,won,p,q){
   const shot=won?'tower':lenses(v.b.index)[index]
   const narrow=max(0,min(1,(1.4-v.w/v.h)*1.3))
-  const wide=shot==='valley'||shot==='passes'
-  const preset=passViews[passAngle(v,shot,won)]
+  const wide=shot==='valley'||shot==='passes'||shot==='highlands'
+  const preset=v.b.index===2?standView(v.b,shot,won):passViews[passAngle(v,shot,won)]
   const {fov,focus}=preset
-    ?passShot(preset,cam,narrow,q)
+    ?fixedShot(preset,cam,narrow,q)
     :valleyShot(v,cam,shot,won,narrow,q)
   // At the ford rise above the bank before drawing back through the
   // trees. The radius and the depth of field follow the same curve.
-  const lift=shot==='crossings'||shot==='ford'?p*(1-p)**4:0
+  const low=['crossings','ford','river','ropes','guard'].includes(shot)
+  const lift=low?p*(1-p)**4:0
   const travel=p-lift
-  if(v.b.index===1)orbit(v,cam,p,focus,travel)
+  const last=won&&v.b.index===2
+  if(last)homecoming(v,cam,point,p)
+  else if(v.b.index>0)orbit(v,cam,p,shot==='summit'?11.5:focus,travel)
   else {
     if(!v.vertical)cam.lookAt(point)
     cam.position.lerp(v.camera.position,p)
@@ -43,7 +47,10 @@ export function frameValley(v,cam,index,won,p,q){
     else cam.quaternion.slerp(v.camera.quaternion,p)
   }
   cam.aspect=v.w/v.h
-  cam.fov=mix(fov,v.camera.fov,p)
+  // Pull the narrow lens back early during the turn over the river.
+  const pull=v.vertical&&v.b.index===2?p+.83*p*(1-p):p
+  const zoom=last?MathUtils.smoothstep(p,.031,.883):pull
+  cam.fov=mix(fov,v.camera.fov,zoom)
   cam.near=mix(.12,v.camera.near,p)
   cam.updateProjectionMatrix()
   if(p&&v.compact){
@@ -54,6 +61,7 @@ export function frameValley(v,cam,index,won,p,q){
   }
   v.scene.fog.near=mix(wide?24:11,v.distance+(v.vertical?6:1),p)
   v.scene.fog.far=mix(89,v.distance+(v.vertical?26:21),p)
+  if(last&&p<1)return cam.position.distanceTo(point)
   return mix(focus,v.distance,travel)
 }
 
@@ -131,7 +139,7 @@ const passViews={
   ],
 }
 
-function passShot([land,portrait,focus],cam,narrow,q){
+function fixedShot([land,portrait,focus],cam,narrow,q){
   const at=i=>mix(land[i],portrait[i],narrow)
   cam.position.set(at(0)+sin(q)*.24,at(1)+sin(q*1.7)*.11,at(2)+cos(q)*.16)
   point.set(at(3),at(4),at(5))

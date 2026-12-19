@@ -4,13 +4,13 @@ nav #ideas:hover {color:var(--text)}
   nav #ideas {width:clamp(40px,5.4vmax,50px);padding:0}
   nav #ideas b {display:none}
 }
-@media (max-width:519px) {
+@media (max-width:479px), (max-width:519px) and (orientation:portrait) {
   nav button,nav #ideas,#speed {width:clamp(35px,10.15vw,46px)}
 }
 @media (max-width:450px) {
   #chapter .i-crest {display:none}
 }
-@media (max-width:350px), (min-width:520px) and (max-width:590px) and (orientation:landscape) {
+@media (max-width:350px), (min-width:480px) and (max-width:590px) and (orientation:landscape) {
   nav button,nav #ideas,#speed {width:34px}
 }
 

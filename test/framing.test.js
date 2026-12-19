@@ -4,6 +4,8 @@ import {Box3, PerspectiveCamera, Vector3} from 'three'
 import {Battle} from '../src/battle.js'
 import {View} from '../src/view.js'
 import {createTower} from '../src/towers.js'
+import {flyover,tourLength} from '../src/stand/tour.js'
+import {watch} from '../src/stand/lookouts.js'
 import {frameValley,lenses} from '../src/argun/framing.js'
 
 function setup(w,h,index=0){
@@ -19,7 +21,7 @@ function setup(w,h,index=0){
 }
 
 test('Пролёт и возвращение к аулу стыкуются с игровой камерой без сдвига кадра',()=>{
-  for(const index of [0,1])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
+  for(const index of [0,1,2])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
     const v=setup(w,h,index),lens=new PerspectiveCamera(38,1,.12,240)
     for(const [shot,name] of lenses(index).entries()){
       if(name==='field'||name==='portrait')continue
@@ -134,6 +136,55 @@ test('При возвращении в аул камера проходит на
       for(let i=0;i<=(won?80:0);i++){
         frameValley(v,lens,shot,won,i/80,q)
         assert.ok(lens.position.y-lens.near>top,`${w}×${h}, t=${i/80}`)
+      }
+    }
+  }
+})
+
+test('Победный облёт посещает все семь дозоров и точно возвращается к аулу',()=>{
+  const fires=watch.map(([x,z,y,w])=>new Vector3(x,y+.49*w,z))
+  for(const [w,h] of [[1440,900],[390,844],[320,796],[768,1024],[844,390],[2560,1080]]){
+    const v=setup(w,h,2)
+    const cam=new PerspectiveCamera(38,1,.12,240)
+    const shown=fires.map(()=>0)
+    let focus
+    for(let i=0;i<=tourLength*20;i++){
+      const before=cam.quaternion.clone(),p=cam.position.clone()
+      focus=flyover(v,cam,i/20,.51)
+      cam.updateMatrixWorld()
+      if(i){
+        assert.ok(before.angleTo(cam.quaternion)<.035)
+        assert.ok(p.distanceTo(cam.position)<.24)
+      }
+      assert.ok(focus>3)
+      assert.ok(Math.abs(cam.matrixWorld.elements[1])<.021)
+      fires.forEach((f,j)=>{
+        const {x,y,z}=f.clone().project(cam)
+        if(Math.abs(x)<.84&&Math.abs(y)<.8&&Math.abs(z)<1)shown[j]++
+      })
+    }
+    assert.ok(shown.every(n=>n>60),`${w}×${h} — ${shown}`)
+    const home=new PerspectiveCamera(38,1,.12,240)
+    assert.equal(focus,frameValley(v,home,0,true,0,.51))
+    assert.ok(cam.position.distanceTo(home.position)<1e-10)
+    assert.ok(cam.quaternion.angleTo(home.quaternion)<1e-6)
+    assert.equal(cam.fov,home.fov)
+  }
+})
+
+test('Оба моста, огонь и снежная вершина остаются в кадре при повороте телефона',()=>{
+  const crest=[22.74,23.77,-53.4],fire=[17.16,4.65,-.81]
+  const stone=[11.97,.45,-6.41],wood=[10.66,.47,7]
+  const subjects={river:[stone,fire,crest],guard:[stone],ropes:[wood],hearth:[fire],summit:[crest]}
+  for(const [w,h] of [[1440,900],[390,844],[768,1024],[844,390]]){
+    const v=setup(w,h,2)
+    const cam=new PerspectiveCamera(38,1,.12,240)
+    for(const [shot,points] of Object.entries(subjects))for(const time of [0,.5,2.1,4.45]){
+      frameValley(v,cam,lenses(2).indexOf(shot),false,0,time)
+      cam.updateMatrixWorld()
+      for(const point of points){
+        const {x,y,z}=new Vector3(...point).project(cam)
+        assert.ok(Math.abs(x)<.975&&Math.abs(y)<.97&&Math.abs(z)<1,`${shot}, ${w}×${h}, ${point} — ${x}, ${y}`)
       }
     }
   }

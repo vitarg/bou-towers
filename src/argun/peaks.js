@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {massif,skyline,sunPath,alpenglow,inversion,snowAir} from '../stand/horizon.js'
 import {paint,brush} from './surfaces.js'
 
 // A chain of overlapping spurs, with the pass at the river's head kept open.
@@ -10,9 +11,10 @@ const ridges = [
   [[-99,14],[-60,9],[-46,14],[-35,9],[-27,13.2],[-16,9.3],[-9,13.8],[-6,12.7],[-3,14.2],[2,11],[6,12],[11,9],[16,11],[23,9.5],[35,14],[48,9],[59,13],[71,9],[85,14],[99,8]]
 ]
 
-export function peaks(scene,passes=false) {
+export function peaks(scene,index=0) {
+  const stand=index===2
   const pos=[], data=[], faces=[]
-  const {sin, abs, floor}=Math
+  const {sin, floor}=Math
   let seed=2178
   const rand=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
   const fract=x=>x-floor(x)
@@ -51,11 +53,12 @@ export function peaks(scene,passes=false) {
       }
     }
   }
-  ridges.forEach((ridge,l)=>range(ridge,l))
+  const profile=stand?skyline:ridges
+  profile.forEach((ridge,l)=>range(ridge,l))
   const north=pos.length
   // The phone camera turns west. Carry the skyline around the ends of the
   // valley, leaving two saddles where the roads disappear into the mist.
-  if(passes)for(const side of [-1,1]){
+  if(index)for(const side of [-1,1]){
     range([[-32,9],[-21,10],[-13,6],[-9,5],[-5,2],[1,6],[3,5],[7,2],[10,4],[12,7],[15,5],[21,10],[34,7]],0,side)
     range([[-45,11],[-29,8],[-22,13],[-12,8],[-6,9],[2,14],[6,11],[9,12],[13,9],[16,13],[25,8],[42,12]],1,side)
     range([[-70,10],[-27,17],[-21,15],[-14,19],[-6,14],[-1,16],[5,11],[14,17],[20,12],[25,14],[35,9],[68,16]],2,side)
@@ -79,6 +82,7 @@ export function peaks(scene,passes=false) {
       faces.push(t,t+1,t+2)
     }
   }
+  if(stand)massif(vertex,faces)
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('slope',new T.Float32BufferAttribute(data,2))
@@ -124,6 +128,7 @@ export function peaks(scene,passes=false) {
       uniform float dusk, phase,clock;
       ${brush}
       ${shaderNoise}
+      ${stand?inversion:''}
       void main(){
         float layer=info.x;
         vec3 face=normalize(cross(dFdx(p),dFdy(p)));
@@ -157,7 +162,9 @@ export function peaks(scene,passes=false) {
         float haze=.038+.119*layer+(.176+wisps.r*.25+wisps.g*.12)*bank;
         vec3 fog=mix(vec3(.238,.454,.567),vec3(.222,.15,.28),dusk);
         c=mix(c,fog,haze);
-        vec3 horizon=normalize(vec3(mix(.13,.44,phase),.15+.7*sin(phase*3.14159),-1.));
+        ${stand?alpenglow:''}
+        vec3 horizon=${stand?sunPath:'normalize(vec3(mix(.13,.44,phase),.15+.7*sin(phase*3.14159),-1.))'};
+        ${stand?snowAir:''}
         float angle=distance(normalize(p-cameraPosition),horizon);
         float glow=exp(-angle*12.2)*smoothstep(3.,9.,p.y);
         c+=mix(vec3(1.,.55,.18),vec3(.86,.34,.17),dusk)*glow;

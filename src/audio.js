@@ -135,6 +135,7 @@ export class GameAudio {
     if (!this.stream || this.bank === undefined) return
     this.bank = this.close = undefined
     this.setFalls()
+    this.setFire()
     this.weather = 0
     const now = this.ctx.currentTime
     this.rain.gain.setTargetAtTime(0, now, .2)
@@ -220,6 +221,28 @@ export class GameAudio {
     }
   }
 
+  // One bed of embers shared by all the lookouts, with a much closer,
+  // irregular crackle. Panning follows the fires visible to the listener.
+  setFire(source) {
+    if (!this.ctx || (!source && !this.fire)) return
+    if (!this.fire) {
+      this.fire = this.gain(this.nature, 0)
+      this.hearth = this.pan(this.fire, 0)
+      const brush = this.filter(this.hearth, 'bandpass', 920, .74)
+      const ash = this.filter(this.gain(this.hearth, .63), 'lowpass', 410, .75)
+      this.noise(brush).start(0, random(0, 4))
+      this.noise(ash).start(0, random(0, 4))
+      this.nextCrackle = 0
+    }
+    const now = this.ctx.currentTime
+    const level = Math.round((source?.level ?? 0)*128)/128
+    const pan = Math.round((source?.pan ?? 0)*64)/64
+    if (level !== this.heat) this.fire.gain.setTargetAtTime(level*.0076, now, .16)
+    if (pan !== this.firePan) this.hearth.pan.setTargetAtTime(pan, now, .13)
+    this.heat = level
+    this.firePan = pan
+  }
+
   setBattle(infantryCount, horseCount) {
     this.infantry = infantryCount
     this.horses = horseCount
@@ -251,6 +274,16 @@ export class GameAudio {
     if (now >= this.nextGust) {
       this.wind.gain.setTargetAtTime(this.bank===undefined?random(.04, .16):random(.025, .097), now, 1.1)
       this.nextGust = now + random(2, 6)
+    }
+    if (this.heat && now >= this.nextCrackle) {
+      const count = Math.floor(random(1,5))
+      for (let i=0; i<count; i++) {
+        const t = now+random(0,.091)
+        this.layer(this.hearth, t, 'bandpass', random(2800,5700), random(780,2300),
+          random(.5,3.8), random(.013,.072), .001)
+        if (!i) this.layer(this.hearth, t, 'lowpass', 1470, 410, random(.28,1.1), .084)
+      }
+      this.nextCrackle = now+random(.064,.39)
     }
     // A passing crest breaks up into a broad splash and short, irregular
     // bubbles. Their pitch rises as the trapped pockets of air collapse.

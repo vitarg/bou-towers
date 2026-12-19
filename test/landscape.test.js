@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Matrix4, Raycaster, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { Battle, route } from '../src/battle.js'
 import { maps } from '../src/campaign.js'
+import { View } from '../src/view.js'
+import { watch } from '../src/stand/lookouts.js'
 import { landscape } from '../src/landscape.js'
 
 function mockCanvas(t) {
@@ -19,8 +21,8 @@ test('На всех картах нормали совпадают с Three.js, 
   mockCanvas(t)
   for (const index of maps.keys()) {
     const {scene, stream, yard} = landscape(new Battle(index))
-    assert.equal(!!yard,index<2)
-    assert.equal(!!scene.getObjectByName('villager'),index<2)
+    assert.ok(yard)
+    assert.ok(scene.getObjectByName('villager'))
     const layers = scene.children.filter(o => o.isMesh && !o.isInstancedMesh && !o.geometry.isInstancedBufferGeometry)
     assert.ok(layers.length)
     for (const {geometry, material} of layers) {
@@ -90,7 +92,7 @@ test('Житель спускается по ступеням, набирает 
 test('На слиянии дорог обочина не перекрывает середину ни одного маршрута', t => {
   mockCanvas(t)
   const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
-  for (const [index,classic] of [[1,true],[1,false],[2,false]]) {
+  for (const [index,classic] of [[1,true],[1,false],[2,true],[2,false]]) {
     const battle = new Battle(index)
     const {scene} = landscape(battle,classic)
     const surfaces = scene.children.filter(o => o.material?.map)
@@ -419,4 +421,114 @@ test('Скалы не прячут героя на доступном берег
       assert.ok(Math.hypot(x-cx,z-cz)>.28*h+.38,`tree at ${x}, ${z}`)
     }
   }
+})
+
+test('На Рубеже высота обоих мостов совпадает с досками и камнем на двух полосах',t=>{
+  mockCanvas(t)
+  const b=new Battle(2)
+  const land=landscape(b)
+  assert.deepEqual(land.bridges.map(b=>b.material),['stone','wood'])
+  const surfaces=['arch','timber','joinery','track'].map(k=>land.scene.getObjectByName(k))
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
+  function check(){
+    for(const [k,{from,to}] of land.bridges.entries()){
+      for(const side of [-.31,.31])for(const s of [from-.17,from+.04,(from+to)/2,to-.04,to+.17]){
+        const {x,z}=b.roads[k].at(s,side)
+        const y=land.groundY(x,z)
+        assert.equal(land.heroY(x,z),y)
+        ray.ray.origin.set(x,1,z)
+        const [hit]=ray.intersectObjects(surfaces,false)
+        assert.ok(hit&&Math.abs(hit.point.y-y)<.03,`road ${k} at ${s}, offset ${side}`)
+      }
+    }
+  }
+  check()
+  const {from,to}=land.bridges[1],s=(from+to)/2
+  const rider={...b.roads[1].at(s,.31),path:1,kind:'cavalry'}
+  const {x,z}=rider
+  const {crossing}=land
+  crossing.update(b,0)
+  crossing.hoof(s)
+  assert.ok(crossing.update(b,.06))
+  assert.ok(land.groundY(x,z)<.14)
+  b.enemies.push(rider)
+  crossing.update(b,1)
+  assert.ok(land.groundY(x,z)<.12)
+  check()
+  const positions=surfaces[1].geometry.attributes.position
+  const stamp=positions.version
+  assert.ok(!crossing.update(b,1))
+  assert.equal(positions.version,stamp)
+  assert.ok(positions.updateRanges[0].count<positions.array.length)
+  crossing.update(new Battle(2),0)
+  assert.equal(land.groundY(x,z),.15)
+})
+
+test('Уступ над Обходом можно выбрать и найти героя на нём после поворота поля',t=>{
+  mockCanvas(t)
+  const b=new Battle(2),land=landscape(b)
+  const x=13.96,z=5.28,y=land.heroY(x,z)
+  assert.ok(y>1.72)
+  const cameras=[]
+  Object.assign(b.hero,{x,z})
+  for(const [w,h] of [[1280,800],[390,844]]){
+    const v=Object.assign(Object.create(View.prototype),{
+      b,land,w,h,vertical:h>w,painted:true,zoom:2.55,distance:h>w?75:40.5,
+      center:new Vector3(-7,0,-3),camera:new PerspectiveCamera(34,w/h,.2,240),
+      scene:{fog:{}},hud:{classList:{toggle(){}}},
+    })
+    v.move()
+    v.findHero()
+    const [u,r]=v.screen(x,y+1,z)
+    assert.ok(Math.hypot(u-w/2,r-h/2)<.01)
+    assert.equal(v.zoom,2.55)
+    for(const zoom of [1,2.55,3.8]){
+      v.zoom=zoom
+      v.move()
+      const a=v.mapPoint(...v.screen(x,y-.02,z))
+      assert.ok(Math.hypot(a.x-x,a.z-z)<.004)
+      cameras.push(v.camera.position.clone())
+    }
+  }
+  const ray=new Raycaster()
+  for(const eye of cameras){
+    ray.set(eye,new Vector3(x,y-.02,z).sub(eye).normalize())
+    const [hit]=ray.intersectObject(land.scene.getObjectByName('crags'),false)
+    assert.ok(Math.abs(hit.point.y-y+.02)<.002)
+  }
+})
+
+test('Семь огней загораются по одному. Вода, флаги и звук следуют за временем карты',t=>{
+  mockCanvas(t)
+  const b=new Battle(2),{scene,signals,stream}=landscape(b)
+  const u=scene.getObjectByName('signal-fire').material.uniforms
+  assert.equal(watch.length,b.map.waves.length)
+  const active=()=>Array.from(u.power.value).filter(k=>k===1).length
+  for(let i=0;i<watch.length;i++){
+    signals.update(i,i*12)
+    assert.equal(active(),Math.max(1,i))
+    signals.update(i,i*12+1)
+    assert.equal(active(),i+1)
+  }
+  signals.update(0,0)
+  assert.equal(active(),1)
+  const [x,z,y]=watch[0]
+  const camera=new PerspectiveCamera()
+  camera.position.set(x-1,y,z+1)
+  camera.updateMatrixWorld()
+  const close=signals.listen(camera)
+  assert.ok(close.pan>.4&&close.level>.3)
+  camera.position.z+=30
+  camera.updateMatrixWorld()
+  assert.ok(signals.listen(camera).level<close.level*.15)
+  const floes=scene.getObjectByName('drift').instanceMatrix
+  const flags=scene.getObjectByName('standards').geometry.attributes.position
+  stream(5)
+  const saved=[floes.version,flags.version]
+  stream(5)
+  assert.deepEqual([floes.version,flags.version],saved)
+  stream(6)
+  assert.deepEqual([floes.version,flags.version],saved.map(n=>n+1))
+  assert.ok(flags.array.every(Number.isFinite))
+  assert.ok(floes.array.every(Number.isFinite))
 })

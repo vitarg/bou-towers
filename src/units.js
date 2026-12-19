@@ -276,11 +276,13 @@ function cavalry(parent, kind) {
     p.oval(coat,[0,.468,.316],[.155,.167,.196],[-.26,0,0]);
     p.link(coat,[0,.511,.333],[0,.269,.641],.132,.089,8);
     p.link(mane,[0,.606,.217],[0,.582,.416],.059,.024);
+    // Keep the reins behind the jaw so no stud or broken strap reads
+    // as a facial feature in the low views along the bridge.
     for (const s of [-1,1]) {
       p.link(coat,[s*.075,.558,.295],[s*.102,.726,.321],.057,.008,5);
-      p.link(boot,[s*.141,.543,.251],[s*.098,.332,.509],.017);
-      p.oval(gold,[s*.113,.351,.497],[.026,.028,.026]);
-      p.link(boot,[s*.116,.35,.497],[s*.158,.395,-.191],.009);
+      const strap=[s*.181,.254,.199];
+      p.link(boot,[s*.137,.482,.149],strap,.017);
+      p.link(boot,strap,[s*.158,.395,-.191],.011);
     }
   });
   const tail = part(horse,kind+'-tail',[0,.149,-.615],p => {

@@ -18,7 +18,7 @@ import { draw } from './effects.js'
 import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
 
 let preferred = navigator.language.startsWith('ru') ? 'ru' : 'en'
-try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
+try { preferred = localStorage.getItem('bou:language') || preferred } catch { /* Storage may be disabled for local files. */ }
 setLanguage(preferred)
 
 const audio=new GameAudio()
@@ -357,7 +357,7 @@ function clickDialog(btn) {
   if(btn.dataset.graphics) {
     const mode=btn.dataset.graphics
     const classic=mode==='classic'
-    if(battle.index<2 && !graphics.unavailable && graphics.classic!==classic){
+    if(!graphics.unavailable && graphics.classic!==classic){
       graphics.classic=classic
       view.scenery(!classic)
       if(view.director) view.director.phase=battle.wave/(battle.map.waves.length-1)
@@ -550,8 +550,8 @@ function frame(now) {
     if(advanced && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length
-      // In the passes the horses trigger individual strikes as their feet land.
-      audio.setBattle(battle.enemies.length-n,view.painted&&battle.index===1?0:n)
+      // On the two-lane maps the horses trigger individual strikes as their feet land.
+      audio.setBattle(battle.enemies.length-n,view.painted&&battle.index>0?0:n)
       nextAudio=battle.time+.25
     }
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
@@ -573,6 +573,7 @@ function frame(now) {
       const depth=Math.min(65,(m[13]+.69)/Math.max(.15,m[9]))
       const offset=view.land.riverX(m[14]-depth*m[10])-(m[12]-depth*m[8])
       audio.setLandscape(graphics.weather,Math.abs(offset),offset*m[0]/12)
+      audio.setFire(view.land.signals?.listen(camera))
       const source=view.land.falls
       if(source){
         const distance=camera.position.distanceTo(source)

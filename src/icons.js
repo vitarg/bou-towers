@@ -1,4 +1,6 @@
 const art={
+ pass:'<path d="M1 20 9 4l5 8 3-5 6 13H1ZM6 10l3 2 3-3m2 3 2 4"/>',
+ bridge:'<path d="M2 17h20M4 20V4m16 0v16M1 10l3-4q8 11 16 0l3 4M8 10v7m4-5v5m4-7v7"/>',
  camera:'<path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4.25"/><path d="M18 10h.2"/>',
  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
  sun:'<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2m0-15.6-2.2 2.2M6.4 17.6l-2.2 2.2"/>',

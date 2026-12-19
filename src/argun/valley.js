@@ -11,6 +11,14 @@ import { branchFlow } from '../passes/basin.js'
 import { cascade } from '../passes/cascade.js'
 import { passWoods } from '../passes/woods.js'
 import { stoneBridge } from '../passes/bridge.js'
+import {thaw} from '../stand/thaw.js'
+import {timberline} from '../stand/woods.js'
+import {beacons} from '../stand/fires.js'
+import {slopes} from '../stand/slopes.js'
+import {gate,ropeBridge} from '../stand/bridges.js'
+import {suspension} from '../stand/suspension.js'
+import {standards} from '../stand/standards.js'
+import {lookouts} from '../stand/lookouts.js'
 import { grove } from './grove.js'
 import { outcrops } from './geology.js'
 import { createVillage,orchard } from '../village.js'
@@ -41,8 +49,8 @@ export function valley(battle) {
       if(roadDistance(x,z)<1.07+r) y=min(y,.1-1.28*r)
       const h=rock(x,y,z,r,tint('#626d70',range(.67,1.3)))
       if(y+h>waterY) {
-        const stone={x,z,r:r*blend(.64,1,ramp(0,h,y+h-waterY)),side}
-        if((z> -9 && z< -3)||(index===1&&z>2&&z<9))rocks.push(stone)
+        const stone={x,z,shoulder:y+.49*h,r:r*blend(.64,1,ramp(0,h,y+h-waterY)),side}
+        if((z> -9 && z< -3)||(index>0&&z>2&&z<(index===2?10:9)))rocks.push(stone)
         if(y<waterY+.23) eddies.push(stone)
       }
     }
@@ -70,8 +78,9 @@ export function valley(battle) {
   function fillRiver(settings) {
     const cross=24,water=new WaterGrid()
     const point=water.strip(cross+1)
-    for(let j=0;j<=360;j++) {
-      const z=-26+j*(48/360), mid=rx(z), half=width(z)
+    const rows=index===2?380:360
+    for(let j=0;j<=rows;j++) {
+      const z=j<=360?-26+j*(48/360):22+(j-360)*.75, mid=rx(z), half=width(z)
       const close=eddies.concat(posts).filter(a=>abs(a.z-z)<2.2)
       for(let i=0;i<=cross;i++) {
         const u=(2*i/cross-1)*(1+.38/half)
@@ -91,7 +100,7 @@ export function valley(battle) {
         point(x,y,z,u,rush,clamp(push,-.42,.42))
       }
     }
-    const mat=rapids(settings,riverTime,lamps,wake)
+    const mat=rapids(settings,riverTime,lamps,wake,signals)
     // Keep the original shadow bias on the faceted river in Argun.
     water.mesh(scene,mat,'rapids',index===0)
   }
@@ -107,12 +116,12 @@ export function valley(battle) {
   foamGeo.setAttribute('position',new T.Float32BufferAttribute(ribbon,3))
   foamGeo.setIndex(tris)
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xe1ffff,transparent:true,opacity:.65,depthWrite:false}),350)
-  const stream=animateStream({scene,foam,rocks,posts,waterY,riverTime,index},land)
+  const flow=animateStream({scene,foam,rocks,posts,waterY,riverTime,index},land)
 
   const cliffs=new Layer()
   if(index===1)escarpment(cliffs,land)
-  const surfaceY=outcrops(cliffs,{height,bank,roadDistance,padDist,vd,ao,index,rx})
-  const woodland=index===1?passWoods(land,surfaceY):argunWoods(land,pads,surfaceY)
+  const {surfaceY,ledge}=outcrops(cliffs,land,index,index===2?slopes:null)
+  const woodland=index===2?timberline(land,surfaceY):index===1?passWoods(land,surfaceY):argunWoods(land,pads,surfaceY)
   for(const p of woodland){
     p.y=max(surfaceY(p.x,p.z),foot(p.x,p.z)?.y??height(p.x,p.z))-.054
     ao(p.x,p.z,min(1.62,p.h*.42),.59)
@@ -145,12 +154,15 @@ export function valley(battle) {
   const shoreCount=stones.offset/3
   const road=new Layer(true,true),timber=new Layer(true,true)
   const mill=joinery(timber,details,893701+index)
-  const arch=index===1?new Layer():null
+  const arch=index?new Layer():null
+  const cloth=index===2?standards():null
+  let deck
   const bridges=[]
   const approaches=[]
   const distanceToMain=roads.length>1?trackDistance([roads[0]]):null
   for(const [k,path] of roads.entries()){
     const masonry=arch && !k
+    if(index===2&&k)deck={boards:timber.offset,ropes:details.offset}
     let last, bridge=false
     const boards=[]
     const end=path.length
@@ -227,6 +239,11 @@ export function valley(battle) {
     bridges.push({from:boards[0].s-lip,to:boards.at(-1).s+lip,material:masonry?'stone':'wood'})
     if(masonry) {
       stoneBridge(arch,arch,path,boards[0].s,boards.at(-1).s,mill.fixtures)
+      if(cloth)gate(arch,mill,cloth,path,boards[0].s,boards.at(-1).s)
+    }else if(deck){
+      ropeBridge(details,mill,boards,posts,land)
+      deck.endBoards=timber.offset
+      deck.endRopes=details.offset
     }else mill.span(boards,{bank,posts,rx,width})
   }
 
@@ -252,11 +269,19 @@ export function valley(battle) {
     fence(ridge,39.19,-1.34,4,-.52)
     fence(ford,10.75,1.34,4,-.56)
     fence(ford,14.61,-1.34,4,-.49)
+  }else if(index===2){
+    for(const spec of [[11.43,-1.34,4,.63],[17.92,1.34,5,.65],[23.05,-1.34,4,.63],
+                       [31.66,1.34,4,.66],[37.22,1.34,5,.65]])fence(roads[0],...spec)
+    fence(roads[1],6.1,1.34,4,.59)
+    fence(roads[1],9.47,-1.34,4,.62)
+    fence(roads[1],12.31,1.34,4,.63)
+    lookouts(arch,details,mill,land,cloth)
   }else{
     for(const path of roads)for(let d=3.5;d<path.length-3;d+=range(5,9))
       fence(path,d,rnd()<.5?1.33:-1.33)
   }
 
+  const signals=index===2?beacons(scene):null
   const lamps=lanterns(scene,details,mill.fixtures,spanLights)
   const texture=new T.CanvasTexture(surface)
   texture.colorSpace=T.SRGBColorSpace
@@ -268,7 +293,7 @@ export function valley(battle) {
   for(const p of orchard){
     woodland.push({...p,x:vx+p.x*Math.sign(vx),z:vz+p.z,gold:true})
   }
-  const bark=index===1?new Layer(true,true):details
+  const bark=index?new Layer(true,true):details
   const plants=grove(scene,bark,woodland,index,mapSprays)
   if(bark!==details)bark.mesh(scene,solid.clone()).name='trunks'
   const soilMap={index,foot,roadDistance,padDist,vd,bank,surfaceY}
@@ -278,12 +303,21 @@ export function valley(battle) {
   road.mesh(scene,landMat.clone(),false).name="track"
   const rocksLayer=stones.mesh(scene,solid.clone())
   rocksLayer.name='rocks'
-  cliffs.mesh(scene,solid.clone(),index===1).name="crags"
+  cliffs.mesh(scene,solid.clone(),index>0).name="crags"
   const framing=timber.mesh(scene,solid.clone())
   framing.name='timber'
   framing.material.shadowSide=T.BackSide
   if(arch)arch.mesh(scene,solid.clone()).name='arch'
-  details.mesh(scene,solid)
+  const fine=details.mesh(scene,solid)
+  if(deck)fine.name='joinery'
+  const crossing=deck?suspension(framing.geometry,fine.geometry,deck,bridges[1],roads[1]):null
+  const wind=cloth?.finish(scene)
+  const drift=index===2?thaw(scene,land,waterY,rocks):null
+  const stream=time=>{
+    flow(time)
+    wind?.(time)
+    drift?.(time)
+  }
   fillRiver(settings)
   const falls=index===1?cascade(scene,waterY,riverTime,wake):null
   spray(scene,riverTime,eddies,posts,rx,width,waterY)
@@ -300,7 +334,7 @@ export function valley(battle) {
       const fromRoad=sign*((x-dry.x)*sin(dry.yaw)+(z-dry.z)*cos(dry.yaw))
       return blend(.04,.15,clamp(fromRoad/(fromRoad+toDeck)))
     }
-    return b<.67?.15:.04
+    return b<.67?(crossing?.height(x,z)??.15):.04
   }
   function setDetail(low) {
     // Drop roadside gravel before rocks that define the river banks. Keep
@@ -323,9 +357,10 @@ export function valley(battle) {
     if (d<1.08) return groundY(x,z,b)
     // Feet sink to shin height in the channel, but stay on the deck
     // and follow the sloping bank towards the shallows.
-    return max(waterY-.34,height(x,z,b,d)+.04)
+    const y=max(waterY-.34,height(x,z,b,d)+.04)
+    return ledge?max(y,ledge.height(x,z)+.02):y
   }
-  return {scene, lamps, woodland, bridges, falls, riverX:rx, waterY, wake, setDetail, setPads:p=>{activePads=p}, setDusk:village.setDusk, stream, chimneys, heroY, groundY, yard:village.yard}
+  return {scene, lamps, signals, crossing, ledge, woodland, bridges, falls, riverX:rx, waterY, wake, setDetail, setPads:p=>{activePads=p}, setDusk:village.setDusk, stream, chimneys, heroY, groundY, yard:village.yard}
 }
 
 function argunWoods(land,pads,surfaceY){
