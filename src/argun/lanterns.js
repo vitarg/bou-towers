@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Light grazing the planks and the road is static in world space. A single
-// channel holds all seven pools, independent of screen size and shadow maps.
+// channel holds all the pools, independent of screen size and shadow maps.
 function lightmap(lamps) {
   const size=256
   const pixels=new Uint8Array(size*size)
@@ -23,7 +23,7 @@ function lightmap(lamps) {
   return tex
 }
 
-// Use the very small projected area of the figures for these seven lights.
+// Use the very small projected area of the figures for these lights.
 // Adding scene lights would also shade every tree and every mountain face.
 function litCostume(base,positions,power){
   const copy=base.clone()
@@ -52,7 +52,7 @@ function litCostume(base,positions,power){
   return copy
 }
 
-export function lanterns(scene,wood,posts) {
+export function lanterns(scene,wood,posts,spanLights) {
   const places=[]
   // The posts at the ends of the bridge take precedence over the next fence.
   for(const site of posts) {
@@ -77,7 +77,7 @@ export function lanterns(scene,wood,posts) {
   const positions=places.map(([x,y,z])=>new T.Vector3(x,y+.143,z))
   const palette=new Map()
   return {
-    bridge:positions.slice(0,2),
+    bridge:positions.slice(0,spanLights),
     palette,
     tint(base){
       if(!palette.has(base))palette.set(base,litCostume(base,positions,amount))

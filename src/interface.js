@@ -86,7 +86,10 @@ export function markers(view){
     if(!hide) el.style.transform=`translate3d(${Math.round(u)}px,${Math.round(bottom)}px,0) translate(-50%,-100%)`
   }
   const dir=Math.sign(map.village[0])
-  map.paths.forEach(([[x,z]],k)=>place('gate'+k,x+.83*dir,k?2.36:1.75,z))
+  // Riders appear under both labels on the passes. The ford also climbs
+  // towards the top of the screen before crossing the bridge.
+  const height=view.b.index===1?[3.1,4]:[1.75,2.36]
+  map.paths.forEach(([[x,z]],k)=>place('gate'+k,x+.83*dir,height[k],z))
   place('aula',map.village[0]+.68*dir,5.74,map.village[1]-1.77)
 }
 
@@ -292,14 +295,14 @@ export function dialog(b,s,done,lowDetail,graphics) {
     const option=(value,selected,icon,name,hint)=>`<button class="mission" data-graphics="${value}" aria-pressed="${selected}">
       ${i(icon)}<div><h3>${name}</h3><span>${hint}</span></div>${selected?i('check'):''}</button>`
     content=title(t('Настройки','Settings'),t('Графика','Graphics'))
-    if(!b.index && !graphics.unavailable){
+    if(b.index<2 && !graphics.unavailable){
       const modes=['auto','gouache','etching','light']
       const selected=graphics.classic?'classic':lowDetail?'light':modes[graphics.look]||'auto'
       const styles=looks()
       styles[0]=['sketch',t('Авто · Кино','Auto · Cinema'),t('Мягкий свет и чёткие детали. Игра подбирает разрешение под экран.','Soft light and crisp details. Resolution matches your display.')]
       content+=styles.map(([icon,name,hint],j)=>option(modes[j],modes[j]===selected,icon,name,hint)).join('')+
-        option('classic',selected==='classic','home',t('Классика','Classic'),t('Прежняя Долина Аргуна без пролётов камеры и фоторежима.','The original valley without camera flights or photo mode.'))
-      if(!graphics.classic) content+=`<div class="weather" role="group" aria-label="${t('Погода в долине','Valley weather')}">
+        option('classic',selected==='classic','home',t('Классика','Classic'),t('Прежний вид карты без пролётов камеры и фоторежима.','The original map without camera flights or photo mode.'))
+      if(!graphics.classic) content+=`<div class="weather" role="group" aria-label="${t('Погода на карте','Map weather')}">
         ${weatherNames().map(([icon,name],j)=>`<button data-climate="${j}" aria-pressed="${j===graphics.weather}">${i(icon)}${name}</button>`).join('')}
       </div>`
     } else {

@@ -1,5 +1,8 @@
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
-const combat = { rifle: .055, cannon: .09, archer: .05, impact: .065, blast: .09, leak: .24 }
+const combat = {
+  rifle: .055, cannon: .09, archer: .05, impact: .065, blast: .09, leak: .24,
+  'hoof-stone': .042, 'hoof-wood': .042, 'hoof-earth': .087,
+}
 
 export class GameAudio {
   constructor() {
@@ -131,6 +134,7 @@ export class GameAudio {
   classic() {
     if (!this.stream || this.bank === undefined) return
     this.bank = this.close = undefined
+    this.setFalls()
     this.weather = 0
     const now = this.ctx.currentTime
     this.rain.gain.setTargetAtTime(0, now, .2)
@@ -139,6 +143,55 @@ export class GameAudio {
       this.banks[i].pan.setTargetAtTime(i ? .65 : -.65, now, .15)
       this.levels[i].gain.setTargetAtTime(i ? .72 : 1.28, now, .15)
       this.water[i].node.frequency.setTargetAtTime(this.water[i].hz, now, .15)
+    }
+  }
+
+  // Start the low rush of the falls only when the pass first comes into
+  // earshot. A moving listener changes the balance, never restarts the loop.
+  setFalls(distance, pan=0, flashAge) {
+    if (!this.ctx) return
+    const here = distance !== undefined
+    if (!here && !this.falls) return
+    if (!this.falls) {
+      this.falls = this.gain(this.nature, 0)
+      this.plunge = this.pan(this.falls, 0)
+      const roar = this.filter(this.plunge, 'lowpass', 470, .64)
+      const spray = this.filter(this.gain(this.plunge, .42), 'bandpass', 1690, .51)
+      this.noise(roar).start(0, random(0, 4))
+      this.noise(spray).start(0, random(0, 4))
+      this.storm = this.gain(this.nature, 0)
+    }
+    const now = this.ctx.currentTime
+    const wet = here && this.weather === 1
+    if (wet !== this.thundering) {
+      this.thundering = wet
+      this.storm.gain.setTargetAtTime(wet ? 1 : 0, now, .24)
+    }
+    // Arm one peal during the flash. Clearing skies and large jumps in
+    // scene time cancel it, even if rain returns before the sound arrives.
+    if (!wet || !(flashAge >= 0 && flashAge < 4)) this.peal = false
+    else if (flashAge < 1.16) this.peal = true
+    if (this.peal && flashAge >= 2.8) {
+      this.peal = false
+      if (!this.muted && !this.paused) this.thunder(now)
+    }
+    const near = here ? Math.round(32/(1+(distance/19)**2)) : 0
+    const side = Math.round(Math.max(-.84,Math.min(.84,pan))*20)
+    if (near === this.proximity && side === this.side) return
+    this.proximity = near
+    this.side = side
+    this.falls.gain.setTargetAtTime(near*.0028, now, .24)
+    this.plunge.pan.setTargetAtTime(side/20, now, .22)
+  }
+
+  thunder(now) {
+    // The roll reaches us in several uneven reflections off the two walls.
+    const side = random(-.73,.51)
+    for (let i=0; i<4; i++) {
+      const out = this.pan(this.storm, i%2 ? -side : side)
+      const delay = i * random(.43,.91)
+      this.layer(out, now+delay, 'lowpass', random(154,283), 56,
+        random(.23,.41)/(1+.38*i), random(2.94,4.35), random(.16,.36))
     }
   }
 
@@ -267,6 +320,21 @@ export class GameAudio {
       this.layer(out, now + delay, type, hz * pitch, end * pitch, volume, duration, attack)
 
     switch (name) {
+      case 'hoof-wood':
+        strike('bandpass', 1780, 610, .33, .075)
+        strike('triangle', 197, 91, .104, .141, .004)
+        strike('lowpass', 520, 135, .34, .206, .007)
+        strike('bandpass', 739, 317, .15, .076, .031)
+        break
+      case 'hoof-stone':
+        strike('bandpass', 3690, 907, .34, .057)
+        strike('lowpass', 1580, 326, .42, .108, .002)
+        strike('bandpass', 2710, 430, .19, .053, .023)
+        break
+      case 'hoof-earth':
+        strike('lowpass', 548, 136, .33, .149)
+        strike('bandpass', 955, 418, .138, .128, .008)
+        break
       case 'rifle':
         strike('bandpass', 4100, 750, .54, .17)
         strike('lowpass', 1650, 170, .85, .45, .005)

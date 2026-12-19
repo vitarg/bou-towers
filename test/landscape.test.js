@@ -19,13 +19,13 @@ test('На всех картах нормали совпадают с Three.js, 
   mockCanvas(t)
   for (const index of maps.keys()) {
     const {scene, stream, yard} = landscape(new Battle(index))
-    assert.equal(!!yard,index===0)
-    assert.equal(!!scene.getObjectByName('villager'),index===0)
-    const layers = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
+    assert.equal(!!yard,index<2)
+    assert.equal(!!scene.getObjectByName('villager'),index<2)
+    const layers = scene.children.filter(o => o.isMesh && !o.isInstancedMesh && !o.geometry.isInstancedBufferGeometry)
     assert.ok(layers.length)
     for (const {geometry, material} of layers) {
       const {normal, position, color, uv} = geometry.attributes
-      assert.equal(position.count % 3, 0)
+      assert.equal((geometry.index??position).count % 3, 0)
       assert.equal(color.count, position.count)
       if (material.map) assert.equal(uv.count, position.count)
       geometry.deleteAttribute('normal')
@@ -90,9 +90,9 @@ test('Житель спускается по ступеням, набирает 
 test('На слиянии дорог обочина не перекрывает середину ни одного маршрута', t => {
   mockCanvas(t)
   const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
-  for (const index of [1,2]) {
+  for (const [index,classic] of [[1,true],[1,false],[2,false]]) {
     const battle = new Battle(index)
-    const {scene} = landscape(battle)
+    const {scene} = landscape(battle,classic)
     const surfaces = scene.children.filter(o => o.material?.map)
     const [main,branch] = battle.map.paths
     const [x,z] = main.find(([a,b]) => branch.some(([u,v]) => u===a && v===b))
@@ -114,10 +114,10 @@ test('На слиянии дорог обочина не перекрывает 
   }
 })
 
-test('На обоих мостах «Двух перевалов» настил и въезды совпадают с высотой шага', t => {
+for(const classic of [false,true])test(`Оба моста «Двух перевалов» в режиме «${classic?'Классика':'Кино'}» совпадают с высотой шага`, t => {
   mockCanvas(t)
   const battle = new Battle(1)
-  const {scene, groundY, heroY} = landscape(battle)
+  const {scene, groundY, heroY} = landscape(battle,classic)
   const surfaces = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
   const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
   for (const [k,start,end] of [[0,4.81,8.63],[1,2.22,6.29]]) {
@@ -223,10 +223,10 @@ test('Уступы скал в долине не перекрывают тече
   }
 })
 
-test('На прежних картах и в классической долине нет новых материалов и эффектов', t=>{
+test('В классических главах и на последнем рубеже нет новых материалов и эффектов', t=>{
   mockCanvas(t)
   for(const index of maps.keys()) {
-    const {scene, setDusk, setDetail, yard}=landscape(new Battle(index),index===0)
+    const {scene, setDusk, setDetail, yard}=landscape(new Battle(index),true)
     assert.equal(setDusk,undefined)
     assert.equal(setDetail,undefined)
     assert.equal(!!yard,index===0)
@@ -235,9 +235,9 @@ test('На прежних картах и в классической долин
   }
 })
 
-test('При смене качества кроны и трава возвращаются на свои места без пересоздания карты', t=>{
+for(const index of [0,1])test(`Кроны и трава возвращаются при смене качества без пересоздания карты, глава ${index+1}`, t=>{
   mockCanvas(t)
-  const {scene,setDetail}=landscape(new Battle(0))
+  const {scene,setDetail}=landscape(new Battle(index))
   const draws=()=>{
     let sum=0
     scene.traverse(o=>{
@@ -262,12 +262,12 @@ test('При смене качества кроны и трава возвращ
   assert.deepEqual(positions,before)
 })
 
-test('Фонари на мосту и вдоль дороги освещают землю под собой к сумеркам', t=>{
+for(const index of [0,1])test(`Фонари на мостах и вдоль дороги освещают землю к сумеркам, глава ${index+1}`, t=>{
   mockCanvas(t)
-  const {scene,lamps}=landscape(new Battle(0))
+  const {scene,lamps}=landscape(new Battle(index))
   const glass=scene.getObjectByName('road-lanterns')
-  assert.equal(glass.count,7)
-  assert.equal(lamps.bridge.length,2)
+  assert.equal(glass.count,index===1?12:7)
+  assert.equal(lamps.bridge.length,index===1?4:2)
   assert.equal(glass.material.emissiveIntensity,0)
   const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'}
   lamps.illuminate(shader)
@@ -277,7 +277,7 @@ test('Фонари на мосту и вдоль дороги освещают �
   for(let i=0;i<glass.count;i++){
     glass.getMatrixAt(i,matrix)
     const p=new Vector3().setFromMatrixPosition(matrix)
-    if(i<2)assert.ok(lamps.bridge[i].distanceTo(p)<1e-5)
+    if(i<lamps.bridge.length)assert.ok(lamps.bridge[i].distanceTo(p)<1e-5)
     const u=Math.floor((p.x/40+.5)*width),v=Math.floor((p.z/40+.5)*height)
     assert.ok(data[v*width+u]>240)
   }
@@ -327,4 +327,96 @@ test('Герой идёт вброд ниже поверхности, а сле�
   position.set(x+2,heroY(x+2,z),z)
   wake.update(allies,b.hero)
   assert.equal(wake.count.value,0)
+})
+
+test('У брода пена огибает все пять свай, у центральных расходится на два потока',t=>{
+  mockCanvas(t)
+  const {scene,stream}=landscape(new Battle(1))
+  const foam=scene.children.find(o=>o.isInstancedMesh)
+  const posts=[
+    [-10.943,6.680],[-9.820,6.322],[-8.815,5.924],
+    [-10.535,4.454],[-9.514,4.050],
+  ]
+  const sides=posts.map(()=>new Set())
+  const m=foam.instanceMatrix.array
+  for(let frame=0;frame<220;frame++){
+    stream(frame/10)
+    for(let i=0;i<m.length;i+=16){
+      if(m[i+14]<3.9||m[i+14]>6.8)continue
+      for(const [j,[x,z]] of posts.entries()){
+        const dx=m[i+12]-x, dz=m[i+14]-z
+        if(Math.abs(dz)>.1||Math.abs(dx)>.55)continue
+        const halfWidth=(Math.abs(m[i])+Math.abs(m[i+8]))/2
+        assert.ok(Math.abs(dx)-halfWidth>.08,`post ${j}, frame ${frame}`)
+        sides[j].add(Math.sign(dx))
+      }
+    }
+  }
+  assert.deepEqual(sides.map(s=>s.size),[1,2,1,1,2])
+})
+
+test('У водопада вода и брызги идут в такт реке, а след в заводи разворачивается к устью',t=>{
+  mockCanvas(t)
+  const b=new Battle(1)
+  const {scene,falls,stream,waterY,heroY,wake,bridges}=landscape(b)
+  const curtain=scene.getObjectByName('falls')
+  const spray=scene.getObjectByName('spindrift')
+  const pool=scene.getObjectByName('plunge-pool')
+  const clock=curtain.material.uniforms.seconds
+  for(const water of [curtain,pool,scene.getObjectByName('rapids')]){
+    const {index,attributes}=water.geometry
+    assert.ok(index.count>4*attributes.position.count,water.name)
+    assert.ok(index.array.every(i=>i<attributes.position.count),water.name)
+  }
+  assert.equal(spray.material.uniforms.seconds,clock)
+  const {geometry:g}=spray
+  assert.ok(g.isInstancedBufferGeometry&&g.instanceCount>0)
+  for(const key of ['source','jet','identity']){
+    assert.equal(g.attributes[key].count,g.instanceCount)
+    assert.ok(g.attributes[key].array.every(Number.isFinite))
+  }
+  for(const layer of [pool,scene.getObjectByName('rapids')]){
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+    layer.material.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.riverTime,clock)
+    assert.equal(shader.uniforms.trails,wake.trails)
+  }
+  stream(1.25)
+  assert.equal(clock.value,1.25)
+  assert.equal(falls.y,waterY)
+  const position=new Vector3()
+  for(const [x,z] of [[-2,-7.2],[-5.7,-8]]){
+    position.set(x,heroY(x,z),z)
+    assert.ok(position.y<waterY)
+    wake.update([{root:{position}}],b.hero)
+    assert.equal(wake.count.value,1)
+    const trail=wake.trails.value[0]
+    if(x===-2)assert.ok(trail.w>.5)
+    else assert.ok(trail.z<-.5)
+  }
+  assert.deepEqual(bridges.map(a=>a.material),['stone','wood'])
+  for(const [i,{from,to}] of bridges.entries()){
+    const {x,z}=b.roads[i].at((from+to)/2)
+    position.set(x,heroY(x,z),z)
+    wake.update([{root:{position}}],b.hero)
+    assert.equal(wake.count.value,0)
+  }
+})
+
+test('Скалы не прячут героя на доступном берегу, ветви не закрывают начальный кадр',t=>{
+  mockCanvas(t)
+  const {scene,heroY,woodland}=landscape(new Battle(1))
+  const cliff=scene.getObjectByName('crags')
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
+  for(let x=-8;x<=7;x+=.25)for(const z of [-8,-7.5,-7]){
+    ray.ray.origin.set(x,14,z)
+    const [hit]=ray.intersectObject(cliff,false)
+    if(hit)assert.ok(hit.point.y<heroY(x,z)+1.3,`rock at ${x}, ${z}`)
+  }
+  for(const {x,z,h} of woodland){
+    if(z<8)continue
+    for(const [cx,cz] of [[-11.31,11.76],[-10.81,13.12],[-9.24,10.74]]){
+      assert.ok(Math.hypot(x-cx,z-cz)>.28*h+.38,`tree at ${x}, ${z}`)
+    }
+  }
 })

@@ -23,6 +23,7 @@ setLanguage(preferred)
 const audio=new GameAudio()
 const graphics={
   weather:0,
+  hoof(material,pan){ audio.play('hoof-'+material,pan) },
   classic:loadNumber('classic')===1,
   look:loadNumber('look'),
   saveLook(index,low){
@@ -58,7 +59,9 @@ const view=await prepare().catch(error=>{
     t('Не удалось загрузить игру. Попробуйте открыть файл ещё раз.','Could not load the game. Please reopen the file.')
   throw error
 })
-let lost=false, introduced=false
+let lost=false
+const introduced=new Set()
+const climates=[0,1,0]
 view.lowDetail=loadNumber('lowDetail')===1
 const canvas=view.canvas
 const gestures=new Gestures(view)
@@ -142,6 +145,8 @@ function load(index,opening) {
   clear()
   ui.speed=1
   ui.unlocked=null
+  if(battle)climates[battle.index]=graphics.weather
+  graphics.weather=climates[index]
   battle=new Battle(index,onBattle)
   battle.selectHero(heroChoice,done)
   view.load(battle)
@@ -151,8 +156,8 @@ function load(index,opening) {
   modal(null)
   audio.setBattle(0,0)
   nextAudio=elapsed=0
-  if(view.director && !introduced && !opening){
-    introduced=true
+  if(view.director && !introduced.has(index) && !opening){
+    introduced.add(index)
     view.director.open(true)
   }
 }
@@ -351,7 +356,7 @@ function clickDialog(btn) {
   if(btn.dataset.graphics) {
     const mode=btn.dataset.graphics
     const classic=mode==='classic'
-    if(!battle.index && !graphics.unavailable && graphics.classic!==classic){
+    if(battle.index<2 && !graphics.unavailable && graphics.classic!==classic){
       graphics.classic=classic
       view.scenery(!classic)
       if(view.director) view.director.phase=battle.wave/(battle.map.waves.length-1)
@@ -539,7 +544,8 @@ function frame(now) {
     if(advanced && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length
-      audio.setBattle(battle.enemies.length-n,n)
+      // In the passes the horses trigger individual strikes as their feet land.
+      audio.setBattle(battle.enemies.length-n,view.painted&&battle.index===1?0:n)
       nextAudio=battle.time+.25
     }
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
@@ -561,6 +567,12 @@ function frame(now) {
       const depth=Math.min(65,(m[13]+.69)/Math.max(.15,m[9]))
       const offset=view.land.riverX(m[14]-depth*m[10])-(m[12]-depth*m[8])
       audio.setLandscape(graphics.weather,Math.abs(offset),offset*m[0]/12)
+      const source=view.land.falls
+      if(source){
+        const distance=camera.position.distanceTo(source)
+        const side=(source.x-m[12])*m[0]+(source.y-m[13])*m[1]+(source.z-m[14])*m[2]
+        audio.setFalls(distance,side*1.7/Math.max(1,distance),view.director.flashAge)
+      }else audio.setFalls()
     }
     // Keep the last reading while the scene is intentionally still.
     if(running) {

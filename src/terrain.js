@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tributary } from './passes/basin.js'
 import { route } from './battle.js'
 
 const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
@@ -156,9 +157,11 @@ export function terrain(battle,painted=false) {
     const a=river[i], b=river[i+1]
     return blend(a.x,b.x,clamp((z-a.z)/(b.z-a.z)))
   }
+  const passes=painted&&index===1
   const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
-    +(painted?.178*ramp(-4.3,-1.7,z)+.13*ramp(6.7,10.6,z):0)
-  const bank=(x,z)=>abs(x-rx(z))-width(z)
+    +(passes?.3*ramp(6.7,10.6,z):painted?.178*ramp(-4.3,-1.7,z)+.13*ramp(6.7,10.6,z):0)
+  const shore=(x,z)=>abs(x-rx(z))-width(z)
+  const bank=passes?(x,z)=>min(shore(x,z),tributary(x,z)):shore
   const roadDistance=trackDistance(roads,painted)
   const vd=(x,z)=>max(abs(x-vx)-3.25,abs(z-vz)-2.85)
   const padDist=(x,z)=>{
@@ -167,8 +170,11 @@ export function terrain(battle,painted=false) {
     return sqrt(d)
   }
   const height=(x,z,b=bank(x,z),trail=roadDistance(x,z))=>{
-    const open=clamp(min((trail-1.08)*.64,(padDist(x,z)-1.21)*.72,vd(x,z)*.8))
-    const riverBed=-1.52*clamp((.55-b)/1.07)
+    const pad=padDist(x,z)
+    const open=clamp(min((trail-1.08)*.64,(pad-1.21)*.72,vd(x,z)*.8))
+    // A flat stone shelf supports the westernmost build site above the bend.
+    const toe=passes?ramp(1.27,1.81,pad):1
+    const riverBed=-1.52*clamp((.55-b)/1.07)*toe
     const crags = .58+.25*sin(x*1.63+z*.55)+.15*cos(z*1.35-x*.45)+.1*sin(x*3.1+z*.35)
     const back=-z-8.4+.68*sin(x*.72)+.87*sin(x*.35+index)
     const peak=3.1+1.9*sin(x*.8+index)+.9*cos(x*1.6)+.52*cos(x*3.1)
@@ -177,7 +183,12 @@ export function terrain(battle,painted=false) {
     const rim=max(abs(x)-16+.9*sin(z),(z-9.6+cos(x*.64))*(painted?.18:.49))
     const shoulder=ramp(1.48,4.24,trail)
     const gate=ramp(13.6,17.4,abs(x))*ramp(9.8,7.6,abs(z))
-    const edge=min(rim*(.93+crags*.6)*shoulder,.52*(trail-1.4)+14*(1-gate))
+    const limit=.52*(trail-1.4)+14*(1-gate)
+    // Drop the outer slopes towards the next ridge beyond the playable area.
+    const spur=passes&&abs(x)>18
+      ? 1.4+3.1*crags+min(4.2,abs(z)*.29)+1.55*sin(z*.62+x*.41)
+      : limit
+    const edge=min(rim*(.93+crags*.6)*shoulder,limit,spur)
     const cliff=painted?max(0,ridge*.64,far*.24,edge):max(0,ridge,far*1.2,rim*(.93+crags*.6))
     const ridges=.5+.24*sin(x*.67+z*.34)+.18*cos(z*.97-x*.42)+.085*cos(x*2+z*2.35)
     const turf=(.26+ridges**2*.88)*ramp(1.05,3.8,trail)
@@ -203,8 +214,8 @@ export function terrain(battle,painted=false) {
   }
   ao(vx,vz,5,.88)
   for(const pad of pads) ao(pad.x,pad.z,painted?1.62:1.96,painted?.17:.79)
-  const green=tint([painted?'#b3b868':'#a0bd58','#acb556','#c6b356'][index])
-  const soil=tint([painted?'#587347':'#518044','#517848','#727d42'][index])
+  const green=tint([painted?'#b3b868':'#a0bd58',passes?'#96a657':'#acb556','#c6b356'][index])
+  const soil=tint([painted?'#587347':'#518044',passes?'#30534a':'#517848','#727d42'][index])
   const sand=tint(painted?'#ce9e60':'#dac272'), bankColor=tint('#474f51'), snowColor=tint('#f1f8ff')
   const shade=tint(painted?'#354759':'#5b6b74'), sun=tint(painted?'#686867':'#959185'), stone=new T.Color()
   const vertex=(x,z)=>{
@@ -283,8 +294,11 @@ export function animateStream({scene,foam,rocks,posts,waterY,riverTime,index},{r
     for(const post of posts) {
       const dz=z-post.z
       if(abs(dz)>.84) continue
-      const side=u<post.u?-1:1
-      const push=max(0,.23-.6*side*(x-post.x))
+      // Near a bank the ford has no space for a second filament. Route the
+      // whole current inboard so clamping at the rocks cannot cross a post.
+      const narrow=index===1&&abs(post.u)>.55
+      const side=narrow?-Math.sign(post.u):u<post.u?-1:1
+      const push=max(0,.23-(index===1?1:.6)*side*(x-post.x))
       x+=side*push*(1-(dz/.84)**2)**2
     }
     return clamp(x,left,right)
@@ -298,7 +312,8 @@ export function animateStream({scene,foam,rocks,posts,waterY,riverTime,index},{r
       const [u,base,len]=streaks[i]
       const z=((base+19+t*1.55)%34)-19
       // The stream tangent gives the rotated Z axis directly, without Euler angles.
-      const bend=index===0 ? ramp(4,3,abs(z+6)) : 0
+      const bend=index===0 ? ramp(4,3,abs(z+6))
+        : index===1&&riverTime ? ramp(4.5,3.55,abs(abs(z)-5.9)) : 0
       const x=rx(z)+u*(width(z)-.12)
       let slope=(rx(z+.1)-rx(z-.1))*5
       if(bend) slope=blend(slope,(current(u,z+.1)-current(u,z-.1))*5,bend)

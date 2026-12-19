@@ -92,6 +92,10 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #panorama .i{color:var(--gold);width:1.42rem}
 #panorama:hover{border-color:var(--gold);background:#193735}
 #hud.argun .plate:not(#modal){--bg:linear-gradient(150deg,#142c2ce8,#0d1e23ee);border-color:#e7ca8a94;box-shadow:0 4px 14px #06151d4d}
+@media (min-aspect-ratio:1/1) and (min-height:521px){
+  #vista.opening.passes:not(.field) .wordmark{top:43%}
+  #vista.opening.passes .title{font-size:min(8.7vw,15vh)}
+}
 @media (max-aspect-ratio:1/1){
   #vista{background:linear-gradient(0deg,#091724d9,transparent 76%),linear-gradient(90deg,#00121e6e,transparent)}
   #vista.opening:not(.field){

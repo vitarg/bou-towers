@@ -14,9 +14,18 @@ export const weatherNames=()=>[
   ['snow',t('Снег','Snow')],
 ]
 const days=()=>[t('Рассвет','Dawn'),t('Полдень','Noon'),t('Закат','Sunset'),t('Сумерки','Dusk')]
-const shotNames=()=>[t('Сторожевая башня','Watchtower'),t('У моста','River crossing'),
-  t('Над долиной','Above the valley'),t('Игровое поле','Battlefield'),
-  t('Портрет героя','Hero portrait')]
+const shotNames=()=>({
+  tower:t('Сторожевая башня','Watchtower'),
+  bridge:t('У моста','River crossing'),
+  valley:t('Над долиной','Above the valley'),
+  crossings:t('Два моста','Two bridges'),
+  falls:t('У водопада','The falls'),
+  stone:t('Каменная арка','Stone arch'),
+  ford:t('У брода','The ford'),
+  passes:t('Над перевалами','Above the passes'),
+  field:t('Игровое поле','Battlefield'),
+  portrait:t('Портрет героя','Hero portrait'),
+})
 const button=(id,glyph,label)=>`<button id="${id}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`
 
 // One set of controls for the opening, the mid-battle camera and the
@@ -51,7 +60,7 @@ export class Gallery {
       if(f.zoom)this.zoom(+f.zoom)
     }
     el.onwheel=e=>{
-      if(!scene(e)||director.shot<3)return
+      if(!scene(e)||!director.adjustable)return
       e.preventDefault()
       this.dismiss()
       const delta=e.deltaMode?e.deltaY*22:e.deltaY
@@ -61,7 +70,7 @@ export class Gallery {
     el.onpointerdown=e=>{
       if(!scene(e)||e.button!==0)return
       this.dragged=false
-      if(director.shot<3)return
+      if(!director.adjustable)return
       el.setPointerCapture(e.pointerId)
       this.gestures.down(e)
     }
@@ -86,11 +95,14 @@ export class Gallery {
         </div></div>`
     el.className=won?'celebrate':first?'opening':'photo'
     el.hidden=false
-    const title=won?t('Аул<br>спасён','Village<br>saved'):t('Горные<br>башни','Mountain<br>Towers')
+    const passes=d.view.b.index===1
+    el.classList.toggle('passes',passes)
+    const title=won?t('Аул<br>спасён','Village<br>saved'):
+      passes?t('Два<br>перевала','Twin<br>Passes'):t('Горные<br>башни','Mountain<br>Towers')
     const enter=won?t('Итоги боя','Battle results'):first?t('Играть','Play'):t('К игре','Return')
     el.innerHTML=`
       <div class="wordmark">
-        <div class="province"><span></span>${d.view.b.map.name} &nbsp;·&nbsp; ${d.view.b.map.year}</div>
+        <div class="province"><span></span>${passes&&!won?t('Глава II','Chapter II'):d.view.b.map.name} &nbsp;·&nbsp; ${d.view.b.map.year}</div>
         <div class="title">${title}</div>
         <button id="enter">${icon(first||won?'start':'close')}${enter}</button>
       </div>
@@ -122,9 +134,9 @@ export class Gallery {
       select.setAttribute('aria-label',select.title+' · '+name)
       for(const b of el.querySelectorAll(`[data-${key}]`))b.setAttribute('aria-pressed',+b.dataset[key]===choice[key])
     }
-    el.querySelector('.shots div').textContent=shotNames()[d.shot]
-    el.classList.toggle('field',d.shot>=3)
-    this.gestures.view=d.shot===4?d.portrait:d.view
+    el.querySelector('.shots div').textContent=shotNames()[d.composition]
+    el.classList.toggle('field',d.adjustable)
+    this.gestures.view=d.composition==='portrait'?d.portrait:d.view
     this.gestures.reset()
   }
   panel(b){
@@ -176,7 +188,7 @@ export class Gallery {
     else if(code==='ArrowLeft'||code==='ArrowRight')this.d.turn(code==='ArrowRight'?1:-1)
     else if(code==='KeyC')this.toggleMenu()
     else if(code==='KeyK')this.d.requestStill()
-    else if(this.d.shot>=3&&['Equal','Minus','KeyR'].includes(code))this.zoom(code==='Equal'?1:code==='Minus'?-1:0)
+    else if(this.d.adjustable&&['Equal','Minus','KeyR'].includes(code))this.zoom(code==='Equal'?1:code==='Minus'?-1:0)
     else return
     e.preventDefault()
   }

@@ -232,7 +232,7 @@ export class View {
     const changed=this.b?.map!==battle.map
     this.b=battle
     // A restart reuses the terrain, but not the time or the old build sites.
-    if(changed) this.scenery(!battle.index&&!this.options.classic)
+    if(changed) this.scenery(battle.index<2&&!this.options.classic)
     else {
       this.sites.sync?.(battle.pads)
       this.land.setPads?.(battle.pads)
@@ -513,7 +513,14 @@ export class View {
         ? b.roads[e.path].at(e.progress+speed*dt,e.offset,m.pose) : e
       m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
       m.root.rotation.y=yaw
-      m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
+      const hoof=m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
+      if(hoof!==undefined && this.painted && b.index===1 && !this.director.active && !b.paused){
+        const span=this.land.bridges[e.path]
+        const s=e.progress+speed*dt+hoof*m.root.scale.x
+        const sound=s>=span.from&&s<=span.to?span.material:'earth'
+        const pan=v.set(x,.16,z).project(this.camera).x
+        this.options.hoof?.(sound,clamp(pan,-1,1))
+      }
       this.instances.collect(m)
     }
     this.instances.flush(this.land.lamps?.palette)
@@ -542,7 +549,7 @@ export class View {
     this.volley?.update(this,time)
     this.director?.light(time)
     const active=this.director?.camera || this.camera
-    const close=this.painted&&((this.director.active&&this.director.shot===4)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
+    const close=this.painted&&((this.director.active&&this.director.composition==='portrait')||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
     if(this.allies[0].equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)
     if(this.film)this.film.render(active)

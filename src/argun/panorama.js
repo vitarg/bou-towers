@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {daylight} from './light.js'
+import {stormAge} from '../passes/weather.js'
 import {t} from '../language.js'
 import {Portrait} from './portrait.js'
 import {Gallery} from './gallery.js'
-import {frameValley} from './framing.js'
+import {frameValley,lenses} from './framing.js'
 
 const {min,max}=Math
 const smooth=x=>x*x*(3-2*x)
@@ -18,6 +19,7 @@ export class Panorama {
     view.film.setLook(look)
     this.lens=new T.PerspectiveCamera(38,1,.12,240)
     this.phase=this.choice=0
+    this.shots=lenses(view.b.index)
     this.shot=0
     this.portrait=new Portrait(view)
     this.gallery=new Gallery(this)
@@ -35,6 +37,12 @@ export class Panorama {
     if(index!==3)v.film.setLook(index)
     this.saveLook?.(v.film.look,v.lowDetail)
   }
+  get composition(){
+    return this.shots[this.shot]
+  }
+  get adjustable(){
+    return this.composition==='field'||this.composition==='portrait'
+  }
   get hold(){
     return this.active&&this.photo&&this.view.b.state==='active'
   }
@@ -51,7 +59,7 @@ export class Panorama {
     this.photo=!first&&!won
     this.onResults=won
     this.victoryTime=0
-    this.shot=this.photo?3:0
+    this.shot=won?this.shots.indexOf('tower'):this.photo?this.shots.indexOf('field'):0
     this.previous=this.photo?{center:v.center.clone(),zoom:v.zoom,phase:this.phase,weather:v.options.weather}:null
     if(won){
       this.phase=1
@@ -67,10 +75,11 @@ export class Panorama {
   turn(dir) {
     if(this.onResults&&dir||this.exit)return
     this.gallery.dismiss()
-    this.shot=(this.shot+dir+5)%5
-    if(this.shot===4)this.portrait.reset()
+    const count=this.shots.length
+    this.shot=(this.shot+dir+count)%count
+    if(this.composition==='portrait')this.portrait.reset()
     this.gallery.refresh()
-    if(this.shot===3)this.view.move()
+    if(this.composition==='field')this.view.move()
     if(dir&&!reduced.matches)this.el.animate([{backgroundColor:'#09191be0'},{backgroundColor:'transparent'}],390)
   }
   setDay(index,keep=false){
@@ -86,8 +95,8 @@ export class Panorama {
       this.close()
       return show()
     }
-    if(!this.photo && this.shot!==3)this.view.reset()
-    if(this.photo||this.shot>=3||reduced.matches)return this.close()
+    if(!this.photo && this.composition!=='field')this.view.reset()
+    if(this.photo||this.adjustable||reduced.matches)return this.close()
     this.el.classList.add('flying')
     this.el.querySelector('#enter').blur()
     this.exit=performance.now()
@@ -123,11 +132,11 @@ export class Panorama {
     this.repaint=false
     if(this.capture||reduced.matches)this.phase=target
     if(this.onResults)this.victoryTime+=dt
-    if(this.shot===3){
+    if(this.composition==='field'){
       this.camera=v.camera
       return
     }
-    if(this.shot===4){
+    if(this.composition==='portrait'){
       this.camera=this.lens
       this.lens.near=.12
       this.focus=4.52
@@ -141,7 +150,13 @@ export class Panorama {
     this.focus=frameValley(v,cam,this.shot,this.onResults,p,motion)
   }
   light(time) {
-    this.view.heroRing.visible=!this.active
+    const v=this.view
+    v.heroRing.visible=!this.active
+    if(v.land.falls){
+      const age=this.flashAge=stormAge(time)
+      v.film.uniforms.airPulse.value=reduced.matches?0:
+        T.MathUtils.smoothstep(age,0,.32)*(1-T.MathUtils.smoothstep(age,.32,1.16))
+    }
     this.illuminate(time,this.phase)
   }
   requestStill(){
@@ -155,7 +170,7 @@ export class Panorama {
     const v=this.view,r=v.renderer
     const old=r.getPixelRatio()
     const scale=Math.min(3.2,2400/max(v.w,v.h),Math.sqrt(3340000/(v.w*v.h)))
-    const name='Argun-'+(v.b.index+1)+'-'+(this.shot+1)+'-'+['cinema','gouache','etching','light'][v.lowDetail?3:v.film.look]
+    const name=(v.b.index===1?'Twin-Passes-':'Argun-')+(v.b.index+1)+'-'+(this.shot+1)+'-'+['cinema','gouache','etching','light'][v.lowDetail?3:v.film.look]
     const succeed=blob=>{
       this.saving=false
       if(!blob){

@@ -10,7 +10,7 @@ const ridges = [
   [[-99,14],[-60,9],[-46,14],[-35,9],[-27,13.2],[-16,9.3],[-9,13.8],[-6,12.7],[-3,14.2],[2,11],[6,12],[11,9],[16,11],[23,9.5],[35,14],[48,9],[59,13],[71,9],[85,14],[99,8]]
 ]
 
-export function peaks(scene) {
+export function peaks(scene,passes=false) {
   const pos=[], data=[], faces=[]
   const {sin, abs, floor}=Math
   let seed=2178
@@ -26,8 +26,8 @@ export function peaks(scene) {
     return pos.length/3-1
   }
 
-  ridges.forEach((ridge,l)=>{
-    const rows=16, cols=l===2?444:364
+  function range(ridge,l,side=0){
+    const rows=side?9:16, cols=side?156:l===2?444:364
     const scale=1+l*.52
     let j=0
     for(let i=0;i<=cols;i++){
@@ -35,7 +35,7 @@ export function peaks(scene) {
       const x=ridge[0][0]*(1-u)+ridge.at(-1)[0]*u
       while(j+2<ridge.length && x>ridge[j+1][0]) j++
       const [x0,y0]=ridge[j], [x1,y1]=ridge[j+1]
-      const a=x/scale+18*l
+      const a=x/scale+18*l+side*29
       const crest=y0+(y1-y0)*(x-x0)/(x1-x0)
         +1.01*noise(a*1.1)+.44*noise(a*2.7)+.39*noise(a*5.2)+.18*(rand()-.5)
       const depth=-[22,38,65][l]+scale*(2.7*noise(a*.24)+1.6*noise(a*.71))
@@ -46,11 +46,20 @@ export function peaks(scene) {
         const eroded=.62*noise(a*1.47+.5*f)+.33*noise(a*3.2-.84*f)
         const Y=crest*(1-f)-f*3+.15*(rand()-.5)+eroded*(1.71+noise(f*3))
         const Z=depth+f*(10+l*3)+.37*(rand()-.5)+.68*noise(a*1.58+r*.14)+eroded*.64
-        const v=vertex(X,Y,Z,l)
+        const v=side?vertex(side*(11-Z),Y,side*X,l):vertex(X,Y,Z,l)
         if(i && r) faces.push(v-rows-2,v-rows-1,v,v,v-1,v-rows-2)
       }
     }
-  })
+  }
+  ridges.forEach((ridge,l)=>range(ridge,l))
+  const north=pos.length
+  // The phone camera turns west. Carry the skyline around the ends of the
+  // valley, leaving two saddles where the roads disappear into the mist.
+  if(passes)for(const side of [-1,1]){
+    range([[-32,9],[-21,10],[-13,6],[-9,5],[-5,2],[1,6],[3,5],[7,2],[10,4],[12,7],[15,5],[21,10],[34,7]],0,side)
+    range([[-45,11],[-29,8],[-22,13],[-12,8],[-6,9],[2,14],[6,11],[9,12],[13,9],[16,13],[25,8],[42,12]],1,side)
+    range([[-70,10],[-27,17],[-21,15],[-14,19],[-6,14],[-1,16],[5,11],[14,17],[20,12],[25,14],[35,9],[68,16]],2,side)
+  }
 
   // Small stands of distant firs on the lower slopes, in the same draw call.
   const n=pos.length
@@ -61,11 +70,12 @@ export function peaks(scene) {
     // Tapered boughs and uneven treelines at the lower snow line. The skirts
     // sink into the slope. The variation in coverage breaks up regular rows.
     const tip=(rand()-.5)*w*.36
+    const branch=(a,b,c)=>k<north?vertex(x+a,b,z+c,layer,1):vertex(x-c*Math.sign(x),b,z+a,layer,1)
     for(let j=0;j<5;j++) {
-      const t=vertex(x+tip*(1-j*.2),y+h*(1-j*.183),z+.025*j,layer,1)
+      const t=branch(tip*(1-j*.2),y+h*(1-j*.183),.025*j)
       const tier=w*(.4+j*.17), low=y+h*(.62-j*.207)
-      vertex(x-tier,low-.14*rand()*h,z+.032*j,layer,1)
-      vertex(x+tier,low-.14*rand()*h,z+.032*j,layer,1)
+      branch(-tier,low-.14*rand()*h,.032*j)
+      branch(tier,low-.14*rand()*h,.032*j)
       faces.push(t,t+1,t+2)
     }
   }

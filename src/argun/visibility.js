@@ -44,6 +44,8 @@ export function clipScenery(scene){
   const crags=clipLayer(scene.getObjectByName('ridges').geometry,160)
   // Include the maximum displacement of the standing waves.
   const water=clipLayer(scene.getObjectByName('rapids').geometry,144,.18)
+  const pool=scene.getObjectByName('plunge-pool')
+  const tributary=pool&&clipLayer(pool.geometry,128,.13)
   const frustum=new Frustum(),clip=new Matrix4(),previous=new Matrix4()
   scene.onBeforeRender=(renderer,scene,camera)=>{
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
@@ -53,5 +55,6 @@ export function clipScenery(scene){
     land(frustum)
     crags(frustum)
     water(frustum)
+    tributary?.(frustum)
   }
 }

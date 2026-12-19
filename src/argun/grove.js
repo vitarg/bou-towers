@@ -91,7 +91,14 @@ function specimen(gold,seed) {
 // Taper the trunk, main forks and exposed twigs. Small branchlets are part
 // of their spray. Trunk coordinates agree with the instanced crown models.
 function bough(layer,matrix,start,end,r,s) {
-  const transform=p=>new T.Vector3(...p).applyMatrix4(matrix).toArray()
+  const transform=p=>{
+    const point=new T.Vector3(...p).applyMatrix4(matrix).toArray()
+    if(layer.strata){
+      const m=matrix.elements
+      point.push(m[12],m[14],p[1]**2*m[5])
+    }
+    return point
+  }
   const a=[],b=[],n=r>.012?5:3
   const shade=brown.clone().multiplyScalar(.52),tip=brown.clone().multiplyScalar(1.33)
   for(let i=0;i<n;i++){
@@ -117,7 +124,7 @@ export function grove(parent,wood,points,index,map=sprays()){
   let seed=54765+index
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   for(const p of points) {
-    const variant=p.dye?(p.gold?7:3):(p.gold?5+floor(rand()*3):floor(rand()*5))
+    const variant=p.dye && index!==1?(p.gold?7:3):(p.gold?5+floor(rand()*3):floor(rand()*5))
     shapes[variant].trees.push(p)
   }
   for(const {geo,gold,trees,wood:limbs} of shapes){

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry,Float32BufferAttribute,Frustum,OrthographicCamera} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Frustum,Group,OrthographicCamera,MeshBasicMaterial} from 'three'
+import {WaterGrid} from '../src/argun/water-grid.js'
 import {clipLayer} from '../src/argun/visibility.js'
 
 function box(left,right){
@@ -38,4 +39,22 @@ test('У кромки кадра оставляем запас на волны �
   assert.deepEqual([...geometry.index.array.slice(0,3)],[6,7,8])
   clip(box(-4,4))
   assert.equal(geometry.drawRange.count,9)
+})
+
+test('Между струями водопада нет общих треугольников, даже при смене направления потока',()=>{
+  const strips=new WaterGrid(),scene=new Group()
+  const down=strips.strip(3)
+  for(const z of [-2,-1])for(const x of [0,1,2])down(x,0,z,0,0,0)
+  const across=strips.strip(2,true)
+  for(const x of [10,11])for(const z of [-2,-1])across(x,0,z,1,1,1)
+  strips.mesh(scene,new MeshBasicMaterial(),'water')
+  const {geometry}=scene.children[0]
+  assert.equal(geometry.attributes.position.count,10)
+  assert.equal(geometry.index.count,18)
+  for(let i=0;i<18;i++)assert.equal(geometry.index.array[i]<6,i<12)
+  for(let i=0;i<10;i++)assert.equal(geometry.attributes.normal.getY(i),1)
+  const clip=clipLayer(geometry,2)
+  clip(box(9,12))
+  assert.equal(geometry.drawRange.count,6)
+  assert.ok(geometry.index.array.slice(0,6).every(i=>i>=6))
 })

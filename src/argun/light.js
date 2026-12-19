@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {passSurface} from '../passes/brush.js'
 import {Film} from './film.js'
 import {Snowprints} from './traces.js'
 import {climateSurface,precipitation} from './seasons.js'
@@ -9,16 +10,21 @@ import {sky,swifts,smoke} from './air.js'
 
 const {min,max,sin,cos,PI}=Math
 const mix=T.MathUtils.lerp
+const palette=row=>row.map((v,i)=>[0,2,3,5,6,7].includes(i)?new T.Color(v):v)
 const keys=[
   // sun, intensity, sky bounce, earth bounce, diffuse, fog, sky at horizon / zenith, direction
   [0xffd99e,5.23,0xa3ceff,0xd3bdac,1.19,0x6a93aa,0xffbf7c,0x428db8,-23,14,-18],
   [0xfff0cc,2.52,0xc5eaff,0xf5c9a2,1.22,0x8fb2c9,0xfef1cc,0x3373b0,-11,32,8],
   [0xffab5b,4.35,0xa9c8fc,0xab7a66,1.15,0xab8985,0xffb365,0x545e95,27,12,3],
   [0xffa05f,2.14,0x89b6ff,0xa18296,1.61,0x887d9b,0xff9a70,0x142954,30,7,-11],
-].map(row=>row.map((v,i)=>[0,2,3,5,6,7].includes(i)?new T.Color(v):v))
+].map(palette)
+const passKeys=[
+  palette([0xffca7d,6.27,0x9bdcff,0xe6bfa3,1.55,0x507b89,0xe4b581,0x30718e,-23,18,-16]),
+  ...keys.slice(1),
+]
 
 // The same slow sweep of light crosses the road, cedar crowns and stone walls.
-function weather(group,clock,footsteps,prints,lamps){
+function weather(group,clock,footsteps,prints,lamps,passes){
   const done=new Set()
   group.traverse(o=>{
     const m=o.material
@@ -26,7 +32,7 @@ function weather(group,clock,footsteps,prints,lamps){
     done.add(m)
     const grass=o.name==='grass'||o.name==='flowers'
     const wind=grass||o.name==='boughs'
-    m.customProgramCacheKey=()=>o.name||'slopes'
+    m.customProgramCacheKey=()=>(passes?'pass-':'')+(o.name||'slopes')
     m.onBeforeCompile=shader=>{
       shader.uniforms.seconds=clock
       shader.uniforms.footsteps=footsteps
@@ -100,13 +106,14 @@ function weather(group,clock,footsteps,prints,lamps){
       }
       terrainSurface(shader,o.name)
       climateSurface(shader,o.name,prints)
+      if(passes)passSurface(shader,o.name)
       if(!['boughs','crags'].includes(o.name))lamps.illuminate(shader)
     }
     m.needsUpdate=true
   })
 }
 
-function leaves(scene) {
+function leaves(scene,passes) {
   const g=new T.OctahedronGeometry(1)
   g.scale(.035,.008,.075)
   const mesh=new T.InstancedMesh(g,new T.MeshLambertMaterial(),106)
@@ -119,9 +126,9 @@ function leaves(scene) {
   })
   mesh.frustumCulled=false
   scene.add(mesh)
-  return (time,snow)=>{
-    mesh.visible=!snow
-    if(snow)return
+  return (time,snow,rain)=>{
+    mesh.visible=!snow && !(passes&&rain)
+    if(!mesh.visible)return
     for(let i=0;i<mesh.count;i++){
       const [x,z,start,rate,k]=trajectories[i]
       const s=(time*rate+start)%10
@@ -138,7 +145,9 @@ function leaves(scene) {
 
 export function daylight(view) {
   const {scene,sun}=view, hemisphere=scene.children.find(o=>o.isHemisphereLight)
-  const skyUniforms=sky(scene),range=peaks(scene),fall=leaves(scene),wisps=smoke(scene)
+  const passes=view.b.index===1
+  const light=passes?passKeys:keys
+  const skyUniforms=sky(scene),range=peaks(scene,passes),fall=leaves(scene,passes),wisps=smoke(scene)
   const flock=swifts(scene),showers=precipitation(scene)
   const overcast=new T.Color(0xacc6df),ice=new T.Color(0xa6cfff),silver=new T.Color(0xb6cadd)
   clipScenery(scene)
@@ -158,7 +167,7 @@ export function daylight(view) {
     paint.climate.value.set(rain,snow)
     if(view.land!==last) {
       last=view.land
-      weather(last.scene,clock,footsteps,prints,last.lamps)
+      weather(last.scene,clock,footsteps,prints,last.lamps,passes)
     }
     last.wake.update(view.allies,view.b.hero)
     if(snow)prints.update(view,time)
@@ -168,7 +177,7 @@ export function daylight(view) {
       footsteps.value[i].set(point?.x??0,point?.z??0,point?1:0)
     }
     const p=max(0,min(3,phase*3)),i=min(2,Math.floor(p)),k=p-i
-    const a=keys[i],b=keys[i+1]
+    const a=light[i],b=light[i+1]
     const dye=(target,j)=>target.copy(a[j]).lerp(b[j],k)
     const value=j=>mix(a[j],b[j],k)
     if(previous!==p || season!==choice) {
@@ -187,8 +196,8 @@ export function daylight(view) {
       bounce.intensity=mix(.54,.18,phase)
       view.renderer.shadowMap.needsUpdate=true
       if(rain||snow){
-        sun.intensity*=rain ? .64 : .74
-        sun.color.lerp(overcast,rain ? .38 : .13)
+        sun.intensity*=rain ? passes?.83:.64 : .74
+        sun.color.lerp(overcast,rain ? passes?.16:.38 : .13)
         hemisphere.color.lerp(ice,rain ? .41 : .61)
         hemisphere.groundColor.lerp(silver,rain ? .26 : .47)
         scene.fog.color.lerp(overcast,rain ? .43 : .24)
@@ -200,7 +209,7 @@ export function daylight(view) {
     const dusk=T.MathUtils.smoothstep(phase,.56,.99)
     clock.value=paint.breeze.value=time
     range(time,dusk,phase)
-    fall(time,snow)
+    fall(time,snow,rain)
     const firstWave=view.b.wave===0 && view.b.state==='active'
     flock(rain,firstWave?time-view.b.started-2.67:0)
     showers(view,rain,snow)

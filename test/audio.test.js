@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GameAudio } from '../src/audio.js'
+import { stormAge } from '../src/passes/weather.js'
 
 test('Быстрый выстрел после улучшения слышен один раз, даже если прошлый ещё звучит', () => {
   for (const name of ['rifle','cannon','blast']) {
@@ -55,4 +56,98 @@ test('Слышно, на каком берегу река, и смена рак�
   sound.classic()
   assert.equal(level.calls.length,4)
   assert.ok([...left.calls,...right.calls].every(([x])=>Math.abs(x)<=1))
+})
+
+test('Разные покрытия на мостах звучат отдельно и молчат при паузе',()=>{
+  const sound=new GameAudio()
+  sound.ctx={currentTime:3}
+  const strokes=[]
+  sound.pan=(_,side)=>side
+  sound.layer=(side,_,type,hz)=>strokes.push({side,type,hz})
+  sound.play('hoof-wood',-.8)
+  const wood=strokes.splice(0)
+  assert.ok(wood.length>0&&wood.every(s=>s.side<0))
+  sound.play('hoof-stone',.7)
+  const stone=strokes.splice(0)
+  assert.ok(stone.length>0&&stone.every(s=>s.side>0))
+  assert.ok(Math.max(...stone.map(s=>s.hz))>Math.max(...wood.map(s=>s.hz)))
+  sound.play('hoof-stone')
+  sound.play('hoof-wood')
+  sound.ctx.currentTime+=.15
+  sound.paused=true
+  sound.play('hoof-stone')
+  sound.play('hoof-earth')
+  assert.equal(strokes.length,0)
+})
+
+test('У водопада шум нарастает, при выходе из ущелья шум и гром затихают',()=>{
+  const sound=new GameAudio()
+  sound.ctx={currentTime:0}
+  const param=()=>({calls:[],setTargetAtTime(v){this.calls.push(v)}})
+  sound.gain=()=>({gain:param()})
+  sound.pan=()=>({pan:param()})
+  sound.filter=()=>({})
+  let loops=0
+  sound.noise=()=>({start(){loops++}})
+  sound.weather=1
+  sound.setFalls(40,.78)
+  const count=loops
+  sound.setFalls(7.5,-.4)
+  sound.setFalls(7.501,-.401)
+  const levels=sound.falls.gain.calls
+  assert.ok(count>0 && count===loops)
+  assert.ok(levels[1]>levels[0]&&levels[0]>0)
+  assert.equal(levels.length,2)
+  assert.ok(sound.plunge.pan.calls[0]>0 && sound.plunge.pan.calls[1]<0)
+  assert.equal(sound.thundering,true)
+  sound.weather=0
+  sound.setFalls(7.5,-.4)
+  assert.equal(sound.thundering,false)
+  assert.equal(sound.storm.gain.calls.at(-1),0)
+  sound.setFalls()
+  assert.equal(levels.at(-1),0)
+})
+
+test('Гром приходит после зарницы один раз, с паузой и сменой погоды',()=>{
+  const sound=new GameAudio()
+  const envelope={setTargetAtTime(){}}
+  sound.ctx={currentTime:0}
+  sound.falls=sound.storm={gain:envelope}
+  sound.plunge={pan:envelope}
+  sound.pan=()=>({})
+  const rolls=[]
+  sound.layer=(_,when)=>rolls.push(when)
+  const frame=(time,weather=1)=>{
+    sound.weather=weather
+    sound.ctx.currentTime=time
+    sound.setFalls(30,0,stormAge(time))
+  }
+  const flashes=[]
+  for(let i=1;i<3200;i++){
+    const t=i/10
+    if(stormAge(t)>=0 && stormAge(t-.1)<0)flashes.push(t)
+  }
+  assert.ok(flashes.length>8)
+  const [first,second,third,fourth]=flashes
+  frame(first)
+  frame(first+2.6)
+  assert.equal(rolls.length,0)
+  frame(first+2.9)
+  frame(first+2.9)
+  frame(first+3.1)
+  assert.equal(rolls.length,4)
+  assert.equal(rolls[0],first+2.9)
+  frame(second)
+  frame(second+1,0)
+  frame(second+2)
+  frame(second+3)
+  frame(third)
+  sound.paused=true
+  frame(third+3)
+  sound.paused=false
+  frame(third+3)
+  assert.equal(rolls.length,4)
+  frame(fourth)
+  frame(fourth+2.9)
+  assert.equal(rolls.length,8)
 })

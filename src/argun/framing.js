@@ -3,12 +3,16 @@ import {MathUtils,Vector3} from 'three'
 const {sin,cos,min,max}=Math
 const mix=MathUtils.lerp
 const point=new Vector3()
+const argun=['tower','bridge','valley','field','portrait']
+const twin=['crossings','stone','ford','falls','tower','passes','field','portrait']
+export const lenses=index=>index===1?twin:argun
+
 function shotAt(view,shot,won,byWater){
   const [vx,vz]=view.b.map.village
   const side=Math.sign(vx)
   if(byWater)return [[-12.05,1.56,.08],[-12.4,.74,-5.7],44]
-  if(shot===1)return [[-10.1,2.15,1.3],[-13.65,.85,-6],44]
-  if(shot===2)return [[-1.6*side,10.6,23.5],[.6*side,2.1,-3.6],39]
+  if(shot==='bridge')return [[-10.1,2.15,1.3],[-13.65,.85,-6],44]
+  if(shot==='valley'||shot==='passes')return [[-1.6*side,10.6,23.5],[.6*side,2.1,-3.6],39]
   const close=won||view.b.pads.some(p=>p.tower&&Math.abs(p.x-vx)<5.4)
   if(close)return [[vx-6.5*side,4.7,vz+8.8],[vx-2.83*side,2.38,vz],50]
   return [[vx-8.3*side,4.35,vz+14.1],[vx-4*side,2.52,vz],38]
@@ -16,17 +20,65 @@ function shotAt(view,shot,won,byWater){
 
 // p=0 at the village, bridge or overlook. At p=1 the projected image
 // must match the game camera, including the safe areas on a phone.
-export function frameValley(v,cam,shot,won,p,q){
-  // A tower on the bank cuts across the near end of the bridge. Stand
-  // downstream in that case, with a higher eye for a vertical screen.
-  const byWater=shot===1 && !!v.b.pads[0].tower
-  const [[x,y,z],[tx,ty,tz],fov]=shotAt(v,shot,won,byWater)
+export function frameValley(v,cam,index,won,p,q){
+  const shot=won?'tower':lenses(v.b.index)[index]
   const narrow=max(0,min(1,(1.4-v.w/v.h)*1.3))
+  const wide=shot==='valley'||shot==='passes'
+  const preset=passViews[passAngle(v,shot,won)]
+  const {fov,focus}=preset
+    ?passShot(preset,cam,narrow,q)
+    :valleyShot(v,cam,shot,won,narrow,q)
+  // At the ford rise above the bank before drawing back through the
+  // trees. The radius and the depth of field follow the same curve.
+  const lift=shot==='crossings'||shot==='ford'?p*(1-p)**4:0
+  const travel=p-lift
+  if(v.b.index===1)orbit(v,cam,p,focus,travel)
+  else {
+    if(!v.vertical)cam.lookAt(point)
+    cam.position.lerp(v.camera.position,p)
+    cam.position.y+=sin(p*Math.PI)*4
+    // In portrait the field is turned by 90 degrees. Track the subject
+    // on the ground through the turn so the horizon doesn't roll.
+    if(v.vertical)cam.lookAt(point.lerp(v.center,p*(.43+.57*p)))
+    else cam.quaternion.slerp(v.camera.quaternion,p)
+  }
+  cam.aspect=v.w/v.h
+  cam.fov=mix(fov,v.camera.fov,p)
+  cam.near=mix(.12,v.camera.near,p)
+  cam.updateProjectionMatrix()
+  if(p&&v.compact){
+    const from=v.camera.projectionMatrix.elements
+    cam.projectionMatrix.elements[8]=from[8]*p
+    cam.projectionMatrix.elements[9]=from[9]*p
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+  }
+  v.scene.fog.near=mix(wide?24:11,v.distance+(v.vertical?6:1),p)
+  v.scene.fog.far=mix(89,v.distance+(v.vertical?26:21),p)
+  return mix(focus,v.distance,travel)
+}
+
+// Pull back from the light on the ford in an arc. Moving in a straight line
+// on a phone swung the camera through most of its turn in the first few frames.
+const offset=new Vector3()
+function orbit(v,cam,p,focus,travel){
+  offset.subVectors(cam.position,point).normalize()
+  const yaw=Math.atan2(offset.x,offset.z),pitch=Math.asin(offset.y)
+  point.copy(cam.position).addScaledVector(offset,-focus).lerp(v.center,travel)
+  offset.subVectors(v.camera.position,v.center).normalize()
+  const heading=mix(yaw,Math.atan2(offset.x,offset.z),travel)
+  const angle=mix(pitch,Math.asin(offset.y),p)+sin(p*Math.PI)*.145+1.25*(p-travel)
+  offset.set(sin(heading)*cos(angle),sin(angle),cos(heading)*cos(angle))
+  cam.position.copy(point).addScaledVector(offset,mix(focus,v.distance,travel))
+  cam.lookAt(point)
+}
+
+function valleyShot(v,cam,shot,won,narrow,q){
+  // When the river bank is occupied by a tower, stand downstream.
+  const byWater=shot==='bridge' && !!v.b.pads[0].tower
+  const [[x,y,z],[tx,ty,tz],fov]=shotAt(v,shot,won,byWater)
   const side=Math.sign(v.b.map.village[0])
-  // A tall viewport needs its own sight line through the pass. Moving the
-  // eye, not just widening the lens, keeps the sunrise beside the tower.
-  const porch=shot===0 && fov===38 ? narrow : 0
-  const shift=shot===0?(fov===50?2.36:3.06):shot===1?1.7:0
+  const porch=shot==='tower' && fov===38 ? narrow : 0
+  const shift=shot==='tower'?(fov===50?2.36:3.06):shot==='bridge'?1.7:0
   if(byWater){
     const wide=max(0,min(1.38,(v.w/v.h-1.63)*2))
     point.set(tx+.17*narrow-wide,ty-.31*narrow,tz)
@@ -36,24 +88,51 @@ export function frameValley(v,cam,shot,won,p,q){
     cam.position.set(x+porch*3.61+sin(q)*(.83-.44*porch),
       y+porch*.49+sin(q*1.7)*.14,z+porch*1.43+cos(q)*.4)
   }
-  if(!v.vertical)cam.lookAt(point)
-  cam.position.lerp(v.camera.position,p)
-  cam.position.y+=sin(p*Math.PI)*4
-  // In portrait the field is turned by 90 degrees. Track the subject
-  // on the ground through the turn so the horizon doesn't roll.
-  if(v.vertical)cam.lookAt(point.lerp(v.center,p*(.43+.57*p)))
-  else cam.quaternion.slerp(v.camera.quaternion,p)
-  cam.aspect=v.w/v.h
-  cam.fov=mix(fov+14*narrow+8*porch,v.camera.fov,p)
-  cam.near=mix(.12,v.camera.near,p)
-  cam.updateProjectionMatrix()
-  if(p&&v.compact){
-    const from=v.camera.projectionMatrix.elements
-    cam.projectionMatrix.elements[8]=from[8]*p
-    cam.projectionMatrix.elements[9]=from[9]*p
-    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
-  }
-  v.scene.fog.near=mix(shot===2?24:11,v.distance+(v.vertical?6:1),p)
-  v.scene.fog.far=mix(89,v.distance+(v.vertical?26:21),p)
-  return mix(byWater?6.25+narrow:[14.9,7.36,26.8][shot],v.distance,p)
+  const focus=byWater?6.25+narrow:shot==='bridge'?7.36:shot==='tower'?14.9:26.8
+  return {fov:fov+14*narrow+8*porch,focus}
+}
+
+// Move past the flags of the neighbouring towers on a developed field.
+function passAngle(v,shot,won){
+  if(v.b.index!==1)return shot
+  const pads=v.b.pads
+  if(shot==='tower'&&(won||pads[7].tower||pads[8].tower))return 'courtyard'
+  if(shot==='falls'&&(pads[1].tower||pads[4].tower))return 'ledge'
+  return shot
+}
+
+// Eye, aiming point and vertical field of view, in landscape and portrait.
+// The close cameras stay on the water side of every possible building.
+const passViews={
+  crossings:[
+    [-11.31,1.98,11.76, -10.52,1.87,5.55,41],
+    [-10.81,2.77,12.58, -9.57,.02,5.55,70],11.91,
+  ],
+  stone:[
+    [-11.26,.69,-.45, -12.02,.76,-6.47,38],
+    [-11.65,1.41,1.14, -12.03,.34,-6.47,65],6.35,
+  ],
+  ford:[
+    [-9.24,1.65,10.74, -9.93,.89,5.33,43],
+    [-10.48,2.48,12.23, -9.85,.56,5.42,70],5.78,
+  ],
+  courtyard:[
+    [7.13,4.35,.22, 10.73,2.81,-4.2,68],
+    [6.73,4.28,.2, 12.29,2.06,-4.41,80],6.09,
+  ],
+  ledge:[
+    [-1.96,4.42,-4.37, -2.25,2.58,-9.65,84],
+    [-1.85,3.87,-3.93, -2.06,2.41,-9.88,82],5.62,
+  ],
+  falls:[
+    [-1.85,3.21,-2.51, -2.15,2.58,-9.62,66],
+    [-1.83,2.82,-.82, -2.06,2.46,-10,61],7.65,
+  ],
+}
+
+function passShot([land,portrait,focus],cam,narrow,q){
+  const at=i=>mix(land[i],portrait[i],narrow)
+  cam.position.set(at(0)+sin(q)*.24,at(1)+sin(q*1.7)*.11,at(2)+cos(q)*.16)
+  point.set(at(3),at(4),at(5))
+  return {fov:at(6),focus:focus+narrow}
 }

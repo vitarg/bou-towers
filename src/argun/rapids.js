@@ -53,7 +53,7 @@ const shoals=/*glsl*/`
 
 // The water moves along the centre line of the channel. The angle of
 // the two trails depends on the current relative to the walker's boots.
-export function wakes(riverX,waterY){
+export function wakes(riverX,waterY,branch){
   const count={value:0},trails={value:Array.from({length:4},()=>new T.Vector4())}
   return {
     count,trails,
@@ -64,14 +64,42 @@ export function wakes(riverX,waterY){
         const depth=Math.min(1,(waterY-y)/.28)
         if(depth<=0||count.value>=trails.value.length)continue
         const speed=ally===allies[0]?hero.speed:0
-        const vx=1.55*(riverX(z+.16)-riverX(z-.16))/.32-Math.sin(hero.yaw)*speed
-        const vz=1.55-Math.cos(hero.yaw)*speed
+        const flow=branch?.(x,z)
+        const vx=(flow?.[0]??1.55*(riverX(z+.16)-riverX(z-.16))/.32)-Math.sin(hero.yaw)*speed
+        const vz=(flow?.[1]??1.55)-Math.cos(hero.yaw)*speed
         const strength=depth*(.72+Math.min(.73,speed*.12))/Math.max(.15,Math.hypot(vx,vz))
         trails.value[count.value++].set(x,z,vx*strength,vz*strength)
       }
     },
   }
 }
+
+// Use the same bow wave and divergent trail on both sides of the confluence.
+export const disturbance=/* glsl */`
+uniform int trailCount;
+uniform vec4 trails[4];
+vec2 disturb(vec2 place,vec3 grain,vec3 curl,float lace,float slip,inout float froth){
+  vec2 deflection=vec2(0.);
+  for(int i=0;i<4;i++){
+    if(i>=trailCount)break;
+    vec2 hop=place-trails[i].xy;
+    if(dot(hop,hop)>3.)continue;
+    float strength=length(trails[i].zw);
+    vec2 downstream=trails[i].zw/max(.001,strength);
+    vec2 across=vec2(downstream.y,-downstream.x);
+    float along=dot(hop,downstream);
+    float side=dot(hop,across);
+    float width=.108+max(0.,along)*.268;
+    float peak=abs(side)+.055*grain.g-width;
+    float tail=smoothstep(-.07,.06,along)*(1.-smoothstep(.17,.55+.68*strength,along));
+    float spray=1.-smoothstep(.017,.121,abs(peak));
+    float bow=1.-smoothstep(.027,.118,abs(length(hop)-.157+.06*curl.g));
+    float rim=(.65*bow+tail*spray)*strength;
+    froth=clamp(froth+rim*(.52+.48*lace+.6*slip+.47*grain.r),0.,1.);
+    deflection+=across*sign(side)*rim*.51;
+  }
+  return deflection;
+}`
 
 const surface=/* glsl */`
   float t=riverTime;
@@ -123,30 +151,14 @@ const surface=/* glsl */`
   froth=min(1.,froth+.47*fillet);
   channel*=1.-.49*shore;
 
-  vec2 deflection=vec2(0.);
-  for(int i=0;i<4;i++){
-    if(i>=trailCount)break;
-    vec2 hop=world.xz-trails[i].xy;
-    if(dot(hop,hop)>3.)continue;
-    float strength=length(trails[i].zw);
-    vec2 downstream=trails[i].zw/max(.001,strength);
-    vec2 across=vec2(downstream.y,-downstream.x);
-    float along=dot(hop,downstream);
-    float side=dot(hop,across);
-    float width=.108+max(0.,along)*.268;
-    float peak=abs(side)+.055*grain.g-width;
-    float tail=smoothstep(-.07,.06,along)*(1.-smoothstep(.17,.55+.68*strength,along));
-    float spray=1.-smoothstep(.017,.121,abs(peak));
-    float bow=1.-smoothstep(.027,.118,abs(length(hop)-.157+.06*curl.g));
-    float rim=(.65*bow+tail*spray)*strength;
-    froth=clamp(froth+rim*(.52+.48*lace+.6*slip+.47*grain.r),0.,1.);
-    deflection+=across*sign(side)*rim*.51;
-  }
+  vec2 deflection=disturb(world.xz,grain,curl,lace,slip,froth);
   diffuseColor.rgb=mix(channel,vec3(.84,.98,1.),froth);
 `
 
 export function rapids(settings,clock,lamps,wake){
   const mat=new T.MeshPhongMaterial({...settings,shininess:53,specular:0x152226})
+  const lampsAtSpans=lamps.bridge.length
+  mat.customProgramCacheKey=()=>'rapids-'+lampsAtSpans
   const filaments=cells()
   mat.addEventListener('dispose',()=>filaments.dispose())
   mat.onBeforeCompile=shader=>{
@@ -166,9 +178,8 @@ export function rapids(settings,clock,lamps,wake){
         varying vec3 world;
         uniform sampler2D field,filaments;
         uniform float riverTime,sunHeight,lampPower;
-        uniform vec3 bridgeLights[2];
-        uniform int trailCount;
-        uniform vec4 trails[4];
+        uniform vec3 bridgeLights[${lampsAtSpans}];
+        ${disturbance}
       `+shader.fragmentShader
       .replace('#include <color_fragment>',surface)
       .replace('#include <normal_fragment_begin>',`
@@ -187,9 +198,9 @@ export function rapids(settings,clock,lamps,wake){
         outgoingLight+=mix(vec3(.18,.22,.24)*froth,vec3(.49,.72,.74),glimmer*rapid*.24)*(1.-.41*sunHeight);
         // Break the lights at both ends of the bridge into small rippling
         // highlights, using the same moving normal as the reflected sky.
-        if(lampPower>0. && abs(world.z+6.)<5.){
+        if(lampPower>0. && ${lampsAtSpans>2?'abs(abs(world.z)-6.)<5.':'abs(world.z+6.)<5.'}){
           vec3 reflected=reflect(normalize(world-cameraPosition),up);
-          for(int k=0;k<2;k++){
+          for(int k=0;k<${lampsAtSpans};k++){
             vec3 delta=bridgeLights[k]-world;
             float d=dot(delta,delta);
             float falloff=(1.-smoothstep(2.,16.,d))/(1.+d);

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import {PerspectiveCamera, Vector3} from 'three'
 import {Battle} from '../src/battle.js'
 import {View} from '../src/view.js'
-import {frameValley} from '../src/argun/framing.js'
+import {frameValley,lenses} from '../src/argun/framing.js'
 
-function setup(w,h){
+function setup(w,h,index=0){
   const v=Object.assign(Object.create(View.prototype),{
-    w,h,b:new Battle(0),compact:w<960,vertical:w<h,painted:true,
+    w,h,b:new Battle(index),compact:w<960,vertical:w<h,painted:true,
     camera:new PerspectiveCamera(34,w/h,.2,240),
     distance:h>w?75:40.5,center:new Vector3(0,0,-.45),zoom:1,
     scene:{fog:{}},hud:{classList:{toggle(){}}},
@@ -18,9 +18,10 @@ function setup(w,h){
 }
 
 test('Пролёт и возвращение к аулу стыкуются с игровой камерой без сдвига кадра',()=>{
-  for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568]]){
-    const v=setup(w,h),lens=new PerspectiveCamera(38,1,.12,240)
-    for(const shot of [0,1,2]){
+  for(const index of [0,1])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
+    const v=setup(w,h,index),lens=new PerspectiveCamera(38,1,.12,240)
+    for(const [shot,name] of lenses(index).entries()){
+      if(name==='field'||name==='portrait')continue
       for(const win of [false,true]){
         const focus=frameValley(v,lens,shot,win,1,3)
         assert.equal(focus,v.distance)
@@ -63,6 +64,54 @@ test('Когда берег занят башней, обе опоры мост�
           const p=new Vector3(x,y,z).project(lens)
           assert.ok(Math.abs(p.x)<.98 && Math.abs(p.y)<.98 && p.z<1)
         }
+      }
+    }
+  }
+})
+
+test('Оба моста и каскад остаются в кадре при переходе из заставки к бою',()=>{
+  const sizes=[[1440,900],[390,844],[412,915],[768,1024],[320,720],[844,390],[2560,1080]]
+  for(const [w,h] of sizes){
+    const v=setup(w,h,1),lens=new PerspectiveCamera(38,1,.12,240)
+    const [vx,vz]=v.b.map.village
+    assert.ok(v.b.build(1,'cannon'))
+    assert.ok(v.b.build(4,'rifle'))
+    assert.ok(v.b.build(7,'archer'))
+    const subjects={
+      crossings:[[-12.05,.32,-6.58],[-9.92,.36,5.29],[-2.08,3.8,-10.65]],
+      stone:[[-13.76,.74,-7.52],[-10.75,.74,-5.39],[-12.05,-.38,-5.5]],
+      ford:[[-8.01,.75,5.7],[-12.01,.76,4.90],[-9.92,-.38,6.23]],
+      falls:[[-3.54,4.12,-10.57],[-.65,2.1,-9.6],[-2.45,-.58,-7.81]],
+      tower:[[vx,2.4,vz]],
+    }
+    for(const [name,targets] of Object.entries(subjects)){
+      const shot=lenses(1).indexOf(name),won=name==='tower'
+      const steps=won||name==='crossings'?48:0
+      for(const q of [0,1.57,3.14,4.71])for(let i=0;i<=steps;i++){
+        frameValley(v,lens,shot,won,i/48,q)
+        lens.updateMatrixWorld()
+        assert.ok(Math.abs(lens.matrixWorld.elements[1])<1e-6)
+        for(const target of targets){
+          const p=new Vector3(...target).project(lens)
+          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1&&p.z<1,`${name} ${w}×${h}, t=${i/48}, ${p.toArray()}`)
+        }
+      }
+    }
+  }
+})
+
+test('При взлёте от Брода камера проходит выше скалы и трёх елей на ближнем берегу',()=>{
+  const lens=new PerspectiveCamera(38,1,.12,240)
+  for(const [w,h] of [[1440,900],[390,844],[768,1024],[320,727],[844,390]]){
+    const v=setup(w,h,1)
+    for(const shot of ['crossings','ford']){
+      const index=lenses(1).indexOf(shot)
+      for(const q of [0,1.57,3.14,4.71])for(let i=0;i<=80;i++){
+        frameValley(v,lens,index,false,i/240,q)
+        const {x,y,z}=lens.position
+        const camera=`${shot} ${w}×${h}, t=${i/240}`
+        if(z>13.3 && x> -11.5 && x< -10.12)assert.ok(y>3,`rock: ${camera}`)
+        if(z>14.48 && x> -11.93 && x< -9.2)assert.ok(y>4.8,`trees: ${camera}`)
       }
     }
   }

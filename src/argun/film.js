@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {gorgeAir,clearing} from '../passes/weather.js'
 import {paint} from './surfaces.js'
 import {illustration} from './illustration.js'
 
@@ -16,7 +17,7 @@ const common=/*glsl*/`
   uniform mat4 unproject;
   uniform vec3 eye;
   uniform vec2 texel,smallTexel,planes;
-  uniform float seconds,phase;
+  uniform float seconds,phase,airPulse;
   uniform int economy;
   uniform vec2 climate;
   vec3 worldPosition(vec2 uv) {
@@ -75,6 +76,9 @@ const radiance=common+/*glsl*/`
         float steam=smoothstep(-.35,.27,eddies.r+.51*eddies.g+.3*eddies.b);
         pool+=extent*layer*(.16+.84*steam)*(.66+.34*illumination)*dt;
       }
+      #ifdef TWIN_PASSES
+        ${gorgeAir}
+      #endif
       point+=offset;
       projected+=stepSun;
     }
@@ -188,7 +192,11 @@ const printing=common+/*glsl*/`
     if(ambient>0.)ambient*=shelter(z);
     color*=vec3(1.)-ambient*occlusion*vec3(.76,.71,.62);
     float sunset=smoothstep(.49,.87,phase), dusk=smoothstep(.7,1.,phase);
-    float dawn=(1.-smoothstep(.026,.37,phase))*(1.-climate.x*.94-climate.y*.42);
+    #ifdef TWIN_PASSES
+      float dawn=(1.-smoothstep(.026,.42,phase))*(1.-climate.x*.19-climate.y*.44);
+    #else
+      float dawn=(1.-smoothstep(.026,.37,phase))*(1.-climate.x*.94-climate.y*.42);
+    #endif
     vec2 farSide=vec2(-world.x,-world.z);
     float side=smoothstep(6.,19.,farSide.x)*smoothstep(3.,16.,farSide.y);
     float mountains=smoothstep(6.,16.,farSide.y);
@@ -213,6 +221,9 @@ const printing=common+/*glsl*/`
     color*=mix(vec3(1.),vec3(.397,.525,.69),clearing*canopy);
     // Keep detail along the route in the last wave, especially in rain.
     color*=1.+vec3(.86,1.,1.16)*dusk*(.235+.22*climate.x-.14*climate.y)*clearing*floorMask;
+    #ifdef TWIN_PASSES
+      ${clearing}
+    #else
     float lightwell=smoothstep(1.43,8.35,-world.z)*smoothstep(6.6,14.4,-world.x);
     float amber=dawn*clearing*lightwell*(1.-smoothstep(12.,18.,-world.z))*(.5+.5*fringe);
     color*=1.+vec3(.51,.37,.163)*amber;
@@ -220,6 +231,7 @@ const printing=common+/*glsl*/`
     float hollow=smoothstep(7.,15.,-world.z)*smoothstep(6.,13.,world.y-world.z*.58);
     float blue=(1.-smoothstep(2.2,7.3,abs(world.x+9.)))*hollow;
     color=mix(color,vec3(.17,.359,.458),clearing*blue*(1.-dusk)*.214);
+    #endif
     vec2 q=uv0-.5;
     float v=smoothstep(.123,.512,dot(q,q));
     color*=1.-.47*v;
@@ -268,9 +280,10 @@ export class Film {
       texel:{value:new T.Vector2()},smallTexel:{value:new T.Vector2()},
       axis:{value:new T.Vector2()},planes:{value:new T.Vector2()},
       economy:{value:0},pigment:{value:0},portrait:{value:0},focus:{value:40},
-      pixels:{value:1},phase:{value:0},
+      pixels:{value:1},phase:{value:0},airPulse:{value:0},
     }
-    const program=fragmentShader=>new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,
+    const defines=view.b.index===1?{TWIN_PASSES:1}:{}
+    const program=fragmentShader=>new T.ShaderMaterial({defines,uniforms,vertexShader,fragmentShader,
       depthWrite:false,depthTest:false,blending:T.NoBlending,toneMapped:false})
     this.scatter=program(radiance)
     this.blur=program(diffuse)
@@ -335,7 +348,7 @@ export class Film {
     r.render(view.scene,camera)
     u.phase.value=view.director.phase
     u.pixels.value=camera.projectionMatrix.elements[5]*y*.5
-    u.portrait.value=Number(camera!==view.camera&&view.director.shot===4)
+    u.portrait.value=Number(camera!==view.camera&&view.director.composition==='portrait')
     u.focus.value=camera===view.camera?view.distance/view.zoom:view.director.focus
     u.planes.value.set(camera.near,camera.far)
     u.eye.value.copy(camera.position)

@@ -68,7 +68,11 @@ export function outcrops(layer,{height,bank,roadDistance,padDist,vd,ao,index,rx}
   }
   // The river carves the gap between the two spurs. Stepped sets of
   // exposed blocks keep the shape from reading as a single upright wall.
-  const spurs=[
+  const spurs=index===1?[
+    [-20.86,-14.5,4.35,6.41],[-16.65,-13.1,2.38,4.5],
+    [-8.85,-15.1,3.54,3.51],[6.72,-15.2,4.4,6.9],
+    [11.77,-15.38,3.22,3.26],[19.4,-12.56,4.9,5.32],
+  ]:[
     [-19.9,-13.6,4.7,4.1],[-14.8,-13.1,2.21,3.32],
     [-3.9,-15.1,3.02,2.51],[1.2,-13.8,4.1,3.79],[6.6,-14.9,3.4,2.6],
     [11.8,-14.2,3.1,2.26],[18.7,-13.5,2.63,3.11],

@@ -77,3 +77,22 @@ test('При смене освещения всадники сохраняют �
   assert.equal(people.children.length,normal.length)
   for (const [i,mesh] of people.children.entries()) assert.equal(mesh.material,normal[i])
 })
+
+test('Стук копыт следует за четырьмя ногами и не повторяется на паузе',()=>{
+  for(const kind of ['cavalry','officer'])for(const fps of [30,60,120]){
+    const rider=createUnit(kind,2)
+    const landings=[]
+    const speed=2.39
+    for(let i=0;i<=fps;i++){
+      const landing=rider.animate(i/fps,speed)
+      if(landing!==undefined)landings.push(landing)
+      assert.equal(rider.animate(i/fps,speed),undefined)
+    }
+    assert.equal(landings.length,4)
+    assert.equal(landings.filter(z=>z>.4).length,2)
+    for(let i=1;i<=fps;i++)assert.equal(rider.animate(1+i/fps,speed,0,.7),undefined)
+  }
+  const infantry=createUnit('infantry')
+  infantry.animate(0,1.25)
+  assert.equal(infantry.animate(.7,1.25),undefined)
+})

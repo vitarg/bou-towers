@@ -332,7 +332,7 @@ function cavalry(parent, kind) {
     p.taper(gold,[0,-.592,0],.337,.331,.031,.189,8);
     p.link(red,[-.124,0,0],[.124,0,0],.062);
   });
-  return (phase, movement, hit, death) => {
+  return (phase, movement, hit, death, advance) => {
     const nod = Math.sin(phase), bounce = .041*nod*movement - .22*death;
     horse.position.y = .72 + bounce;
     neck.rotation.x = .106*nod*movement - .26*hit + .57*death;
@@ -342,14 +342,19 @@ function cavalry(parent, kind) {
     cap.rotation.x = .046*nod;
     sword.rotation.x = .46 + .25*Math.sin(phase+.85) + .43*hit;
     if (cape) cape.rotation.x = 1.17+.12*Math.sin(phase-.61);
+    let landing;
     for (const {front,side,upper,lower} of legs) {
       // Stagger the pairs so the hind legs push off before the forelegs land.
       const t = (phase/tau + (front ? .48 : 0) + (side < 0 ? .127 : 0)) % 1;
+      // At wrap-around this foot has just come down. Return its position
+      // along the road so the sound changes on the first plank or stone.
+      if ((t+1e-8)%1 < advance && !death) landing = (front ? .39 : -.39) + .381*movement;
       const reach = .381*movement*Math.cos(t*tau);
       const lift = .224*movement*Math.max(0,-Math.sin(t*tau));
       upper.position.y = .697 + bounce;
       stride(upper,lower,.332,.321,upper.position.y-.039-lift,reach+(front ? .026 : -.023),front ? 1 : -1);
     }
+    return landing;
   };
 }
 
@@ -363,9 +368,10 @@ export function createUnit(kind, seed = 0) {
   function animate(time, speed, hit = 0, death = 0) {
     const dt = lastTime === undefined ? 0 : Math.max(0,time-lastTime);
     lastTime = time;
-    phase = (phase + dt * tau * speed / (mounted ? 2.39 : .782)) % tau;
+    const strideLength = mounted ? 2.39 : .782;
+    phase = (phase + dt * tau * speed / strideLength) % tau;
     const amount = Math.min(1, speed / (mounted ? 1.25 : .69)) * (1 - death);
-    move(phase, amount, hit, death);
+    const landing = move(phase, amount, hit, death, dt*speed/strideLength);
     body.rotation.z = (seed % 2 ? 1 : -1) * (death * 1.56 + hit * .087);
     body.position.y = death * (mounted ? .239 : .142);
     const color = Math.round(hit * 6);
@@ -373,6 +379,7 @@ export function createUnit(kind, seed = 0) {
       for (const mesh of meshes) mesh.material = unitMaterials[color];
       lastColor = color;
     }
+    return landing;
   }
   animate(0,0);
   lastTime = undefined;
