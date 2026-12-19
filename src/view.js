@@ -499,11 +499,16 @@ export class View {
         text:name==='leak'?'−'+units[data.kind].damage:'+'+units[data.kind].gold, bad:name==='leak'})
     }
     if(name==='fire'){
-      const model=this.buildings[data.pad.id]
-      model.animate(b.time,data.tower.yaw,1,data.tower.shots)
-      const p=model.muzzle.getWorldPosition(new T.Vector3())
-      data.from=p
-      this.fx.push({type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:data.tower.kind,to:data.target})
+      const {pad,tower,target}=data, model=this.buildings[pad.id]
+      const rifle=tower.kind==='rifle'
+      const aim=rifle ? new T.Vector3(target.x,this.targetY(target),target.z) : null
+      model.animate(b.time,tower.yaw,1,tower.shots,aim)
+      // Both riflemen fire one volley. Arrows and cannonballs have a single launch point.
+      for(const {muzzle} of rifle ? model.crew : [model]){
+        const p=muzzle.getWorldPosition(new T.Vector3())
+        data.from??=p
+        this.fx.push({type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind})
+      }
     }
     if(name==='impact'||name==='assist'){
       const {x,z}=data.target

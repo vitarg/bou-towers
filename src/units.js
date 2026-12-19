@@ -577,11 +577,29 @@ export function createDefender(kind, seed = 0) {
     p.link(steel,[0,0,.563],[0,0,.621],.018,.001,4);
   });
   const muzzle = group(arms,archer ? .075 : .105,.122,archer ? .49 : .91);
-  function animate(time, recoil = 0) {
+  let pitch = 0, heading;
+  function animate(time, recoil = 0, target) {
     const breath = Math.sin(time*2.7 + seed*4);
+    if (kind === 'rifle') {
+      // Aim from this defender's spot on the deck. Recoil starts after the muzzle flash.
+      if (target) {
+        const dx = target.x-root.position.x, dz = target.z-root.position.z;
+        const range = Math.max(.5,Math.hypot(dx,dz));
+        heading = Math.atan2(dx,dz)-Math.atan2(muzzle.position.x,range);
+        const drop = soldier.position.y+arms.position.y+muzzle.position.y-target.y;
+        pitch = Math.min(1.05,Math.atan2(drop,range));
+      }
+      if (heading!==undefined) root.rotation.y = heading;
+      const tilt = pitch*THREE.MathUtils.smoothstep(recoil,0,.55);
+      const kick = recoil>.5 ? Math.sin(tau*(1-recoil)) : 0;
+      soldier.rotation.x = .015*breath-.06*kick;
+      cap.rotation.x = .35*tilt;
+      arms.rotation.x = tilt-.12*kick;
+      return;
+    }
     soldier.rotation.x = .015*breath - recoil*(gunner ? .28 : .13);
     cap.rotation.y = .036*breath + (archer ? .151 : 0);
-    arms.rotation.x = recoil*(gunner ? -1.11 : archer ? -.06 : -.19);
+    arms.rotation.x = recoil*(gunner ? -1.11 : -.06);
     if (archer) {
       string.scale.z = 1 - 1.86*recoil**3;
       draw.rotation.y = .59*recoil;

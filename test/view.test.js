@@ -6,6 +6,7 @@ import { towers, units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
 import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
+import { Volley } from '../src/argun/volley.js'
 
 // Use the real animations and instance buffers without creating a WebGL context.
 function scene(index=2) {
@@ -358,6 +359,42 @@ test('Быстрая продажа и повторная постройка у�
   assert.equal(view.fx[0].action,'build')
   assert.equal(view.buildings[0].crew.length,1)
   assert.equal(b.gold,185)
+})
+
+test('У каждого стрелка вспышка и дым у дула без линии до врага, у залпа одно попадание',()=>{
+  for (const level of [0,1]) {
+    const view=scene(0), {b}=view, pad=b.pads[0]
+    b.build(0,'rifle')
+    if(level)b.upgrade(0)
+    b.spawn({kind:'guard',path:0})
+    const [enemy]=b.enemies
+    Object.assign(enemy,{x:pad.x+2,z:pad.z+(level?-5:5)})
+    b.attack(pad,step)
+    const {crew}=view.buildings[0]
+    const flashes=view.fx.filter(f=>f.type==='fire')
+    assert.equal(flashes.length,level+1)
+    for (const [i,{muzzle}] of crew.entries()) {
+      const tip=muzzle.getWorldPosition(new Vector3())
+      assert.ok(tip.distanceTo(flashes[i])<1e-6)
+      assert.equal(flashes[i].to,undefined)
+      const toEnemy=new Vector3(enemy.x,view.targetY(enemy),enemy.z).sub(tip)
+      assert.ok(muzzle.getWorldDirection(new Vector3()).dot(toEnemy.normalize())>.99)
+    }
+    const volley=new Volley()
+    volley.update({b,fx:flashes},.03)
+    const {attributes,instanceCount}=volley.haze.geometry
+    const kinds=Array.from({length:instanceCount},(_,i)=>attributes.tip.getW(i))
+    assert.equal(kinds.filter(k=>k===1).length,crew.length)
+    assert.deepEqual(new Set(kinds),new Set([0,1])) // Smoke and flash, no tracer.
+    assert.equal(b.shots.length,1)
+    b.impact(b.shots[0])
+    assert.equal(view.fx.filter(f=>f.type==='impact').length,1)
+    assert.equal(enemy.max-enemy.hp,towers.rifle.levels[level].damage)
+    view.animate(.1)
+    for(const [i,{muzzle}] of crew.entries()) {
+      assert.ok(muzzle.getWorldPosition(new Vector3()).y>flashes[i].y)
+    }
+  }
 })
 
 test('Стрелки и пушка попадают в общую отрисовку только после стройки и исчезают при продаже',()=>{

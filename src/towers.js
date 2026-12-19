@@ -427,11 +427,12 @@ export function createTower(kind, upgraded = false, seed = 0) {
     }
     construction(start, initialShots)
   }
-  function animate(time, yaw, recoil, shots = 0) {
+  function animate(time, yaw, recoil, shots = 0, target) {
     // At rear targets the marksmen fire from a side balcony, clear of the roof.
     const split = kind === 'rifle' && upgraded && Math.abs(yaw) > 2.35
     const angle = split ? 0 : kind === 'rifle' ? THREE.MathUtils.clamp(yaw, -Math.PI / 2, Math.PI / 2) : yaw
     platform.rotation.y = angle
+    if (target) platform.worldToLocal(target)
     banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
     banner.rotation.x = 0.09 * Math.sin(time * 2.7 + seed)
     if (cannon) cannon.gun.position.z = -0.18 * recoil
@@ -444,7 +445,7 @@ export function createTower(kind, upgraded = false, seed = 0) {
       }
       const active = !alternate || i === shots % 2
       if (alternate && active && muzzle.parent !== defender.muzzle) defender.muzzle.add(muzzle)
-      defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56))
+      defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56), target)
     }
     if (!construction) return false
     construction(time, shots)

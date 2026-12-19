@@ -172,10 +172,6 @@ function signs(view) {
 function battleFx(view) {
   const {ctx:c,b}=view, scale=max(.55,view.scale/34)
   const t=view.time
-  const targetPoint=e=>{
-    const {x,z}=view.position(e)
-    return view.screen(x,view.targetY(e),z)
-  }
   if(!view.painted) {
     for(const p of view.land.chimneys) {
       for(let i=0;i<7;i++) {
@@ -186,6 +182,7 @@ function battleFx(view) {
     }
     for(const shot of b.shots) {
       const {from,target,tower}=shot
+      if(tower.kind==='rifle') continue
       const a=min(1,(t-shot.time)/shot.flight)
       const {x,z}=view.position(target)
       const y=view.targetY(target)
@@ -230,15 +227,9 @@ function battleFx(view) {
       disc(c,x,y,4*scale,'#fff1c1')
     } else {
       const blast=fx.type==='blast', smoke=fx.type==='fire', dust=fx.type==='dust'
-      const falling=fx.action==='upgrade', hero=fx.kind==='hero'
-      const r=hero ? scale*(smoke?7:4) : scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
-      if(smoke && fx.kind==='rifle' && age<.19) {
-        const to=targetPoint(fx.to)
-        c.globalAlpha=1-age/.19
-        line(c,[x,y],to,4*scale,'#ffb43095')
-        line(c,[x,y],to,1.6*scale,'#fffcd9')
-      }
-      const duration=hero?.13:.22
+      const falling=fx.action==='upgrade', smallArms=fx.kind==='hero'||fx.kind==='rifle'
+      const r=smallArms ? scale*(smoke?7:4) : scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
+      const duration=smallArms?.13:.22
       if(!dust && age<duration){
         c.globalAlpha=1-age/duration
         const flash=blast?r*min(1,.48+age*7):r
@@ -247,7 +238,7 @@ function battleFx(view) {
         disc(c,x,y,flash*.79,'#ff9b27ce')
         disc(c,x,y,flash*.49,'#fff8cd')
         c.shadowBlur=0
-        const rays=hero?(smoke?0:5):9
+        const rays=smallArms?(smoke?0:5):9
         for(let i=0;i<rays;i++){
           const a=i*TAU/rays
           const reach=blast?flash*(1+.29*sin(5*i)):r

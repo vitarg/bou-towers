@@ -232,13 +232,7 @@ export class Volley extends T.Group {
         if(f.kind==='archer')continue
         const power=1.-age/.16
         const r=f.kind==='cannon'?.77:.43
-        if(power>0){
-          this.put(1,f.x,f.y,f.z,r*(1.12-.33*power),age,power*1.23,1,f.t)
-          if(f.kind==='rifle'){
-            const {x,z}=view.position(f.to)
-            this.put(2,f.x,f.y,f.z,.052,age,power*1.82,.74,0,x,view.targetY(f.to),z)
-          }
-        }
+        if(power>0)this.put(1,f.x,f.y,f.z,r*(1.12-.33*power),age,power*1.23,1,f.t)
       }
       this.plume(f,age)
     }
