@@ -444,7 +444,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
     }
     construction(start, initialShots)
   }
-  function animate(time, yaw, recoil, shots = 0, target, pitch = 0) {
+  function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity) {
     // At rear targets the marksmen fire from a side balcony, clear of the roof.
     const split = kind === 'rifle' && upgraded && Math.abs(yaw) > 2.35
     const angle = split ? 0 : kind === 'rifle' ? THREE.MathUtils.clamp(yaw, -Math.PI / 2, Math.PI / 2) : yaw
@@ -470,9 +470,18 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
         defender.root.position.x = side * (split ? 0.85 : 0.28)
         defender.root.position.z = split ? -0.43 : 0.84 + 0.12 * Math.sin(2 * angle) ** 2
       }
+      if (kind === 'archer') {
+        // Both bows aim at the same mark from different spots on the deck.
+        const {x,z} = defender.root.position
+        const reach = Math.max(.5, range - z)
+        defender.root.rotation.y = Math.atan2(-x, reach) - Math.asin(defender.muzzle.position.x / Math.hypot(x, reach))
+      }
       const active = !alternate || i === shots % 2
       if (alternate && active && muzzle.parent !== defender.muzzle) defender.muzzle.add(muzzle)
-      defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56), target, pitch)
+      // Each archer finishes their own draw while the other one fires.
+      if (alternate && active && recoil === 1) defender.fired = time
+      const previous = defender.fired ?? -Infinity
+      defender.animate(time, active ? recoil : Math.max(0, 1 - (time - previous) / .45), target, pitch)
     }
     if (!construction) return false
     construction(time, shots)

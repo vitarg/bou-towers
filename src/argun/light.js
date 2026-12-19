@@ -130,7 +130,7 @@ function leaves(scene,passes) {
   const g=new T.OctahedronGeometry(1)
   g.scale(.035,.008,.075)
   const mesh=new T.InstancedMesh(g,new T.MeshLambertMaterial(),106)
-  const o=new T.Object3D()
+  const o=new T.Object3D(),axis=new T.Vector3()
   let n=2391
   const rand=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)
   const trajectories=Array.from({length:mesh.count},(_,i)=>{
@@ -139,16 +139,26 @@ function leaves(scene,passes) {
   })
   mesh.frustumCulled=false
   scene.add(mesh)
-  return (time,snow,rain)=>{
+  return (time,snow,rain,camera)=>{
     mesh.visible=!snow && !(passes&&rain)
     if(!mesh.visible)return
+    // A close tracking shot can fly straight through a leaf. Taper it
+    // before it covers the archer, even with a long lens on a phone.
+    // The dot product below gives the shorter visible span at its depth.
+    if(camera){
+      const p=camera.projectionMatrix.elements
+      axis.set(0,0,-2/max(p[0],p[5])).applyQuaternion(camera.quaternion)
+    }
+    const eye=camera?camera.position.dot(axis):0
     for(let i=0;i<mesh.count;i++){
       const [x,z,start,rate,k]=trajectories[i]
       const s=(time*rate+start)%10
       const a=s*2.7+x
       o.position.set(x+s*.75+sin(a)*.58,6-s*.64+.22*cos(a),z+.53*sin(s+x))
       o.rotation.set(.7*cos(a),s*3,s)
-      o.scale.setScalar(k*max(0,min(s,9-s,1)))
+      const width=camera?o.position.dot(axis)-eye:Infinity
+      const size=T.MathUtils.smoothstep(width,.98,2.95)
+      o.scale.setScalar(k*max(0,min(s,9-s,1))*size)
       o.updateMatrix()
       mesh.setMatrixAt(i,o.matrix)
     }
@@ -231,7 +241,7 @@ export function daylight(view) {
     const dusk=T.MathUtils.smoothstep(phase,.56,.99)
     clock.value=paint.breeze.value=time
     range(time,dusk,phase)
-    fall(time,snow,rain)
+    fall(time,snow,rain,view.director.camera)
     const firstWave=!menu && view.b.wave===0 && view.b.state==='active'
     flock(rain,firstWave?time-view.b.started-2.67:0)
     showers(view,rain,snow)

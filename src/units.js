@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { arrowGeometry, arrowLength, arrowMaterial } from './arrow.js';
 import { createZelimkhan } from './zelimkhan.js';
 
 const tau = Math.PI * 2;
@@ -538,8 +539,51 @@ export function createHero(kind, zelimkhan, shalta) {
   return {root, animate, fire, muzzle};
 }
 
+// The drawing hand goes past the cheek to the quiver, then returns to
+// the resting string. Solve both sleeves at constant length around it.
+function bow(arms, coat, accent, x) {
+  const string = part(arms,'bowstring',[x,.122,.245],p => {
+    for (const s of [-1,1]) p.link(ivory,[0,s*.515,0],[0,0,-.239],.004);
+  });
+  const a=.205, b=.224;
+  const sleeve = part(arms,'archer-elbow',[.166,0,0],p => {
+    p.link(coat,[0,0,0],[0,a,0],.063,.052);
+  });
+  const draw = part(arms,'archer-draw',[0,0,0],p => {
+    p.link(accent,[0,0,0],[0,b,0],.053,.038);
+    p.oval(skin,[0,b,0],[.041,.047,.042]);
+  });
+  const shaft = new THREE.Mesh(arrowGeometry,arrowMaterial);
+  shaft.name='arrow';
+  shaft.castShadow=shaft.receiveShadow=true;
+  arms.add(shaft);
+  const hand=new THREE.Vector3(),axis=new THREE.Vector3(),side=new THREE.Vector3();
+  const ease=THREE.MathUtils.smoothstep;
+  return recoil => {
+    const u=Math.min(1,(1-recoil)/.7);
+    const reach=ease(u,.01,.34)-ease(u,.34,.68);
+    const load=ease(u,.34,.68);
+    const pull=ease(u,.68,1);
+    // Keep a small positive span so the string never turns inside out.
+    string.scale.z=.12+.88*pull+.88*Math.exp(-32*u)*Math.cos(37*u);
+    const nock=.245-.239*string.scale.z;
+    shaft.position.set(x,.122,nock+arrowLength);
+    shaft.visible=u>=.68;
+    hand.set(x+.021+.151*reach,.122+.129*reach,.006-.113*reach+(nock-.006)*load);
+    axis.subVectors(hand,sleeve.position);
+    const d=axis.length(),along=(a*a-b*b+d*d)/(2*d);
+    axis.normalize();
+    side.set(1,.17,-.67);
+    side.addScaledVector(axis,-side.dot(axis)).normalize();
+    draw.position.copy(sleeve.position).addScaledVector(axis,along).addScaledVector(side,Math.sqrt(a*a-along*along));
+    sleeve.quaternion.setFromUnitVectors(up,axis.subVectors(draw.position,sleeve.position).normalize());
+    draw.quaternion.setFromUnitVectors(up,axis.subVectors(hand,draw.position).normalize());
+  };
+}
+
 export function createDefender(kind, seed = 0) {
   const archer = kind === 'archer', gunner = kind === 'cannon';
+  const grip=.128, nock=.157;
   const accent = archer ? 0x149586 : gunner ? 0xe7a138 : 0xad2633;
   const coat = archer ? 0x195149 : gunner ? 0x6a4832 : 0x4a3036;
   const root = group();
@@ -586,15 +630,15 @@ export function createDefender(kind, seed = 0) {
       }
     } else {
       p.link(coat,[-.15,0,0],[-.092,.028,.231],.064,.047);
-      p.link(accent,[-.092,.028,.231],[.066,.093,.438],.053,.039);
-      p.oval(skin,[.066,.093,.439],[.046,.048,.051]);
+      const x=archer ? grip : .066;
+      p.link(accent,[-.092,.028,.231],[x,.093,.438],.053,.039);
+      p.oval(skin,[x,.093,.439],[.046,.048,.051]);
     }
     if (archer) {
-      p.link(coat,[.166,0,0],[.302,.067,-.09],.063,.053);
       for (const s of [-1,1]) {
-        p.link(wood,[.075,.122,.486],[.075,.122+s*.299,.435],.02,.016);
-        p.link(wood,[.075,.122+s*.299,.435],[.075,.122+s*.515,.245],.016,.009);
-        p.link(gold,[.075,.122+s*.458,.296],[.075,.122+s*.515,.245],.013,.011);
+        p.link(wood,[grip,.122,.486],[grip,.122+s*.299,.435],.02,.016);
+        p.link(wood,[grip,.122+s*.299,.435],[nock,.122+s*.515,.245],.016,.009);
+        p.link(gold,[nock-.007,.122+s*.458,.296],[nock,.122+s*.515,.245],.013,.011);
       }
     } else if (!gunner) {
       p.link(coat,[.158,0,0],[.247,-.058,.01],.064,.053);
@@ -605,18 +649,8 @@ export function createDefender(kind, seed = 0) {
       p.link(gold,[.109,.121,.484],[.109,.121,.517],.031);
     }
   });
-  const string = archer && part(arms,'bowstring',[.075,.122,.245],p => {
-    for (const s of [-1,1]) p.link(ivory,[0,s*.515,0],[0,0,-.239],.004);
-  });
-  const draw = archer && part(arms,'archer-draw',[.302,.067,-.09],p => {
-    p.link(accent,[0,0,0],[-.213,.054,.096],.053,.038);
-    p.oval(skin,[-.211,.055,.096],[.046,.049,.043]);
-  });
-  const arrow = archer && part(arms,'arrow',[.075,.122,0],p => {
-    p.link(wood,[0,0,0],[0,0,.574],.008);
-    p.link(steel,[0,0,.563],[0,0,.621],.018,.001,4);
-  });
-  const muzzle = group(arms,archer ? .075 : .105,.122,archer ? .49 : .91);
+  const draw = archer && bow(arms,coat,accent,nock);
+  const muzzle = group(arms,archer ? nock : .105,.122,archer ? .006+arrowLength : .91);
   let pitch = 0, heading;
   function animate(time, recoil = 0, target, elevation = 0) {
     const breath = Math.sin(time*2.7 + seed*4);
@@ -637,14 +671,11 @@ export function createDefender(kind, seed = 0) {
       arms.rotation.x = tilt-.12*kick;
       return;
     }
-    soldier.rotation.x = .015*breath - recoil*(gunner ? .28 : .13);
+    const kick = Math.min(1,(1-recoil)*9)*recoil*recoil;
+    soldier.rotation.x = .015*breath - (gunner ? .28*recoil : .13*kick);
     cap.rotation.y = .036*breath + (archer ? .151 : 0);
-    arms.rotation.x = recoil*(gunner ? -1.11 : -.06) - (archer ? elevation : 0);
-    if (archer) {
-      string.scale.z = 1 - 1.86*recoil**3;
-      draw.rotation.y = .59*recoil;
-      arrow.visible = recoil < .26;
-    }
+    arms.rotation.x = gunner ? -1.11*recoil : -.06*kick-elevation-.015*breath;
+    if (archer) draw(recoil);
   }
   animate(0);
   return {root, animate, muzzle, arms};

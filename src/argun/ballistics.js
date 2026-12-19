@@ -4,6 +4,7 @@ import {atTick} from './columns.js'
 
 const {min,max,sin,cos}=Math
 const up=new Vector3(0,1,0)
+const aim=new Vector3(),face=new Vector3()
 
 // Prefer a fixed flag at the left parapet, out of the way of the crew
 // and their arrows. On a tight bend the mast must turn with the deck.
@@ -28,7 +29,7 @@ export function train(model,b,pad,time,release,models){
   const dt=max(0,time-sight.time)
   sight.time=time
   if(release){
-    const at=atTick(release,models)
+    const at=sightPoint(sight,pad,release,models)
     sight.yaw=Math.atan2(at.x-pad.x,at.z-pad.z)
     sight.pitch=elevation(b,pad,at)
     sight.next=time
@@ -42,7 +43,7 @@ export function train(model,b,pad,time,release,models){
   }
   const p=sight.target
   if(!p||p.hp<=0)return sight
-  const at=atTick(p,models)
+  const at=sightPoint(sight,pad,p,models)
   const want=Math.atan2(at.x-pad.x,at.z-pad.z)
   const d=want-sight.yaw
   const step=Math.atan2(sin(d),cos(d))
@@ -63,7 +64,7 @@ function elevation(b,pad,p){
   const length=max(.01,Math.hypot(dx,dz))
   const cannon=kind==='cannon'
   const base=cannon?2.79:4.08,drop=cannon?2.65:3.45
-  let slope=cannon?Math.tan(.067+.037*length):0
+  let slope=cannon?Math.tan(.067+.037*length):-min(.32,.69/length)
   for(const other of b.pads){
     if(other===pad||!other.tower)continue
     const x=other.x-pad.x,z=other.z-pad.z
@@ -81,7 +82,7 @@ function elevation(b,pad,p){
 
 export function rise(shot,point){
   const {from,pitch,splash}=shot
-  if(!splash&&!pitch)return .45
+  if(!splash&&pitch==null)return .45
   const distance=Math.hypot(point.x-from.x,point.z-from.z)
   return (from.y-point.y+Math.tan(pitch??0)*distance)/4
 }
@@ -102,8 +103,21 @@ export function contact(point,normal,view,shot,at){
   if(shot.splash)return point.set(x,view.land.groundY(x,z)+.14,z)
   point.set(x,view.targetY(target,at),z)
   if(shot.tower.kind!=='archer'||target.kind!=='guard')return point
-  const model=view.models.get(target)
-  if(!model?.shield||model.fell!==undefined)return point
+  if(shieldPoint(point,normal,from,view.models.get(target),at))point.y+=view.land.groundY(x,z)
+  return point
+}
+
+function sightPoint(sight,pad,p,models){
+  const at=atTick(p,models)
+  if(pad.tower.kind!=='archer')return at
+  const mark=p.kind==='guard'&&shieldPoint(aim,face,pad,models?.get(p),at)?aim:at
+  sight.range=Math.hypot(mark.x-pad.x,mark.z-pad.z)
+  return mark
+}
+
+function shieldPoint(point,normal,from,model,at){
+  if(!model?.shield||model.fell!==undefined)return false
+  const {x,z}=at
   const {shield,root}=model
   shield.updateWorldMatrix(true,false)
   // Simulation hits can be a few ticks ahead of the displayed pose.
@@ -111,13 +125,13 @@ export function contact(point,normal,view,shot,at){
   normal.setFromMatrixColumn(shield.matrixWorld,2).normalize().applyAxisAngle(up,turn)
   if((from.x-x)*normal.x+(from.z-z)*normal.z<=0){
     normal.set(0,0,0)
-    return point
+    return false
   }
   point.setFromMatrixPosition(shield.matrixWorld).sub(root.position).applyAxisAngle(up,turn)
   point.x+=x
-  point.y+=view.land.groundY(x,z)
   point.z+=z
-  return point.addScaledVector(normal,.11)
+  point.addScaledVector(normal,.11)
+  return true
 }
 
 // Solve the landing once, in the coordinates of the road. It can cross

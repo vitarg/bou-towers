@@ -103,11 +103,11 @@ function behindFlag(hit,angle,pitch){
   // The archer's head is a half-metre behind the tip of the arrow.
   // Leave room to see him draw, even when the wind lifts the cloth.
   const bow=hit.kind==='archer'
-  const grip=-.52/max(.52,Math.hypot(x-from.x,z-from.z))
-  for(const u of bow?[grip,0,.11,.21]:[0,.11,.21]){
+  const grip=-.64/max(.64,Math.hypot(x-from.x,z-from.z))
+  for(const u of bow?[grip,.68*grip,.34*grip,0]:[0,.11,.21]){
     const px=from.x+(x-from.x)*u,pz=from.z+(z-from.z)*u
-    const lift=u<0?.21:(hit.y-from.y)*u+4*hit.rise*u*(1-u)
-    const margin=bow&&u>=0?.08:.21
+    const lift=u<0?(u===grip?.21:.06):(hit.y-from.y)*u+4*hit.rise*u*(1-u)
+    const margin=bow&&u!==grip?.149:.21
     for(let i=0;i<=4;i++){
       const dx=flag.x-i*.27-px,dz=flag.z+(i?.073:0)-pz
       const d=dx*s+dz*c,side=abs(dx*c-dz*s)
@@ -118,6 +118,8 @@ function behindFlag(hit,angle,pitch){
   }
   return false
 }
+
+const clearAt=(check,yaw)=>max(check(yaw),check(yaw-.09),check(yaw+.09))
 
 // Choose a low three-quarter view across the incoming fire. Compute the
 // clearance once, with the column where it was at the moment of impact.
@@ -199,6 +201,14 @@ export class ActionLens extends Portrait {
     }
     this.reset()
   }
+  // A mast may obscure the drawn bow even at the best angle for the
+  // impact. In that case start over the shoulder and arc out on release.
+  opening(yaw,firing,swing=0){
+    const from=clamp(yaw+swing,-1.34,1.34)
+    const rear=max(0,cos(from-firing))
+    const lift=this.subject.arrow?.229+.117*rear:.244+.42*rear
+    return max(clearAt(this.launch,from),clearAt(this.middle,(from+yaw)*.5),lift)
+  }
   reset(){
     const hit=this.subject
     const from=hit.shooter??hit.from
@@ -210,14 +220,13 @@ export class ActionLens extends Portrait {
       const approach=abs(cos(a-heading)-(this.mounted?.48:.69))
       const narrow=clamp((1.29-this.view.w/this.view.h)*1.13,0,.91)
       const shot=hit.shooter?abs(abs(cos(a-firing))-narrow):abs(cos(a-firing)-(hit.arrow?.glance?.69:0))
-      const pitch=max(.13,this.sweep(a),this.sweep(a-.09),this.sweep(a+.09))
+      const pitch=max(.13,clearAt(this.sweep,a))
       let cost=pitch+max(0,pitch-1.09)*3+.24*approach+(hit.shooter?.94:from?.34:0)*shot+.041*abs(a)
       if(this.launch){
         const rear=max(0,cos(a-firing))
-        const high=max(this.middle(a),this.middle(a-.09),this.middle(a+.09),
-          this.launch(a),this.launch(a-.09),this.launch(a+.09),.244+.42*rear)
+        const high=this.opening(a,firing)
         cost+=high*.59+rear*.56+abs(high-pitch)*.29
-        if(hit.flag&&behindFlag(hit,a-.05,max(high,pitch)))cost+=.93
+        if(hit.flag&&!hit.arrow&&behindFlag(hit,a-.05,max(high,pitch)))cost+=.93
       }
       if(cost<best){
         this.yaw=a
@@ -226,19 +235,33 @@ export class ActionLens extends Portrait {
     }
     this.pitch=this.mounted?.148:.167
     this.zoom=1
+    this.swing=0
+    if(this.launch&&hit.arrow&&hit.flag){
+      best=Infinity
+      for(let i=-8;i<=8;i++){
+        const swing=i*.078,a=this.yaw+swing
+        if(abs(a)>1.25)continue
+        const high=this.opening(this.yaw,firing,swing)
+        const blocked=behindFlag(hit,a-.044,max(high,clearAt(this.sweep,this.yaw)))
+        const cost=high+.51*abs(swing)+.18*abs(cos(a-firing))+(blocked?.93:0)
+        if(cost<best){
+          this.swing=swing
+          best=cost
+        }
+      }
+    }
   }
   compose(camera){
     const {replay:r,subject:hit,view:v}=this
     const aspect=v.w/v.h
     const t=r.time/r.duration
     const arc=this.still?0:(t-.5)*.23
-    const a=clamp(this.yaw+arc,-1.34,1.34)
-    const clearanceAt=check=>max(check(this.yaw),check(this.yaw-.09),check(this.yaw+.09))
+    let a=clamp(this.yaw+arc,-1.34,1.34)
     const {x,z}=hit.person?r.position(hit.person):hit
     const y=v.land.groundY(x,z)+this.height
     const pull=this.still?0:1-t*t*(3-2*t)
     const reach=radius+.41*pull
-    let px=x,py=y,pz=z,pitch=max(this.pitch,clearanceAt(this.sweep)),wide=0
+    let px=x,py=y,pz=z,pitch=max(this.pitch,clearAt(this.sweep,this.yaw)),wide=0
     if(this.launch){
       // Follow the muzzle, the apex, then the contact point in one move.
       // Ease into the dive before the shot and come to rest on its smoke.
@@ -250,8 +273,8 @@ export class ActionLens extends Portrait {
       px+=dx*lead
       pz+=dz*lead
       py+=(hit.from.y-y)*u+(4*hit.rise-(cannon?1.87:.25))*u*(1-u)
-      const rear=cos(this.yaw-atan2(dx,dz))
-      const high=max(clearanceAt(this.launch),clearanceAt(this.middle),.244+.42*max(0,rear))
+      const high=this.opening(this.yaw,atan2(dx,dz),this.swing)
+      a=clamp(a+this.swing*MathUtils.smoothstep((hit.t-r.clock)/flight,-.046,1),-1.34,1.34)
       pitch=MathUtils.lerp(pitch,max(high,pitch),MathUtils.smoothstep(u,-.28,1))
       wide=7*u+min(18,max(0,hit.rise-1)*7)*Math.sin(PI*u)
     }

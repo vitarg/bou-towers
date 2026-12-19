@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {contact,spentArrow,rise as arcHeight} from './ballistics.js'
+import {arrowGeometry,arrowMaterial} from '../arrow.js'
 import {Scorches} from './traces.js'
 import {Fragments} from './fragments.js'
 import {particles,smoke,flash,streak,soil,powder} from './powder.js'
@@ -20,34 +21,8 @@ export function flight(out,start,target,height,t,rise){
   return out.set(mix(start.x,target.x,t),mix(start.y,height,t)+4*rise*t*(1-t),mix(start.z,target.z,t))
 }
 
-function arrow(){
-  const pos=[],rgb=[]
-  function face(p,q,r,colour){
-    pos.push(...p,...q,...r)
-    const c=new T.Color(colour)
-    for(let i=0;i<3;i++)rgb.push(c.r,c.g,c.b)
-  }
-  for(let i=0;i<6;i++) {
-    const at=(k,r,d)=>[cos(k*TAU/6)*r,sin(k*TAU/6)*r,d]
-    const p=at(i,.012,-.86),q=at(i+1,.012,-.86)
-    const r=at(i,.012,-.075),s=at(i+1,.012,-.075)
-    face(p,q,r,0x966233)
-    face(q,s,r,0xba8144)
-    face(at(i,.039,-.118),at(i+1,.039,-.118),[0,0,0],0xb3b6b3)
-    if(i%2===0){
-      face(at(i,.011,-.63),at(i,.056,-.738),at(i,.011,-.83),0xffe6b5)
-      face(at(i,.011,-.83),at(i,.056,-.738),at(i,.054,-.817),0xc74822)
-    }
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-  geo.computeVertexNormals()
-  return geo
-}
-
 function projectiles(geometry,material,limit=32){
-  const mesh=new T.InstancedMesh(geometry,new T.MeshLambertMaterial(material),limit)
+  const mesh=new T.InstancedMesh(geometry,material,limit)
   mesh.frustumCulled=false
   mesh.count=0
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -57,8 +32,8 @@ function projectiles(geometry,material,limit=32){
 export class Volley extends T.Group {
   constructor(){
     super()
-    this.darts=projectiles(arrow(),{vertexColors:true,side:T.DoubleSide,emissive:0x3e2911},96)
-    this.iron=projectiles(new T.IcosahedronGeometry(.131,1),{color:0x4a4541})
+    this.darts=projectiles(arrowGeometry,arrowMaterial,96)
+    this.iron=projectiles(new T.IcosahedronGeometry(.131,1),new T.MeshLambertMaterial({color:0x4a4541}))
     this.scorches=new Scorches()
     this.bits=new Fragments()
     this.haze=particles()

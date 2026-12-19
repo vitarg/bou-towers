@@ -536,11 +536,12 @@ export class View {
     }
     if(name==='fire'){
       const {pad,tower,target}=data,model=this.buildings[pad.id]
-      const {pitch=0,yaw}=this.painted?train(model,b,pad,b.time,target,this.models):tower
+      const {pitch=0,yaw,range}=this.painted?train(model,b,pad,b.time,target,this.models):tower
       const rifle=tower.kind==='rifle'
       const at=rifle&&this.painted?atTick(target,this.models):target
       const aim=rifle?new T.Vector3(at.x,this.targetY(target,at),at.z):null
-      model.animate(b.time,yaw,1,tower.shots,aim,pitch)
+      model.animate(b.time,yaw,1,tower.shots,aim,pitch,range)
+      if(!rifle)this.reel?.release(model,b.time)
       data.pitch=pitch
       if(this.painted&&!rifle){
         const {x,y,z}=model.banner.getWorldPosition(v)
@@ -628,7 +629,7 @@ export class View {
       if(!t) continue
       const model=this.buildings[pad.id]
       const aim=this.painted?train(model,b,pad,time,null,this.models):t
-      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,null,aim.pitch)){
+      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,null,aim.pitch,aim.range)){
         constructing=true
         this.renderer.shadowMap.needsUpdate=true
       }else if(!model.meshes && t.kind!=='archer') {

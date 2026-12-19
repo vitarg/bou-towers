@@ -3,7 +3,8 @@ import test from 'node:test'
 import {Vector3,Vector4} from 'three'
 import {route} from '../src/battle.js'
 import {createUnit} from '../src/units.js'
-import {footing,rise,spentArrow,strike,train} from '../src/argun/ballistics.js'
+import {createTower} from '../src/towers.js'
+import {contact,footing,rise,spentArrow,strike,train} from '../src/argun/ballistics.js'
 import {flight,Volley} from '../src/argun/volley.js'
 import {flashes} from '../src/stand/salvo.js'
 import {atTick,makeRoom} from '../src/argun/columns.js'
@@ -42,6 +43,34 @@ test('Стрела встречает выступ щита спереди, с �
   assert.ok(!rear.arrow.glance)
   assert.equal(rear.y,.79)
   assert.ok(rear.arrow.air<hit.arrow.air)
+})
+
+test('Оба лучника направляют стрелу с тетивы по касательной к полёту',()=>{
+  const tower=createTower('archer',true)
+  const pad={x:1.04,z:4.15,tower:{kind:'archer',yaw:0}}
+  tower.root.position.set(pad.x,.259,pad.z)
+  const {hit,guard,land}=arrow()
+  const target=hit.target
+  const view={land,models:new Map([[target,guard]]),targetY:()=>.79}
+  const {pitch,yaw,range}=train(tower,{pads:[pad]},pad,1,target,view.models)
+  const starts=[]
+  for(const shots of [1,2]){
+    tower.animate(1,yaw,0,shots,null,pitch,range)
+    const bow=tower.crew[shots%2].root.getObjectByName('arrow')
+    const tip=bow.getWorldPosition(new Vector3())
+    const aim=bow.getWorldDirection(new Vector3())
+    tower.animate(1,yaw,1,shots,null,pitch,range)
+    assert.equal(bow.visible,false)
+    const from=tower.muzzle.getWorldPosition(new Vector3())
+    assert.ok(tip.distanceTo(from)<1e-8)
+    const shot={from,pitch,target,tower:pad.tower}
+    const mark=contact(new Vector3(),new Vector3(),view,shot,target)
+    const h=rise(shot,mark)
+    const next=flight(new Vector3(),from,mark,mark.y,.00001,h)
+    assert.ok(next.sub(from).normalize().angleTo(aim)<.0001)
+    starts.push(tip)
+  }
+  assert.ok(starts[0].distanceTo(starts[1])>.4)
 })
 
 test('У помоста есть границы, на камне стрела ложится, а в доску вонзается',()=>{

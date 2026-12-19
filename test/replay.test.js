@@ -3,6 +3,7 @@ import test from 'node:test'
 import {Group,PerspectiveCamera,Vector3} from 'three'
 import {Battle} from '../src/battle.js'
 import {View} from '../src/view.js'
+import {arrowLength} from '../src/arrow.js'
 import {Instances} from '../src/instances.js'
 import {createHero} from '../src/units.js'
 import {Reel,Replay} from '../src/argun/replay.js'
@@ -253,6 +254,51 @@ test('В вертикальном кадре видны и спуск тетив
     else assert.ok(r.clock>=hit.t&&r.clock<hit.t+hit.arrow.air)
   }
   r.dispose()
+})
+
+test('При перемотке между двумя кадрами стрела сходит с тетивы ровно один раз',()=>{
+  for(const upgraded of [false,true]){
+    const v=sceneOn(),{b}=v
+    b.build(0,'archer')
+    if(upgraded)b.upgrade(0)
+    b.wave=3
+    b.start()
+    // Keep every seventh tick. The handoff happens between recorded poses.
+    for(let i=0;i<426;i++){
+      b.tick()
+      if(i%7===0){
+        v.animate(b.time)
+        v.volley.update(v,b.time)
+      }
+    }
+    const scene=v.reel.scene(),r=new Replay(v,scene)
+    const launches=scene.effects.filter(f=>f.shot&&f.t>scene.start&&f.t<scene.end)
+    assert.ok(launches.length>=2)
+    assert.ok(launches.some(f=>!scene.frames.some(frame=>frame.time===f.t)))
+    const crew=v.buildings[0].crew.length
+    const sample=time=>{
+      r.time=time-scene.start
+      r.sample()
+      return r.layer.getObjectsByProperty('name','arrow').filter(o=>o.visible)
+    }
+    for(const f of launches){
+      const inHand=sample(f.t-1e-6)
+      const shaft=inHand.find(o=>o.getWorldPosition(new Vector3()).distanceTo(f.shot.from)<.001)
+      assert.ok(shaft)
+      assert.equal(r.b.shots.length,0)
+      assert.equal(shaft.geometry,v.volley.darts.geometry)
+      const nock=shaft.localToWorld(new Vector3(0,0,-arrowLength))
+      const string=shaft.parent.getObjectByName('bowstring')
+      assert.ok(nock.distanceTo(string.localToWorld(new Vector3(0,0,-.239)))<.001)
+      const flying=sample(f.t+1e-6)
+      assert.equal(shaft.visible,false)
+      assert.equal(flying.length,crew-1)
+      assert.equal(r.b.shots.length,1)
+      assert.equal(r.b.shots[0],f.shot)
+      assert.ok(sample(f.t-1e-6).includes(shaft))
+    }
+    r.dispose()
+  }
 })
 
 test('У моста флаг стоит сбоку от обоих лучников и не пересекает выстрелы',()=>{

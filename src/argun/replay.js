@@ -20,7 +20,10 @@ const poseList=root=>{
 class Frame {
   rigs=new Map()
   moving=[]
-  buffer=new Float32Array(2048)
+  constructor(size=2048){
+    this.next=0
+    this.buffer=new Float32Array(size)
+  }
   save(rig){
     const {nodes,model,person}=rig
     const end=this.next+stride*nodes.length
@@ -77,6 +80,19 @@ export class Reel {
       this.rigs.set(model,rig)
     }
     frame.save(rig)
+  }
+  release(model,time){
+    // A discharge can fall between two display frames. Store only this
+    // tower at that instant, so even a seek can never show two arrows or
+    // start the recoil before the projectile actually leaves the weapon.
+    const rig=this.rigs.get(model)
+    if(!rig)return
+    const keys=rig.releases??=[]
+    while(keys.length&&keys[0].time<time-seconds)keys.shift()
+    const frame=new Frame(stride*rig.nodes.length)
+    frame.time=time
+    frame.save(rig)
+    keys.push(frame)
   }
   record(view,time,final=false){
     if(view.b.state!=='active'&&time>this.until)return
@@ -140,10 +156,16 @@ export class Reel {
 const pos=new Vector3(),rot=new Quaternion()
 // Interpolate bones and hinges in local space. In particular a sabre and
 // its hand move along the same arc, even across a skipped display frame.
-function pose(copy,rig,left,right,t){
-  const a=left.buffer,b=right.buffer
+function pose(copy,rig,left,right,time){
+  if(rig.releases)for(const key of rig.releases){
+    if(key.time<=left.time||key.time>=right.time)continue
+    if(key.time<=time)left=key
+    else right=key
+  }
+  let t=left===right?0:MathUtils.clamp((time-left.time)/(right.time-left.time),0,1)
   let i=left.rigs.get(rig),j=right.rigs.get(rig)
   if(j===undefined){right=left;j=i;t=0}
+  const a=left.buffer,b=right.buffer
   const material=(t<.5?left:right).materials.get(rig)
   for(const node of copy.nodes){
     node.position.fromArray(a,i)
@@ -187,7 +209,7 @@ export class Replay {
     const {subject,start}=scene
     if(subject.target){
       this.impact=min(this.duration,subject.t-start+.052)
-      if(subject.launch>=start)this.muzzle=subject.launch-start+.025
+      if(subject.launch>=start)this.muzzle=subject.launch-start+(subject.arrow?.012:.025)
     }
     // An impact is emitted on the first simulation tick after flight.
     // Keep the projectile visible through that last fraction of a tick.
@@ -241,7 +263,7 @@ export class Replay {
     for(const copy of this.copies.values())copy.root.visible=false
     for(const rig of left.rigs.keys()){
       const copy=this.copy(rig)
-      pose(copy,rig,left,right,t)
+      pose(copy,rig,left,right,time)
       if(rig.person){
         this.instances.collect(copy)
         this.models.set(rig.person,copy)
