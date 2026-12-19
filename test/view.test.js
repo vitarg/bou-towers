@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DirectionalLight, Group, PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three'
+import { DirectionalLight, Group, PerspectiveCamera, Texture, Vector3, WebGLRenderTarget } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
 import { units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
@@ -46,6 +46,36 @@ test('Лёгкая графика уменьшает только карту и 
     }
     sun.dispose()
   }
+})
+
+test('При потере WebGL общие ресурсы освобождаются один раз, герой и отряд остаются на месте',()=>{
+  const view=scene(),{b,actors,instances}=view
+  const sun=new DirectionalLight()
+  sun.shadow.map=new WebGLRenderTarget(128,128)
+  view.scene=new Group().add(actors,instances,sun)
+  b.tick()
+  view.render(null)
+  const {heroRing}=view, batch=instances.children.find(m=>m.visible)
+  const tex=new Texture()
+  for(const mat of heroRing.material) mat.map=tex
+  const targets=[batch,batch.geometry,heroRing.geometry,...heroRing.material,tex,sun.shadow.map]
+  const released=[]
+  const track=e=>released.push(e.target)
+  for(const target of targets)target.addEventListener('dispose',track)
+  const time=b.time,enemy=b.enemies[0],model=view.models.get(enemy)
+  assert.ok(model)
+  view.releaseContext()
+  for(const target of targets)target.removeEventListener('dispose',track)
+  assert.equal(released.length,targets.length)
+  for(const target of targets)assert.ok(released.includes(target))
+  assert.equal(b.time,time)
+  assert.equal(heroRing.parent,actors)
+  assert.equal(batch.parent,instances)
+  b.tick()
+  view.render(null)
+  assert.equal(view.models.get(enemy),model)
+  assert.equal(view.heroRing,heroRing)
+  assert.equal(view.heroRing.material[0].map,tex)
 })
 
 test('Круг остаётся в плоскости земли под ногами героя между шагами и при смене масштаба',()=>{

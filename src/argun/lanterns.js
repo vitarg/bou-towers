@@ -78,7 +78,7 @@ export function lanterns(scene,wood,posts,spanLights) {
   const palette=new Map()
   return {
     bridge:positions.slice(0,spanLights),
-    palette,
+    palette,pools,
     tint(base){
       if(!palette.has(base))palette.set(base,litCostume(base,positions,amount))
       return palette.get(base)

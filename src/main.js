@@ -416,6 +416,7 @@ function controls() {
     audio.setPaused(true)
     statusText.textContent=t('Восстанавливаем изображение…','Restoring the scene…')
     arrival.classList.remove('ready')
+    view.releaseContext()
   })
   canvas.addEventListener('webglcontextrestored',()=>{
     lost=false

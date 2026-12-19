@@ -233,6 +233,14 @@ export function daylight(view) {
     last.setDusk(level,time)
     last.lamps.setDusk(level,time)
   }
+  // These textures reach the shaders through uniforms, outside the
+  // scene graph. The lamp palette is reused when the context returns.
+  illuminate.releaseTextures=()=>{
+    prints.map.dispose()
+    view.land.lamps.pools.dispose()
+    paint.field.value.dispose()
+    paint.surfaceAtlas.value?.dispose()
+  }
   illuminate.dispose=()=>{
     prints.map.dispose()
     view.land.lamps.dispose()

@@ -55,6 +55,36 @@ async function waitForFrame(tab, matches, message, timeout = 15000) {
   throw new Error(message)
 }
 
+// Кнопки обновляются в обработчике нажатия. Дожидаемся, пока браузер
+// покажет и соответствующий кадр поля, в том числе при медленной отрисовке.
+async function afterDraw(tab) {
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
+// Проверяем потерю контекста только у игрового холста в тестовой вкладке.
+// При смене размера Three.js освобождает старые цели отрисовки.
+async function restore(tab) {
+  const canvas = tab.locator('#world')
+  await canvas.evaluate(el => new Promise((resolve, reject) => {
+    const ext = el.getContext('webgl2').getExtension('WEBGL_lose_context')
+    if (!ext) return reject(new Error('В браузере нет WEBGL_lose_context'))
+    const timer = setTimeout(() => reject(new Error('WebGL не восстановился')), 20000)
+    el.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 0), { once: true })
+    el.addEventListener('webglcontextrestored', () => {
+      clearTimeout(timer)
+      resolve()
+    }, { once: true })
+    ext.loseContext()
+  }))
+  await tab.locator('#arrival.ready').waitFor({ state: 'attached', timeout: 45000 })
+  for (const width of [1280, 1440]) {
+    await tab.setViewportSize({ width, height: width * 5 / 8 })
+    await afterDraw(tab)
+    const code = await canvas.evaluate(el => el.getContext('webgl2').getError())
+    assert.equal(code, 0, 'Ошибка WebGL после восстановления и смены размера')
+  }
+}
+
 async function play(file) {
   const tab = await context.newPage()
   const button = name => tab.getByRole('button', { name })
@@ -121,6 +151,7 @@ async function play(file) {
     step = 'пауза на мосту'
     await click(/^Пауза/)
     await button(/^Продолжить · P/).waitFor()
+    await afterDraw(tab)
     const paused = await frame(tab)
     const fps = await tab.locator('#fps').innerText()
     assert(changes(empty.bridge, paused.bridge) >= 100, 'На мосту нет пехоты')
@@ -128,6 +159,16 @@ async function play(file) {
     await tab.waitForTimeout(1000)
     assert(paused.png.equals((await frame(tab)).png), 'За секунду паузы поле изменилось')
     assert.equal(await tab.locator('#fps').innerText(), fps, 'Время паузы попало в замер частоты кадров')
+
+    if (state.restore) {
+      step = 'восстановление WebGL на паузе'
+      const balance = await gold()
+      await restore(tab)
+      await button(/^Продолжить · P/).waitFor()
+      assert.equal(await gold(), balance)
+      assert.equal((await frame(tab)).archers, 1, 'После восстановления пропал лучник')
+      console.log('WebGL восстановлен. Пауза, монеты и лучник на месте.')
+    }
 
     step = 'продолжение боя'
     await click(/^Продолжить · P/)

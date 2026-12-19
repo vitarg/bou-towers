@@ -6,6 +6,7 @@ import { createServer, preview } from 'vite'
 
 const run = promisify(execFile)
 const dist = process.argv.includes('--dist')
+const restore = process.argv.includes('--restore')
 const address = { host: '127.0.0.1', port: randomInt(49152, 65536) }
 let server, session
 try {
@@ -18,7 +19,7 @@ try {
   server = dist ? await preview({ preview: address }) : await createServer({ server: { ...address, hmr: false } })
   if (!dist) await server.listen()
   const url = server.resolvedUrls.local[0]
-  await run('playwriter', ['-s', session, '-e', `state.url = ${JSON.stringify(url)}; state.dist = ${dist}`])
+  await run('playwriter', ['-s', session, '-e', `state.url = ${JSON.stringify(url)}; state.dist = ${dist}; state.restore = ${restore}`])
   const result = await run('playwriter', ['-s', session, '--timeout', '480000', '-f', 'scripts/first-wave.js'])
   console.log(result.stdout)
 } catch (error) {

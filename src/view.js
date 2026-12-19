@@ -91,17 +91,20 @@ function heroRing(painted) {
   return ring
 }
 
-// Actors, the range disc and instance batches move to the next scene first.
-// Dispose each remaining landscape resource once, even if several trees share it.
-function disposeScenery(scene) {
+// Shared geometry, materials and maps register their own GPU cleanup
+// listeners. Release each only once, without detaching any of the models.
+function releaseScene(scene) {
   const resources=new Set()
+  function material(m) {
+    resources.add(m)
+    if(m.map) resources.add(m.map)
+  }
   scene.traverse(o=>{
     if(o.isInstancedMesh || o.isLight) resources.add(o)
     if(o.geometry) resources.add(o.geometry)
-    if(o.material){
-      resources.add(o.material)
-      if(o.material.map) resources.add(o.material.map)
-    }
+    if(o.skeleton?.boneTexture) resources.add(o.skeleton.boneTexture)
+    if(Array.isArray(o.material)) o.material.forEach(material)
+    else if(o.material) material(o.material)
   })
   for(const item of resources) item.dispose()
 }
@@ -165,6 +168,15 @@ export class View {
     return images
   }
 
+  // Do this during context loss, while the old renderer still owns the
+  // buffers. Three rebuilds them on the next draw. Otherwise the next
+  // resize or larger troop batch also tries to free the previous handles.
+  releaseContext() {
+    releaseScene(this.scene)
+    this.film?.dispose()
+    this.director?.illuminate.releaseTextures()
+  }
+
   // Changing the scenery leaves the simulation, running animations, camera,
   // pointer targets and selection intact. No battle snapshot or replay needed.
   scenery(painted) {
@@ -176,7 +188,7 @@ export class View {
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
     this.scene.add(this.area,this.actors,this.instances)
-    if(previous) disposeScenery(previous)
+    if(previous) releaseScene(previous)
 
     this.painted=painted
     this.budget=painted?new FrameBudget():null
