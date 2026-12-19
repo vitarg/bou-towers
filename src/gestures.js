@@ -2,6 +2,10 @@ function point(e) {
   return {id:e.pointerId,x:e.clientX,y:e.clientY}
 }
 
+export function heldForPreview(e,downAt) {
+  return e.pointerType==='touch' && e.timeStamp-downAt>=300
+}
+
 export class Gestures {
   constructor(view) {
     this.view=view
@@ -49,7 +53,7 @@ export class Gestures {
   }
 
   up(e,preview=false) {
-    const held=preview && e.pointerType==='touch' && e.timeStamp-this.downAt>=300
+    const held=preview && heldForPreview(e,this.downAt)
     const pick=!held && this.tap?.id===e.pointerId && this.withinTap(e)
     this.cancel(e)
     return pick

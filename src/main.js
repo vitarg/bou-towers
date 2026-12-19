@@ -2,6 +2,7 @@ import { language, setLanguage, t } from './language.js'
 import './style.css'
 import './dialogs.css'
 import './mobile.css'
+import './build.css'
 import './ideas.css'
 import './argun/panorama.css'
 import './menu.css'
@@ -10,13 +11,13 @@ import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
 import { prepareSurfaces } from './argun/surfaces.js'
 import { View } from './view.js'
-import { Gestures } from './gestures.js'
+import { Gestures, heldForPreview } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
-import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen } from './interface.js'
+import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen, placeBuildMenu } from './interface.js'
 
 setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'ru' : 'en'))
 
@@ -88,6 +89,7 @@ const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
+let sectorPress, dialogTap
 let menuTime=0, menuFrame=0, departure=0
 let fpsStart, drawnFrames
 
@@ -116,6 +118,7 @@ function refresh() {
 
 function resetInput(){
   gestures.reset()
+  sectorPress=ui.inspect=null
   canvas.classList.remove('dragging')
   pointer=null
   setHover(null)
@@ -133,6 +136,7 @@ function dismiss(){
 
 function modal(name) {
   if(!name && battle.ended) name='end'
+  if(name && ui.selected && !ui.selected.tower) clear()
   const previous=ui.modal
   resetInput()
   ui.modal=name
@@ -156,7 +160,8 @@ function modal(name) {
 function clear() {
   cancelAim()
   setHover(null)
-  ui.selected=ui.inspect=ui.kind=null
+  sectorPress=ui.selected=ui.inspect=ui.kind=null
+  ui.denied=null
   ui.showUpgrade=false
 }
 
@@ -240,6 +245,7 @@ function onBattle(event,data) {
     clear()
     if(event==='win' && view.director) {
       resetInput()
+      refresh()
       view.reset()
       view.director.open(false,()=>modal('end'))
     } else modal('end')
@@ -283,6 +289,12 @@ function build(pad,kind) {
 function choose(kind) {
   cancelAim()
   if(ui.selected && !ui.selected.tower) {
+    if(battle.paused || battle.gold<towers[kind].price) {
+      ui.denied=kind
+      audio.play('deny')
+      refresh()
+      return
+    }
     build(ui.selected,kind)
     return
   }
@@ -293,6 +305,12 @@ function choose(kind) {
 }
 
 function pick(x,y) {
+  // The first tap outside the sectors only dismisses the ring.
+  if(ui.selected && !ui.selected.tower) {
+    clear()
+    refresh()
+    return
+  }
   if(ui.aiming) {
     if(!battle.useSkill(1,view.mapPoint(x,y))) {
       deny(t('Выберите точку ближе к дороге', 'Choose a spot closer to the road'))
@@ -304,7 +322,7 @@ function pick(x,y) {
   }
   const pad=view.pick(x,y)
   if(!pad) {
-    if(ui.kind) deny(t('Нажмите на силуэт башни в каменном круге', 'Select a tower silhouette inside a stone circle'))
+    if(ui.kind) deny(t('Нажмите на пустой каменный круг', 'Select an empty stone circle'))
     else {
       if(battle.hero && !ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
       clear()
@@ -317,6 +335,7 @@ function pick(x,y) {
     return
   }
   ui.selected=ui.selected===pad ? null : pad
+  if(!pad.tower)view.markersDirty=true
   ui.kind=null
   ui.inspect=null
   audio.play('click')
@@ -331,6 +350,10 @@ function upgrade() {
 }
 
 function clickAction(id) {
+  if(!$('build').hidden && !towers[id] && id!=='in' && id!=='out'){
+    clear()
+    refresh()
+  }
   switch(id) {
     case 'home': home(true);break
     case 'panorama':
@@ -475,7 +498,6 @@ function updatePointer(){
 }
 
 function controls() {
-  let dialogTap
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
     lost=true
@@ -511,7 +533,7 @@ function controls() {
       return
     }
     // Pointer release handles taps and drags. Keep keyboard activation.
-    if(e.detail && btn.id==='aim') return
+    if(e.detail && (btn.id==='aim' || btn.classList.contains('sector'))) return
     if(e.detail && (ui.home || ui.modal)) {
       dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
     }
@@ -529,6 +551,7 @@ function controls() {
   })
   canvas.addEventListener('pointerdown',e=>{
     if(view.director?.active || ui.home || ui.modal || skillDrag || e.button===2) return
+    if(sectorPress){sectorPress=null;return}
     // A second tap on the closing dialog can land on the map.
     if(dialogTap) {
       const {x,y,time}=dialogTap
@@ -562,8 +585,9 @@ function controls() {
     pointer=null
     updatePointer()
   }
-  canvas.addEventListener('wheel',e=>{
-    if(ui.home || ui.modal || view.director?.active) return
+  window.addEventListener('wheel',e=>{
+    if(ui.home || ui.modal || view.director?.active || sectorPress) return
+    if(e.target!==canvas && !$('build').contains(e.target)) return
     e.preventDefault()
     const delta=e.deltaMode?e.deltaY*22:e.deltaY
     view.zoomBy(Math.exp(-Math.max(-160,Math.min(160,delta))*.0018),e.clientX,e.clientY)
@@ -590,6 +614,15 @@ function controls() {
       return
     }
     if(code==='Space' && e.target===$('home'))return
+    if(code==='Space' && e.target.classList?.contains('sector'))return
+    if(code==='Tab' && !$('build').hidden){
+      e.preventDefault()
+      const sectors=Object.keys(towers)
+      if(e.shiftKey) sectors.reverse()
+      const next=(sectors.indexOf(e.target.id)+1)%sectors.length
+      $(sectors[next]).focus({preventScroll:true})
+      return
+    }
     if(code.startsWith('Arrow') || ['KeyW','KeyS','KeyA','KeyD'].includes(code)) {
       if(!e.repeat)keys.add(code)
       e.preventDefault()
@@ -660,6 +693,7 @@ function frame(now) {
   if(statsDirty) refresh()
   if(view.director?.pendingFrame) dirty=true
   if(dirty) {
+    if(view.markersDirty && !$('build').hidden)placeBuildMenu(view,ui.selected)
     view.director?.update(now,ui.modal?0:delta)
     if(view.director?.active) view.render(null,elapsed)
     else draw(view,ui,elapsed)
@@ -698,6 +732,40 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+function bindSector(btn,key) {
+  function inspect(kind) {
+    if(ui.inspect===kind || $('build').hidden)return
+    ui.denied=null
+    ui.inspect=kind
+    refresh()
+  }
+  btn.onpointermove=e=>{
+    if(e.pointerType==='mouse')inspect(key)
+    if(sectorPress?.id===e.pointerId && Math.hypot(e.clientX-sectorPress.x,e.clientY-sectorPress.y)>10)sectorPress=null
+  }
+  btn.onpointerleave=btn.onblur=()=>{if(ui.inspect===key)inspect(null)}
+  btn.onfocus=()=>{if(btn.matches(':focus-visible'))inspect(key)}
+  btn.onpointerdown=e=>{
+    if(e.button!==0 || !e.isPrimary || gestures.active || skillDrag){sectorPress=null;return}
+    e.preventDefault()
+    btn.setPointerCapture(e.pointerId)
+    sectorPress={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp}
+    inspect(key)
+  }
+  btn.onpointerup=e=>{
+    const press=sectorPress
+    sectorPress=null
+    if(e.pointerType!=='mouse')inspect(null)
+    if(press?.id!==e.pointerId || heldForPreview(e,press.time) ||
+      document.elementFromPoint(e.clientX,e.clientY)!==btn || $('build').hidden)return
+    dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
+    choose(key)
+  }
+  btn.onpointercancel=btn.onlostpointercapture=e=>{
+    if(sectorPress?.id===e.pointerId){sectorPress=null;inspect(null)}
+  }
+}
+
 const portraits=view.portraits(Object.keys(towers))
 function mountHud() {
   mount(portraits,battle.hero)
@@ -707,12 +775,7 @@ function mountHud() {
   const popup=$('modal')
   popup.addEventListener('focusin',()=>popup.classList.remove('mouse'))
   popup.onpointermove=e=>popup.classList.toggle('mouse',e.pointerType==='mouse')
-  for(const key of Object.keys(towers)){
-    $(key).onpointerenter=e=>{if(e.pointerType==='mouse'){ui.inspect=key;refresh()}}
-    $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
-    $(key).onfocus=e=>{if(e.target.matches(':focus-visible')){ui.inspect=key;refresh()}}
-    $(key).onblur=()=>{ui.inspect=null;refresh()}
-  }
+  for(const key of Object.keys(towers)) bindSector($(key),key)
   $('detail').onpointerover=e=>{ui.showUpgrade=e.pointerType==='mouse' && !!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
   if(!battle.hero) return

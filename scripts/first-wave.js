@@ -136,10 +136,36 @@ async function play(file) {
     assert.deepEqual([...times], ['Сразу', 'Через 17 с'])
     await click(/^К карте$/)
 
-    step = 'покупка лучников внутри первого изгиба'
-    await click(/^Лучники/)
+    step = 'выбор площадки внутри первого изгиба и отмена без покупки'
+    const wheel = tab.locator('#build')
+    assert(await wheel.isHidden())
     await click('площадка')
-    assert.equal(await gold(), '185')
+    await wheel.waitFor()
+    assert.equal(await wheel.getByRole('button').count(), 3)
+    for (const name of [/Лучники.*75/, /Стрелки.*105/, /Пушка.*130/])
+      assert(await wheel.getByRole('button', { name }).isVisible(), String(name))
+    await tab.keyboard.press('Escape')
+    await wheel.waitFor({ state: 'hidden' })
+    assert.equal(await gold(), '260')
+
+    // Проверяем нажатие по крыше, цене и стене. Лучников оставляем на первую волну.
+    for (const [name, u, v, price] of [
+      ['Стрелки', .5, .08, 105], ['Пушка', .73, .75, 130], ['Лучники', .22, .62, 75]
+    ]) {
+      step = 'покупка через кольцо · ' + name
+      await click('площадка')
+      await wheel.waitFor()
+      await afterDraw(tab)
+      const { x, y, width, height } = await wheel.boundingBox()
+      await tab.mouse.click(x + width * u, y + height * v)
+      await wheel.waitFor({ state: 'hidden' })
+      assert.equal(await gold(), String(260 - price))
+      if (name === 'Лучники') break
+      await click('площадка')
+      assert(await tab.getByRole('heading', { name: new RegExp('^' + name) }).isVisible())
+      await click(/^Продать/)
+      assert.equal(await gold(), '260')
+    }
     step = 'выход пехоты на мост'
     await click(/^Начать волну/)
     await button(/В бою/).waitFor()

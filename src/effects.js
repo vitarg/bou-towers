@@ -113,33 +113,24 @@ function heroMarkers(view,ui) {
   c.restore()
 }
 
-function buildSite(view,pad,kind,hot,chosen,bad){
+function buildSite(view,pad,hot,bad){
   const c=view.ctx, [x,y]=view.screen(pad.x,.3,pad.z)
   if(!hot && view.zoom>1.3 && view.b.pads.some(other=>{
     if(!other.tower || (view.vertical ? view.facing*(other.x-pad.x)<=0 : other.z<=pad.z)) return false
     const [u,v]=view.screen(other.x,4.8,other.z)
     return v<y+12 && Math.abs(x-u)<1.65*view.unit(other.x,4.8,other.z)
   })) return
-  const r=view.siteSize(pad)
+  const r=clampSize(view.unit(pad.x,.3,pad.z),14,72)
   c.save()
   c.translate(x,y)
   c.scale(r,r)
-  if(hot || chosen) {
-    c.shadowColor='#392408d0'
-    c.shadowOffsetY=2
-    c.shadowBlur=3
-    c.beginPath()
-    c.ellipse(0,0,1.1,.83,0,0,TAU)
-    c.lineWidth=.075
-    c.strokeStyle=bad?'#ff8b67':hot?'#ffec92':'#fff6bb'
-    c.stroke()
-    c.fillStyle=bad?'#ef594961':'#f4b73452'
-    c.fill()
-  }
-  const w=kind==='cannon'?1.87:kind==='rifle'?1.38:1.58
-  c.shadowColor='transparent'
-  c.globalAlpha=hot?.78:chosen?.68:.58
-  c.drawImage(view.silhouettes[kind],-w/2,.61-w*1.5,w,w*1.5)
+  c.beginPath()
+  c.ellipse(0,0,1.1,.83,0,0,TAU)
+  c.lineWidth=.075
+  c.strokeStyle=bad?'#ff8b67':hot?'#ffec92':'#fff6bb'
+  c.stroke()
+  c.fillStyle=bad?'#ef594961':'#f4b73452'
+  c.fill()
   c.restore()
 }
 
@@ -290,11 +281,9 @@ export function draw(view,ui,elapsed) {
   const preview=ui.aiming && ui.target && b.hero?.kind==='zelimkhan'
   view.render(coverage,elapsed,preview ? ui.target : undefined)
   if(b.state==='ready' && !pad) signs(view)
-  // A nearby site can sit directly under the hero's banner in portrait.
-  for(const p of b.pads) if(!p.tower) {
-    const shape=kind || (p===selected && inspect) || 'archer'
-    buildSite(view,p,shape,p===pad,kind && !pad?.tower,key && !valid && p===pad)
-  }
+  if(kind) {
+    for(const p of b.pads) if(!p.tower) buildSite(view,p,p===pad,!valid && p===pad)
+  } else if(!selected && pad && !pad.tower) buildSite(view,pad,true,false)
   if(b.hero)heroMarkers(view,ui)
   for(const p of b.pads) {
     if(p.tower && (p.tower.level || p===pad)) {

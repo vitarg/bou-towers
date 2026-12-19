@@ -23,6 +23,50 @@ export function titleScreen(resume){
     </div>`
 }
 
+// The same arc defines the visible edge and the entire clickable sector.
+function buildMenu(){
+  const angle={archer:-120,rifle:0,cannon:120}
+  const wedge='M13.397 50A100 100 0 0 1 186.603 50L129.445 83A34 34 0 0 0 70.555 83Z'
+  return `<div id="build" hidden role="group" aria-label="${t('Построить башню','Build a tower')}">
+    ${kinds.map((kind,k)=>{
+      const {name,role,price}=towers[kind]
+      return `<button id="${kind}" class="sector ${kind}" aria-keyshortcuts="${k+1}"
+        aria-label="${name} · ${role} · ${price}" style="clip-path:url(#cut-${kind})">
+        ${coins(price)}
+      </button>`
+    }).join('')}
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <defs>
+        <linearGradient id="brass" x2="0" y2="1">
+          <stop stop-color="#ffe298"/><stop offset=".35" stop-color="#a6601c"/>
+          <stop offset=".7" stop-color="#e2a04b"/><stop offset="1" stop-color="#793908"/>
+        </linearGradient>
+        ${kinds.map(kind=>`<clipPath id="cut-${kind}" clipPathUnits="objectBoundingBox">
+          <path transform="scale(.005) rotate(${angle[kind]} 100 100)" d="${wedge}"/>
+        </clipPath>`).join('')}
+      </defs>
+      ${kinds.map(kind=>`<g transform="rotate(${angle[kind]} 100 100)" class="${kind}">
+        <path d="${wedge}" stroke="#210e04" stroke-width="3.8"/>
+        <path d="${wedge}" stroke="url(#brass)" stroke-width="1.45"/>
+        <path class="arc" d="M17.45 50.7A96.15 96.15 0 0 1 182.55 50.7"/>
+      </g>`).join('')}
+    </svg>
+    <div id="buildHint" role="status" hidden></div>
+  </div>`
+}
+
+export function placeBuildMenu(view,pad) {
+  const menu=$('build')
+  const diameter=Math.round(Math.min(view.mapBottom-view.mapTop-16,view.mapRight-view.mapLeft-16,
+    view.compact?Math.min(208,Math.max(176,view.h*.47)):Math.max(216,Math.min(312,view.h*.27))))
+  const [x,y]=view.frameSite(pad,diameter/2+7)
+  menu.style.width=diameter+'px'
+  menu.style.left=Math.round(x-diameter/2)+'px'
+  menu.style.top=Math.round(y-diameter/2)+'px'
+  const space=diameter/2+70
+  menu.dataset.hint=y-view.mapTop>=space?'above':view.mapBottom-y>=space?'below':x>view.w/2?'left':'right'
+}
+
 export function mount(portraits,hero) {
   $('hud').innerHTML=`
     <section id="menu" aria-label="${homeLabel()}" hidden></section>
@@ -56,15 +100,10 @@ export function mount(portraits,hero) {
     </div>
     <div id="paused" class="plate" hidden>${i('pause')}${t('Пауза','Paused')} <span>${t('Камера доступна', 'You can move the camera')}</span></div>
     <div id="toast" class="plate" hidden role="status"></div>
+    ${buildMenu()}
     <div id="dock">
-    <div id="build">
-      <div id="guide" hidden></div>
-      <aside class="plate" id="detail" hidden></aside>
-      ${kinds.map((kind,k)=>`<button class="tower plate banded ${kind}" id="${kind}" data-kind="${kind}" aria-keyshortcuts="${k+1}">
-        <div class="portrait" aria-hidden="true"></div>
-        <div class="description"><h2>${towers[kind].name}</h2><span class="sr-only">${towers[kind].role}</span>${coins(towers[kind].price)}</div>
-      </button>`).join('')}
-    </div>
+    <div id="guide" hidden></div>
+    <aside class="plate" id="detail" hidden></aside>
     ${hero?`<section class="plate banded" id="party">
       ${button('findHero',t('Найти героя · G','Find hero · G'),'locate','aria-keyshortcuts="G"')}
       <button id="heroes" aria-haspopup="dialog"></button>
@@ -78,7 +117,7 @@ export function mount(portraits,hero) {
     </div>
     <div id="veil" hidden><div id="modal" class="plate" role="dialog" aria-modal="true"></div></div>
   `
-  for(const kind of kinds) $(kind).querySelector('.portrait').append(portraits[kind])
+  for(const kind of kinds) $(kind).prepend(portraits[kind])
 }
 
 function routeIcon(index,k){
@@ -132,52 +171,36 @@ const statLine=(lvl,next)=>{
 }
 function detail(b,s) {
   const tower=s.selected?.tower
-  if(s.compact && !tower) {
-    $('detail').hidden=true
-    const active=s.aiming || s.selected || s.kind
-    const intro=b.index===0 && b.state==='ready' && !b.wave && !b.pads.some(p=>p.tower)
-    $('guide').hidden=!!s.modal || b.paused || (!active && !intro)
-    $('guide').classList.toggle('intro',!active)
-    const hint=s.aiming?t('Укажите цель на карте','Tap a target on the map'):
-      s.selected?t('Выберите башню','Choose a tower'):
-      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Коснитесь силуэта для постройки. Удержите, чтобы увидеть дальность','Tap a silhouette to build. Hold to see its range')):
-      t('Выберите башню и коснитесь силуэта','Choose a tower and tap a silhouette')
-    write('guide','<span>'+hint+'</span>'+(active?button('deselect',t('Отменить выбор','Cancel selection'),'close'):''))
-    return
+  const open=!!s.selected && !tower && !s.modal && !s.home && !b.ended
+  $('build').hidden=!open
+  if(open) {
+    for(const key of kinds) {
+      $(key).setAttribute('aria-disabled',String(b.paused || b.gold<towers[key].price))
+      $(key).classList.toggle('active',s.inspect===key)
+    }
+    const def=towers[s.inspect || s.denied]
+    const warning=b.paused?t('Снимите паузу','Resume to build'):def && b.gold<def.price?
+      t('Не хватает монет · ','Coins needed · ')+(def.price-b.gold):''
+    $('buildHint').hidden=!def || !(s.inspect || warning)
+    if(!$('buildHint').hidden) {
+      write('buildHint',`<strong>${def.name}</strong> · ${def.role}${warning?`<br><b>${warning}</b>`:''}`)
+    }
   }
-  if(s.aiming) {
-    $('detail').hidden=true
-    $('guide').hidden=false
-    write('guide',i('mouse')+heroes[b.hero.kind].skills[1].name+t(' · Укажите точку на карте · Esc для отмены',' · Pick a spot on the map · Esc to cancel'))
-    return
+  $('detail').hidden=!tower || !!s.modal
+  $('guide').hidden=!!s.modal || !(s.aiming || s.kind)
+  if(!$('guide').hidden) {
+    const hint=s.aiming?t('Укажите цель на карте','Pick a target on the map'):
+      towers[s.kind].name+' · '+(b.paused?t('Снимите паузу','Resume to build'):
+        b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Выберите каменный круг','Choose a stone circle'))
+    write('guide','<span>'+hint+'</span>'+button('deselect',t('Отменить выбор','Cancel selection'),'close'))
   }
-  const key=tower?.kind||s.inspect||s.kind
-  const def=towers[key]
-  const el=$('detail')
-  const visible=!!(tower || s.inspect && !s.selected) && !s.modal
-  el.hidden=!visible
-  el.classList.toggle('inspection',!tower)
-  $('guide').hidden=true
-  if(!visible) {
-    const placed=b.pads.some(p=>p.tower)
-    const opening=b.index===0 && b.wave===0 && !placed
-    if(s.modal || (!s.selected && !s.kind && (opening || b.state!=='ready'))) return
-    $('guide').hidden=false
-    const site=placed?t('Нажмите на силуэт · Полоски показывают общий огонь','Click a silhouette · Stripes show shared range'):t('Нажмите на силуэт башни', 'Click a tower silhouette')
-    write('guide',key?i('mouse')+def.name+' · '+(b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Недостаточно монет', 'Not enough coins'):s.selected?t('Нажмите на карточку, чтобы построить', 'Click the card to build'):site):
-      s.selected?`${i('mouse')}${t('Выберите башню для этой площадки', 'Choose a tower for this site')}`:b.wave===0?
-      (placed?i('up')+t('Нажмите на башню для улучшения или начните волну', 'Click a tower to upgrade it or start the wave'):
-        i('eye')+(b.index===1?t('Прикройте слияние дорог. Оставьте резерв для брода.', 'Cover the junction. Save coins for the ford.'):t('Замедлите конницу на обходе. Пушку — к перевалу.', 'Slow cavalry on the shortcut. Use a cannon at the pass.'))):
-      i('check')+t('Волна отбита. Получено ', 'Wave cleared! Earned ')+coins(b.map.bonus)+ (b.breaches?t(' · Прорывов ', ' · Breaches ')+b.breaches:t(' · Аул цел', ' · No breaches')))
-    return
-  }
-  let body
+  if($('detail').hidden)return
+  const key=tower.kind, def=towers[key]
   const [base,next]=def.levels
-  if(tower){
-    const high=tower.level
-    const price=def.upgrade
-    const level=high?'II':'I'
-    body=`<div class="tower-heading ${key}"><h2>${def.name} <em>· ${t(level+' уровень','Level '+level)}</em></h2>
+  const high=tower.level
+  const price=def.upgrade
+  const level=high?'II':'I'
+  const body=`<div class="tower-heading ${key}"><h2>${def.name} <em>· ${t(level+' уровень','Level '+level)}</em></h2>
       <p>${high?t('Максимальный уровень. ', 'Max level. '):''}${def.bonus}</p></div>
       ${statLine(high?next:base,high?null:next)}
       <div class="row">
@@ -185,13 +208,7 @@ function detail(b,s) {
         <button class="minor" id="sell" ${b.paused?'disabled':''}>${i('purse')}${t('Продать', 'Sell')} ${coins(b.refund(s.selected.id))}</button>
       </div>
       ${b.paused?`<p class="note">${t('Снимите паузу для изменений','Resume to make changes')}</p>`:!high && price>b.gold?'<p class="note">'+t('Не хватает монет · ','Coins needed · ')+(price-b.gold)+'</p>':''}`
-  } else {
-    body=`<h2>${def.name} ${coins(def.price)} <kbd>${kinds.indexOf(key)+1}</kbd></h2>
-      <p>${def.info}</p>${statLine(base)}
-      <div class="footnote">${b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Не хватает монет · ', 'Coins needed · ')+(def.price-b.gold):
-        s.kind===key?t('Нажмите на силуэт башни', 'Click a tower silhouette'):t('Выберите башню и нажмите на силуэт', 'Choose a tower and click a silhouette')}</div>`
-  }
-  write('detail',body+(tower?button('cancel',t('Отменить выбор · Esc', 'Cancel selection · Esc'),'close'):''))
+  write('detail',body+button('cancel',t('Отменить выбор · Esc', 'Cancel selection · Esc'),'close'))
   // A kill must not replace the button between a pointer press and its release.
   if(tower?.level) $('defeated').textContent=tower.kills
 }
@@ -243,10 +260,6 @@ export function stats(b,s){
   $('hp').classList.toggle('low',b.hp<map.hp*.32)
   write('wave',(b.wave+1)+' <em>/ '+map.waves.length+'</em>')
   write('gold',String(b.gold))
-  for(const key of kinds) {
-    $(key).setAttribute('aria-pressed',String(s.kind===key))
-    $(key).classList.toggle('poor',b.gold<towers[key].price)
-  }
   $('paused').hidden=!b.paused||!!s.modal
   $('pause').title=b.paused?t('Продолжить · P', 'Resume · P'):t('Пауза · P', 'Pause · P')
   $('pause').setAttribute('aria-label',$('pause').title)
@@ -353,7 +366,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
-      <p>${t('Выберите башню. Наведите мышь на её силуэт в каменном круге или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на силуэт, чтобы построить башню. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower. Hover over its silhouette in a stone circle or press and hold it to see its range. Stripes show where two towers can fire. Select the silhouette to build. Select a finished tower to upgrade or sell it.')}</p>
+      <p>${t('Нажмите на пустой каменный круг. В кольце сверху — стрелки, слева — лучники, справа — пушка. Нажмите на сектор, чтобы построить башню. Чтобы закрыть кольцо, нажмите мимо него.', 'Select an empty stone circle. The ring shows riflemen at the top, archers on the left and a cannon on the right. Select a sector to build or tap outside to cancel.')}</p>
+      <p>${t('Наведите мышь на сектор или задержите на нём палец, чтобы увидеть дальность без покупки. Полоски покажут, где стреляют сразу две башни. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Hover over a sector or press and hold it to see the range without buying. Stripes show where two towers can fire. Select a built tower to upgrade or sell it.')}</p>
       ${roster.length>1?`<p>${t('До первой волны нажмите на портрет, чтобы выбрать героя.', 'Select the portrait to choose a hero before the first wave.')}</p>`:''}
       ${b.hero?`<p class="desktop">${t('Нажмите на землю, чтобы герой туда пошёл. Он атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the ground to move your hero. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
       <p class="touch">${t('Коснитесь земли, чтобы герой туда пошёл. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the ground to move your hero. In battle, tap the first skill or drag the second to its target.')}</p>
@@ -366,7 +380,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <div class="keys">
       ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Замедленный повтор','Slow-motion replay')} <b>V</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
       ${b.hero?`<div>${t('Найти героя', 'Find hero')} <b>G</b></div>`:''}
-      <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
+      <div>${t('Лучники · Стрелки · Пушка', 'Archers · Riflemen · Cannon')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
       <div>${t('Ускорение', 'Change speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>

@@ -1,0 +1,56 @@
+#build {
+  position:absolute;aspect-ratio:1;container-type:inline-size;z-index:4;
+  filter:drop-shadow(0 2px 0 #211006) drop-shadow(0 4px 4px #130a03c9);
+}
+#build .archer {--accent:#12c5b7}
+#build .rifle {--accent:#f34231}
+#build .cannon {--accent:#ffba16}
+#build>svg,#build .sector {position:absolute;inset:0;width:100%;height:100%}
+#build>svg {fill:none;overflow:visible;pointer-events:none;stroke-linejoin:round}
+#build .arc {stroke:var(--accent);stroke-width:2.1;filter:drop-shadow(0 1px 1px #170801)}
+#build .sector {
+  pointer-events:auto;touch-action:none;transform:none;
+  background:radial-gradient(circle,#170900 21%,#a355111c 29% 56%,#14050085 70%),var(--timber);
+  color:var(--text);outline:none;
+}
+#build .sector.active {filter:brightness(1.15)}
+#build .sector:focus-visible {background:linear-gradient(#ffbd4459,#ffbd4459),var(--timber)}
+#build .sector[aria-disabled=true] {cursor:not-allowed}
+#build .sector[aria-disabled=true] .coins {color:#ff987c}
+#build .sector[aria-disabled=true] canvas {filter:grayscale(.8) brightness(.77)}
+.sector>* {position:absolute;pointer-events:none;transform:translateX(-50%)}
+.sector canvas {
+  filter:drop-shadow(1px 3px 2px #100701) brightness(1.13) saturate(1.35);
+  bottom:29.5%;height:46%;width:37%;
+}
+.sector.rifle canvas {left:50%;bottom:74%;width:24%;height:26.5%}
+.sector.archer canvas {left:19.2%}
+.sector.cannon canvas {left:80.5%;height:55%;width:39%}
+.sector .coins {
+  top:71%;gap:.24em;font:700 9.15cqw/1.05 var(--serif);
+  color:inherit;text-shadow:0 2px 1px #100700,0 1px 4px #0e0400;
+}
+.sector .coins .i {width:.91em;height:.91em}
+.sector.rifle .coins {left:50%;top:24.4%}
+.sector.archer .coins {left:27%}
+.sector.cannon .coins {left:73%}
+#buildHint {
+  position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:100%;text-align:center;text-wrap:balance;
+  padding:6px 11px;background:var(--timber);border:1px solid #ae793b;border-radius:6px;
+  font-size:clamp(12px,6cqw,16px);text-shadow:var(--engraved);box-shadow:var(--shadow);
+}
+#buildHint b {color:#ffac8a}
+#build[data-hint="below"] #buildHint {bottom:auto;top:calc(100% + 9px)}
+#build:is([data-hint="left"],[data-hint="right"]) #buildHint {
+  bottom:50%;transform:translateY(50%);max-width:min(100%,calc(50vw - 50% - 24px));
+}
+#build[data-hint="left"] #buildHint {left:auto;right:calc(100% + 9px)}
+#build[data-hint="right"] #buildHint {left:calc(100% + 9px)}
+/* Keep the road and overlapping ranges visible under a held sector. */
+#build:has(.active) {filter:none}
+#build:has(.active) .sector:not(.active),#build:has(.active)>svg {opacity:.54}
+@media (max-width:960px), (max-height:540px), (pointer:coarse) {
+  #build:has(.active) .sector:not(.active),#build:has(.active)>svg {opacity:.12}
+  #build .sector.active {opacity:.32}
+}

@@ -321,7 +321,7 @@ test('Поиск героя сохраняет масштаб, движение 
   assert.ok(b.hero.x>x && b.hero.cooldowns[0]<before.cooldowns[0])
 })
 
-test('Выбрать площадку можно за каменный круг, флажок и крышу силуэта',()=>{
+test('Пустую площадку можно выбрать за край каменного круга, но не за землю над ним',()=>{
   const view=scene(), {b}=view
   for(const [w,h,zoom] of [[1440,900,1],[390,844,1],[844,390,1],[1440,900,2.4]]){
     Object.assign(view,{
@@ -330,10 +330,31 @@ test('Выбрать площадку можно за каменный круг,
     })
     view.move()
     for(const pad of b.pads){
-      const [x,y]=view.screen(pad.x,.3,pad.z), size=view.siteSize(pad)
+      const [x,y]=view.screen(pad.x,.3,pad.z), size=view.unit(pad.x,.3,pad.z)
       assert.equal(view.pick(x+size,y),pad)
-      assert.equal(view.pick(x-.56*size,y-size),pad)
-      assert.equal(view.pick(x,y-1.28*size),pad)
+      assert.notEqual(view.pick(x,y-Math.max(24,1.3*size)),pad)
+    }
+  }
+})
+
+test('Кольцо оставляет выбранный круг в центре и помещается между кнопками при повороте и приближении',()=>{
+  const view=scene()
+  for(const [w,h,zoom] of [[1440,900,1],[390,844,1],[844,390,1],[1440,900,3.8],[390,844,2.4]]){
+    const radius=h<400?96:116
+    Object.assign(view,{
+      w,h,vertical:h>w,compact:w<900,zoom,distance:h>w?70:40,
+      mapTop:60,mapBottom:h-76,mapLeft:10,mapRight:w-10,
+      scene:{fog:{}},hud:{classList:{toggle(){}}},camera:new PerspectiveCamera(34,w/h,.2,160),
+    })
+    for(const pad of view.b.pads) {
+      view.center=new Vector3(0,0,-.45)
+      view.move()
+      const [x,y]=view.frameSite(pad,radius)
+      const [cx,cy]=view.screen(pad.x,.26,pad.z)
+      assert.ok(Math.hypot(x-cx,y-cy)<.01)
+      assert.ok(x-radius>=view.mapLeft && x+radius<=view.mapRight)
+      assert.ok(y-radius>=view.mapTop && y+radius<=view.mapBottom)
+      assert.equal(view.pick(x,y),pad)
     }
   }
 })

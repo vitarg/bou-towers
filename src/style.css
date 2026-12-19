@@ -121,7 +121,7 @@ kbd {font:700 .88rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
   pointer-events:none;
 }
 .banded::after {left:auto;right:-1px;transform:scaleX(-1)}
-header,nav,#stats,.stat,#build,.coins,.row,#guide,#scouts,.scout,#paused,#toast,.numbers,.marker {
+header,nav,#stats,.stat,.coins,.row,#guide,#scouts,.scout,#paused,#toast,.numbers,.marker {
   display:flex;align-items:center;
 }
 header {
@@ -134,7 +134,7 @@ header {
 #chapter .i-crest {align-self:flex-start;height:calc(var(--rail)*1.48);width:calc(var(--rail)*.97);margin-top:-2px}
 #chapter small,.stat small {display:block;font:inherit;color:inherit;font-size:.81em;letter-spacing:.012em}
 #year::after {content:"";display:inline-block;width:.32em;height:.32em;margin:0 0 .16em .5em;background:#eeb960;transform:rotate(45deg)}
-#chapter:hover,.tower:hover,.minor:hover,#graphics:hover,#panorama:hover {filter:brightness(1.16)}
+#chapter:hover,.minor:hover,#graphics:hover,#panorama:hover {filter:brightness(1.16)}
 #stats {
   position:absolute;top:0;left:50%;transform:translateX(-50%);
   height:var(--rail);min-width:min(33vw,615px);padding:0 var(--cap);text-align:center;
@@ -194,56 +194,28 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 .scout .i-bridge,#modal .i-bridge {color:#81d6e0}
 #aula {background:linear-gradient(#006449ce,#00362cc9),var(--timber)}
 #dock {
-  --gap:clamp(7px,.78vw,16px);
   --tile:calc(var(--card)*.35);
   position:absolute;bottom:clamp(22px,6vh,52px);left:2.4vw;right:2.75vw;
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:1.2vw;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:1.2vw;
 }
-#dock:not(:has(#party)) {grid-template-columns:auto auto;justify-content:center}
-#build {position:relative;gap:var(--gap)}
-.archer {--accent:#0ca599}
-.rifle {--accent:#dc402b}
-.cannon {--accent:#efaa14}
-.tower {
-  width:var(--card);height:var(--tile);padding:0 calc(var(--cap)*1.3);
-  justify-content:flex-start;gap:0;
-}
-.tower::before {box-shadow:inset -5px 0 var(--accent)}
-.portrait {
-  position:relative;width:45%;height:100%;flex:none;display:flex;align-items:flex-end;justify-content:center;
-}
-.portrait::before {
-  content:"";position:absolute;inset:auto 0 2% 0;height:14%;
-  background:radial-gradient(ellipse,#0c0603,transparent 65%);
-}
-.portrait canvas {
-  position:absolute;height:124%;width:auto;bottom:1%;pointer-events:none;
-  filter:drop-shadow(1px 3px 2px #170e08) saturate(1.3) brightness(1.13);
-}
-.archer canvas {height:143%;bottom:-4%}
-.cannon canvas {height:154%;bottom:-4%}
-.description {flex:1;font:700 calc(var(--card)*.097)/1.16 var(--serif)}
-.tower h2 {font-size:1em;letter-spacing:-.025em;border-bottom:1px solid #140904;padding-bottom:.12em;margin-bottom:.1em;box-shadow:0 1px #e6ad692b}
+#dock:where(:has(#detail:not([hidden]))) {grid-template-columns:43% minmax(0,1fr) auto}
+#action {grid-area:1/3;justify-self:end}
+#party {grid-area:1/2}
 .coins {display:inline-flex;font-weight:800;gap:.32em;color:var(--gold);vertical-align:middle}
 .coins .i {width:1em;height:1em;filter:drop-shadow(0 2px 1px #15080099)}
-.tower .coins {color:inherit;font-weight:700}
-.tower:hover {transform:translateY(-3px)}
-.tower[aria-pressed="true"] {outline:2px solid #ffcf65;outline-offset:1px;filter:brightness(1.18);transform:translateY(-5px)}
-.tower.poor .coins {color:#ff987c}
-.tower.poor canvas {filter:brightness(.8) saturate(.35)}
 #guide {
-  position:absolute;bottom:calc(100% + 13px);left:0;padding:.6rem 1.05rem;
+  position:absolute;bottom:0;left:0;padding:.45rem .8rem;pointer-events:auto;
   color:var(--text);background:var(--timber);border:1px solid #906645;
   font-size:1rem;gap:.61rem;border-radius:7px;
   width:max-content;max-width:100%;
   box-shadow:var(--shadow);text-shadow:var(--engraved);
 }
-#guide>.i {color:var(--gold);width:1.32em}
+#deselect {width:2.1rem;height:2.1rem}
 #party {
-  justify-self:center;display:flex;width:min(100%,24rem);height:var(--tile);
+  justify-self:center;display:flex;width:24rem;max-width:100%;height:var(--tile);
   padding:4px var(--cap);container-type:inline-size;
 }
-#party.choose {width:min(100%,calc(var(--card)*1.38))}
+#party.choose {width:calc(var(--card)*1.38)}
 #findHero {
   position:absolute;z-index:1;bottom:-9%;left:0;width:clamp(32px,2.1vw,40px);aspect-ratio:1;
   background:var(--timber);border-radius:50%;border:2px solid #bb8b4e;box-shadow:0 2px 4px #120603;
@@ -332,23 +304,14 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 .progress {position:absolute;left:0;top:0;bottom:0;background:#157c66;z-index:-1;transition:width .23s}
 .minor {background:var(--timber);color:var(--cream);border:1px solid #81583b;padding:.62rem 1rem;border-radius:6px;box-shadow:var(--bevel),var(--shadow)}
 .primary.small {font-size:1em;padding:.45rem .9rem;min-height:2.82rem}
-/* A selected tower takes the place of the three build buttons. */
-#detail {
-  padding:1.1rem 1.35rem 1rem;width:min(30rem,100%);
-  position:absolute;bottom:calc(100% + 15px);left:0;
-}
-#detail.inspection {pointer-events:none}
-#detail h2 .coins {font-size:.91em;margin-left:.5em}
-#detail kbd {float:right;color:var(--gold)}
 #detail p,#modal p {margin:.57rem 0 .74rem;line-height:1.5;color:var(--cream)}
-#detail .note,.footnote {font-size:.93em;color:var(--gold);margin:.65rem 0 0}
-#build:has(#detail:not(.inspection):not([hidden])) .tower {display:none}
-#detail:not(.inspection) {
-  position:relative;bottom:auto;width:calc(3 * var(--card) + 2 * var(--gap));
+#detail .note {font-size:.93em;color:var(--gold);margin:.65rem 0 0}
+#detail {
+  position:absolute;bottom:0;left:0;width:43%;
   display:grid;grid-template-columns:1fr max-content;gap:.45em .75em;align-items:end;
   padding:.6em .8em .8em;font:700 clamp(14px,1.08vw,21px)/1.2 var(--serif);
 }
-#detail:not(.inspection)::before,.roster article::before {
+#detail::before,.roster article::before {
   content:"";position:absolute;inset:5px;pointer-events:none;
   background:var(--stud) left top,var(--stud) right top,var(--stud) left bottom,var(--stud) right bottom;
   background-repeat:no-repeat;background-size:9px 9px;
@@ -374,7 +337,7 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 .comparison span {display:block;font-size:1.18em;line-height:1.2}
 .comparison b {font-weight:700}
 .comparison .good {color:#99f2ae}
-#detail:not(.inspection) .row {display:flex;flex-direction:column;align-items:stretch;grid-column:2;grid-row:1/3;gap:.3em;margin:1.75em 0 0}
+#detail .row {display:flex;flex-direction:column;align-items:stretch;grid-column:2;grid-row:1/3;gap:.3em;margin:1.75em 0 0}
 #detail .row button {padding:.37em .85em;min-height:2.45em;gap:.55em;font-size:1.08em}
 #detail .row .i {width:1.1em;height:1.1em}
 #detail .row .coins {margin-left:auto}
@@ -393,11 +356,10 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   #chapter {gap:1vw;padding-right:2vw}
   .stat {gap:.6vw}
   .stat .i {width:1.6em;height:1.55em}
-  #detail:not(.inspection) {gap:.4em;padding:.6em;font-size:13px}
+  #detail {gap:.4em;padding:.6em;font-size:13px}
   #detail .row button {padding:.35em .6em;gap:.37em}
   .comparison .i {margin-right:.22em}
   .scout:has(>span:nth-of-type(2)) {column-gap:.38em}
-  .tower {padding-inline:calc(var(--cap)*1.12)}
   #guide {font-size:.94rem}
 }
 @media (max-width:1090px) {
@@ -408,17 +370,16 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   #speed {width:48px}
   #detail .comparison .i {display:none}
   #detail .row button {padding:.36em .54em}
-  #detail:not(.inspection) {font-size:12px}
+  #detail {font-size:12px}
   .scout:has(>span:nth-of-type(2)) {grid-template-columns:4.6em auto auto}
   .scout:has(>span:nth-of-type(2)) .i {display:none}
 }
 @media (max-height:700px) {
   :root {--inset:10px;--rail:50px;--card:clamp(136px,min(14.5vw,27vh),196px);font-size:12px}
-  #guide {bottom:calc(100% + 8px);padding:.42rem .75rem}
   #dock {bottom:20px}
   #start {height:44px;font-size:21px}
   #scouts {font-size:14px}
-  #detail:not(.inspection) {font-size:13px}
+  #detail {font-size:13px}
 }
 @media(prefers-reduced-motion:reduce) {
   #hud button,.progress {transition:none}

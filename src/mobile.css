@@ -24,7 +24,7 @@
   #labels .entrance {gap:4px;padding:.23em 1.08em;font-size:clamp(10px,1.52vmax,13px)}
   .touch {display:block}
   .banded {--cap:10px}
-  #detail:not(.inspection)::before,.roster article::before {display:none}
+  #detail::before,.roster article::before {display:none}
   header,#dock {left:var(--left);right:var(--right);gap:var(--inset)}
   header {top:var(--top);align-items:center}
   #panorama,#graphics {
@@ -56,20 +56,10 @@
 
   #dock {
     --tile:clamp(55px,7.6vmax,82px);bottom:var(--bottom);
-    grid-template-columns:minmax(0,3fr) minmax(144px,1.5fr) minmax(162px,1.55fr);
+    grid-template-columns:1fr minmax(150px,28vw) minmax(162px,26vw);
+    container-type:inline-size;
   }
-  #dock:not(:has(#party)) {grid-template-columns:minmax(0,3fr) minmax(144px,1.55fr)}
-  #build,#action,#party,#party.choose {width:100%;height:var(--tile);min-width:0}
-  #build {gap:5px;container-type:inline-size}
-  .tower {width:auto;height:100%;flex:1;min-width:0;gap:0;padding:0 10px}
-  .tower:hover {transform:none}
-  .tower[aria-pressed="true"] {transform:translateY(-3px);outline-offset:0}
-  .tower::before {box-shadow:inset -3px 0 var(--accent)}
-  .portrait {width:40%}
-  .portrait canvas {max-width:115%;object-fit:contain;object-position:bottom}
-  .description {font-size:clamp(12px,3.8cqw,18px)}
-  .tower .coins {font-size:clamp(13px,4cqw,17px);gap:3px}
-  .tower .coins .i {width:1.1em;height:1.1em}
+  #action,#party,#party.choose {width:100%;height:var(--tile);min-width:0}
   #party {padding:2px 9px}
   #findHero {position:static;align-self:center;flex:none;width:clamp(30px,17%,40px);height:100%;background:none;box-shadow:none;border:0}
   #findHero .i {width:76%;height:auto}
@@ -96,11 +86,11 @@
     position:fixed;top:calc(var(--top) + var(--bar) + 8px);bottom:auto;left:var(--left);
     padding:0;pointer-events:none;font-size:13px;
   }
-  #guide.intro,#guide span {display:none}
+  #guide span {display:none}
   #deselect,#dismiss,#detail #cancel {width:44px;height:44px;top:0;right:0}
   #deselect {color:var(--gold);flex:none;pointer-events:auto}
-  #detail:not(.inspection) {
-    position:absolute;z-index:1;bottom:0;left:0;width:100%;display:flex;flex-direction:column;align-items:stretch;
+  #detail {
+    position:absolute;z-index:1;bottom:0;left:0;width:min(100%,360px);display:flex;flex-direction:column;align-items:stretch;
     gap:6px;padding:10px;font-size:14px;max-height:calc(100dvh - var(--top) - var(--bar) - var(--bottom) - 12px);
     overflow:auto;overscroll-behavior:contain;
   }
@@ -108,14 +98,14 @@
   .tower-heading::before {width:28px;left:2px}
   #detail .tower-heading h2 {font-size:18px;margin-right:32px}
   #detail .tower-heading p {font:600 12px/1.26 'Manrope Variable',sans-serif}
-  #detail:not(.inspection) .row {margin:0;flex-direction:row;align-items:center;justify-content:space-between}
+  #detail .row {margin:0;flex-direction:row;align-items:center;justify-content:space-between}
   #detail .row button {padding:5px;min-height:44px;flex:1 0 auto;gap:4px;font-size:14px}
   #detail .comparison {gap:4px;font-size:13px}
   #detail .comparison .i {display:none}
   #detail .comparison div {padding:5px 2px}
   #detail .comparison span {font-size:15px}
   @container (max-width:325px) {
-    #detail:not(.inspection) {padding:7px}
+    #detail {padding:7px}
     #detail .row button>.i {display:none}
     #detail .row button {padding:3px;font-size:clamp(12px,5cqw,14px)}
     #detail .comparison,#detail .comparison span {font-size:clamp(12px,5cqw,14px)}
@@ -169,17 +159,15 @@
   header #panorama {left:0;right:auto}
   #paused,#toast {top:calc(var(--top) + var(--bar) + 54px)}
   #paused:not([hidden])+#toast {top:calc(var(--top) + var(--bar) + 98px)}
-  #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);row-gap:8px}
-  #dock:not(:has(#party)) {grid-template-columns:minmax(0,1fr)}
-  #build {grid-column:1/-1}
+  #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
+  #party {grid-column:1}
+  #action {grid-column:2}
+  #dock:not(:has(#party)) #action {grid-column:1/-1;width:min(100%,205px)}
+  #detail {width:100%}
   #guide,#zoom {top:calc(var(--top) + var(--bar) + 54px)}
   #guide {padding-left:12px;max-width:calc(100% - var(--left) - var(--right) - 98px)}
   #toast {max-width:calc(100% - 2 * (var(--right) + 98px))}
   #guide span {display:block}
-  #guide.intro {
-    position:absolute;top:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
-    display:flex;padding:7px 12px;
-  }
 }
 @media (max-width:367px), (max-width:725px) and (orientation:landscape) {
   #chapter .i-crest,#speed .i,#start>.i,.ability span {display:none}
@@ -189,36 +177,26 @@
   .stat .i {width:17px;height:17px}
   .stat strong {font-size:14px}
   #scouts {width:38px;padding:0}
-  .tower {--cap:7px;padding:0 7px}
 }
 @media (min-width:480px) and (max-width:725px) and (orientation:landscape) {
   #hud.argun:not(.moved) #panorama {top:calc(100% + 54px);right:0}
 }
 @media (min-width:480px) and (max-width:619px) and (orientation:landscape) {
-  #dock {grid-template-columns:1fr 138px 136px;gap:4px}
+  #dock {grid-template-columns:1fr 155px 154px;gap:4px}
   #chapter {padding:0 9px}
   #chapter h1 {font-size:12px}
   #start,#start.running {font-size:13px;padding:0 2px}
   .stat {padding:0 5px}
   .stat em {display:none}
-  #build {gap:3px}
-  .tower h2 {font-size:11px}
-  .portrait {width:34%}
-  .tower .coins {gap:2px;font-size:12px}
 }
 @media (min-width:480px) and (max-width:519px) and (orientation:landscape) {
-  #dock {grid-template-columns:1fr 108px 128px}
   .choose #heroes {justify-content:center}
   .choose .medallion {width:73%}
   .choose .hero-name {display:none}
-  .tower .portrait {display:none}
   #chapter {padding:0 6px}
   #stats {padding:0 6px}
   .stat {padding:0 4px}
   nav {padding-inline:6px}
-}
-@media (max-width:519px) and (max-height:600px) {
-  #guide.intro {display:none}
 }
 @media (max-width:720px) {
   #modal:is([data-screen="campaign"],[data-screen="graphics"],[data-screen="heroes"]) {padding:14px}

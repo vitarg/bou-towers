@@ -82,26 +82,6 @@ function flagstones(pads) {
   return obj
 }
 
-// Keep a little masonry detail inside a dark silhouette. The pale edge
-// separates it from the grass and from the shaded side of the valley.
-function silhouette(source) {
-  const image=source.cloneNode()
-  const {width:w,height:h}=image
-  const shadow=image.cloneNode().getContext('2d')
-  shadow.drawImage(source,0,0)
-  shadow.globalCompositeOperation='source-atop'
-  shadow.fillStyle='#101c25c9'
-  shadow.fillRect(0,0,w,h)
-  const c=image.getContext('2d')
-  for(let i=0;i<8;i++) c.drawImage(shadow.canvas,5*cos(i*PI/4),5*sin(i*PI/4))
-  c.globalCompositeOperation='source-in'
-  c.fillStyle='#ffe9b0'
-  c.fillRect(0,0,w,h)
-  c.globalCompositeOperation='source-over'
-  c.drawImage(shadow.canvas,0,0)
-  return image
-}
-
 // Shared geometry, materials and maps register their own GPU cleanup
 // listeners. Release each only once, without detaching any of the models.
 function releaseScene(scene) {
@@ -158,12 +138,18 @@ export class View {
     const cam=new T.OrthographicCamera(-2.2,2.2,3.3,-3.3,.01,50)
     cam.position.set(-4,5.25,10)
     cam.lookAt(0,2.85,0)
-    this.renderer.setSize(180,270,false)
+    this.renderer.setSize(288,432,false)
     const images={}
-    this.silhouettes={}
     for(const kind of kinds) {
       const model=createTower(kind)
       model.animate(0,.1,0)
+      for(const person of model.crew) person.root.visible=false
+      // Keep the flag and barrel clear of the inner edge of the sector.
+      model.banner.rotation.y=PI
+      if(kind==='cannon'){
+        model.root.rotation.y=-.18
+        model.platform.rotation.set(-.24,1.04,0,'YXZ')
+      }
       scene.add(model.root)
       this.renderer.render(scene,cam)
       const image=document.createElement('canvas')
@@ -171,11 +157,6 @@ export class View {
       image.height=this.canvas.height
       image.getContext('2d').drawImage(this.canvas,0,0)
       images[kind]=image
-      for(const person of model.crew) person.root.visible=false
-      // Show the barrel in profile above the parapet.
-      if(kind==='cannon') model.platform.rotation.set(-.58,1.18,0,'YXZ')
-      this.renderer.render(scene,cam)
-      this.silhouettes[kind]=silhouette(this.canvas)
       scene.remove(model.root)
     }
     return images
@@ -308,6 +289,8 @@ export class View {
     // Fit the roads between the controls, including display cutouts and the home indicator.
     const {left,right,bottom}=document.querySelector('header').getBoundingClientRect()
     const {top}=document.querySelector('#dock').getBoundingClientRect()
+    this.mapLeft=left
+    this.mapRight=right-(this.compact?0:document.querySelector('#zoom').offsetWidth+6)
     this.mapTop=bottom
     this.mapBottom=top
     this.vertical=this.compact && this.h>this.w*1.1
@@ -328,14 +311,16 @@ export class View {
     this.move()
   }
 
-  move(){
+  move(framingSite=false){
     this.markersDirty=true
     const distance=this.distance/this.zoom
     const angle=((this.vertical?54:46)-min(this.zoom-1,2.5)*5)*PI/180
     const limitX=min(18,1.35+(this.zoom-1)*17)
     const limitZ=min(10,1.25+(this.zoom-1)*10)
-    this.center.x=clamp(this.center.x,-limitX,limitX)
-    this.center.z=clamp(this.center.z,-.45-limitZ,-.45+limitZ)
+    if(!framingSite){
+      this.center.x=clamp(this.center.x,-limitX,limitX)
+      this.center.z=clamp(this.center.z,-.45-limitZ,-.45+limitZ)
+    }
     this.center.y=clamp((this.zoom-1)*.86,0,2.3)
     this.facing=this.vertical ? Math.sign(this.b.map.village[0]) : 0
     this.camera.position.set(this.facing*cos(angle),sin(angle),this.vertical?0:cos(angle)).multiplyScalar(distance).add(this.center)
@@ -408,8 +393,19 @@ export class View {
     return this.screen(pad.x+this.facing*offset,.3,pad.z+(this.vertical?0:offset))
   }
 
-  siteSize(pad) {
-    return clamp(this.unit(pad.x,.3,pad.z),14,72)
+  // Shift only as far as necessary to keep the ring around its actual site.
+  frameSite(pad,radius) {
+    const height=this.painted?.1:.26
+    const [x,y]=this.screen(pad.x,height,pad.z)
+    const v=clamp(y,this.mapTop+radius,this.mapBottom-radius)
+    // On small screens the camera controls sit just below the header.
+    const rail=this.compact && v-radius<this.mapTop+108 ? (this.vertical?48:92) : 0
+    const u=clamp(x,this.mapLeft+radius,this.mapRight-radius-rail)
+    if(u!==x || v!==y) {
+      this.center.add(new T.Vector3(pad.x,height,pad.z).sub(this.ground(u,v,height)))
+      this.move(true)
+    }
+    return [u,v]
   }
 
   pick(x,y) {
@@ -424,10 +420,7 @@ export class View {
         const a=clamp((cy-y)/max(cy-ty,1),0,1)
         d=Math.hypot((cx+(tx-cx)*a-x)/r,(y-cy-(ty-cy)*a)/(.86*r))
       } else {
-        // Keep the full stone circle tappable, with a narrower target at the roof.
-        const size=this.siteSize(pad)
-        d=min(Math.hypot((cx-x)/r,(cy-y)/(.86*r)),
-          Math.hypot((cx-x)/(.8*size),(cy-y-.8*size)/(.55*size)))
+        d=Math.hypot((cx-x)/r,(cy-y)/(.86*r))
       }
       if(d<1.1 && d<best) { hit=pad; best=d }
     }
