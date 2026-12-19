@@ -179,6 +179,14 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 }
 #paused {letter-spacing:.04em}
 #paused span {color:var(--subtle);letter-spacing:0;font-size:.92em}
+#paused:has(#pauseReplay:not([hidden])) {padding-block:0;padding-right:.54rem}
+#paused:has(#pauseReplay:not([hidden])) span {display:none}
+#pauseReplay {
+  pointer-events:auto;min-height:42px;padding:0 .72em;color:#ffdc8a;font-weight:700;
+  letter-spacing:0;border-left:1px solid #e6b8795c;
+}
+#pauseReplay .i {width:1.15em}
+#pauseReplay:hover {color:#fff3dc}
 #paused:not([hidden])+#toast {top:calc(var(--inset) + var(--rail) + 5.2rem)}
 #toast {color:#ffdf98;font-weight:800;text-align:center;animation:show .19s ease-out}
 #toast.danger {background:linear-gradient(#8d392a,#60211c);color:#fff3dd}

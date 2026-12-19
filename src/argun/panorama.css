@@ -193,12 +193,12 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 /* Replay uses the same transport as the victory flight. Leave the light
    controls available while studying a single frame of an attack. */
 #vista.photo .wordmark{display:flex;gap:8px;align-items:flex-start}
-#vista #replay{
+#vista :is(#replay,#moment){
   background:var(--shade);border:1px solid var(--key);height:var(--control);
   font-size:var(--type);font-weight:750;color:#ffe4ae;border-radius:26px;padding:0 1.15em;
 }
-#vista #replay:hover{border-color:#ffe0a0;background-color:#102d32}
-#vista #replay .i{width:1.26em}
+#vista :is(#replay,#moment):hover{border-color:#ffe0a0;background-color:#102d32}
+#vista :is(#replay,#moment) .i{width:1.26em}
 #vista.review .shots{display:none}
 #vista.review .timeline{left:auto}
 #vista.review .timeline span{font-size:var(--type);font-weight:750}
@@ -210,9 +210,15 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
     bottom:calc(var(--base-safe) + var(--control) + 10px)
   }
 }
+@media (max-aspect-ratio:4/5){
+  #vista.review .lenses{
+    top:calc(var(--top-safe) + var(--control) + 10px);transform:none;
+    display:flex;flex-direction:row-reverse;
+  }
+}
 @media (max-width:490px),(min-width:681px) and (max-width:780px){
   #vista.photo .wordmark{flex-direction:column}
-  #vista #replay{padding:0 .88em}
+  #vista :is(#replay,#moment){padding:0 .88em}
 }
 @media (max-height:430px) and (min-width:520px){
   #vista.review .timeline{left:auto;width:47%;gap:5px}

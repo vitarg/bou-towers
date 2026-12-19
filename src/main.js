@@ -113,6 +113,7 @@ function refresh() {
   statsDirty=false
   ui.compact=view.compact
   ui.painted=view.painted
+  ui.canReplay=battle.paused&&view.painted&&!!view.reel.scene()
   stats(battle,ui)
 }
 
@@ -357,9 +358,10 @@ function clickAction(id) {
   switch(id) {
     case 'home': home(true);break
     case 'panorama':
+    case 'pauseReplay':
     case 'replay':
       if(!view.director || battle.ended)return
-      if(!view.director.open(false,null,id==='replay')){
+      if(!view.director.open(false,null,id!=='panorama')){
         notify(t('Дождитесь отряда на дороге', 'Wait for troops to reach the road'))
         return
       }
@@ -613,7 +615,7 @@ function controls() {
       }
       return
     }
-    if(code==='Space' && e.target===$('home'))return
+    if(code==='Space' && (e.target===$('home') || e.target===$('pauseReplay')))return
     if(code==='Space' && e.target.classList?.contains('sector'))return
     if(code==='Tab' && !$('build').hidden){
       e.preventDefault()

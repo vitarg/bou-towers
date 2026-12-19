@@ -10,7 +10,7 @@ const up=new Vector3(0,1,0)
 export function standard(b,pad){
   if(pad.tower.kind!=='archer')return
   const reach=towers.archer.levels[1].range+.8
-  for(const z of [-.68,-.36,0,.32,.68]){
+  for(const z of [-.68,-.36,0,.11,.32,.68]){
     const x=-.82,r=Math.hypot(x,z)
     const crowded=b.roads.some(road=>road.samples.some(p=>{
       const dx=p.x-pad.x,dz=p.z-pad.z,d=Math.hypot(dx,dz)

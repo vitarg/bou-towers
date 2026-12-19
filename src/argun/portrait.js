@@ -97,15 +97,23 @@ export class Portrait {
 
 // The closest obstruction can be the gun's own pennant. Test the line
 // of sight to the first metre of travel against the moving cloth.
-function behindFlag(flag,from,x,z,angle,pitch){
+function behindFlag(hit,angle,pitch){
+  const {flag,from,x,z}=hit
   const s=sin(angle),c=cos(angle)
-  for(const u of [0,.11,.21]){
+  // The archer's head is a half-metre behind the tip of the arrow.
+  // Leave room to see him draw, even when the wind lifts the cloth.
+  const bow=hit.kind==='archer'
+  const grip=-.52/max(.52,Math.hypot(x-from.x,z-from.z))
+  for(const u of bow?[grip,0,.11,.21]:[0,.11,.21]){
     const px=from.x+(x-from.x)*u,pz=from.z+(z-from.z)*u
+    const lift=u<0?.21:(hit.y-from.y)*u+4*hit.rise*u*(1-u)
+    const margin=bow&&u>=0?.08:.21
     for(let i=0;i<=4;i++){
-      const dx=flag.x-i*.27-px,dz=flag.z+.073-pz
-      const d=dx*s+dz*c
-      if(d<.02||abs(dx*c-dz*s)>.28)continue
-      if(from.y+d*Math.tan(pitch)<flag.y+.17)return true
+      const dx=flag.x-i*.27-px,dz=flag.z+(i?.073:0)-pz
+      const d=dx*s+dz*c,side=abs(dx*c-dz*s)
+      if(d<.02||side>margin+.12)continue
+      const h=from.y+lift+d*Math.tan(pitch)-flag.y
+      if(h<.17&&(h> -flag.drop||!i&&side<margin))return true
     }
   }
   return false
@@ -209,7 +217,7 @@ export class ActionLens extends Portrait {
         const high=max(this.middle(a),this.middle(a-.09),this.middle(a+.09),
           this.launch(a),this.launch(a-.09),this.launch(a+.09),.244+.42*rear)
         cost+=high*.59+rear*.56+abs(high-pitch)*.29
-        if(hit.flag&&behindFlag(hit.flag,from,hit.x,hit.z,a-.05,max(high,pitch)))cost+=.93
+        if(hit.flag&&behindFlag(hit,a-.05,max(high,pitch)))cost+=.93
       }
       if(cost<best){
         this.yaw=a
@@ -237,10 +245,12 @@ export class ActionLens extends Portrait {
       const cannon=hit.type==='blast'
       const flight=hit.t-hit.launch
       const u=MathUtils.smoothstep((hit.t-r.clock)/flight,-.19,1.19)
-      px+=(hit.from.x-x)*u
-      pz+=(hit.from.z-z)*u
+      const dx=hit.from.x-x,dz=hit.from.z-z
+      const lead=cannon?u:u+.48*u*u/max(.48,Math.hypot(dx,dz))
+      px+=dx*lead
+      pz+=dz*lead
       py+=(hit.from.y-y)*u+(4*hit.rise-(cannon?1.87:.25))*u*(1-u)
-      const rear=cos(this.yaw-atan2(hit.from.x-x,hit.from.z-z))
+      const rear=cos(this.yaw-atan2(dx,dz))
       const high=max(clearanceAt(this.launch),clearanceAt(this.middle),.244+.42*max(0,rear))
       pitch=MathUtils.lerp(pitch,max(high,pitch),MathUtils.smoothstep(u,-.28,1))
       wide=7*u+min(18,max(0,hit.rise-1)*7)*Math.sin(PI*u)

@@ -182,6 +182,13 @@ export class Replay {
     this.options=view.options
     if(view.b.hero)this.b.hero={}
     this.duration=scene.end-scene.start
+    // Pick the first bright frame of the burst. A finger on a small
+    // timeline can easily skip the whole muzzle flash of a rifle.
+    const {subject,start}=scene
+    if(subject.target){
+      this.impact=min(this.duration,subject.t-start+.052)
+      if(subject.launch>=start)this.muzzle=subject.launch-start+.025
+    }
     // An impact is emitted on the first simulation tick after flight.
     // Keep the projectile visible through that last fraction of a tick.
     this.arrivals=new Map()

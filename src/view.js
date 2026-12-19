@@ -519,7 +519,10 @@ export class View {
       const aim=rifle?new T.Vector3(at.x,this.targetY(target,at),at.z):null
       model.animate(b.time,yaw,1,tower.shots,aim,pitch)
       data.pitch=pitch
-      if(this.painted&&!rifle)data.flag=model.banner.getWorldPosition(new T.Vector3())
+      if(this.painted&&!rifle){
+        const {x,y,z}=model.banner.getWorldPosition(v)
+        data.flag={x,y,z,drop:tower.level?.74:.64}
+      }
       // Each rifle makes smoke in its own direction. Only one flash
       // carries the actual shot so a replay cannot double the salvo.
       for(const {muzzle} of rifle?model.crew:[model]){

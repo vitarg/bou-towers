@@ -67,6 +67,7 @@ export class Gallery {
         else director.tour(false)
       }
       if(id==='cruise')this.cruise()
+      if(id==='moment')this.cruise(this.momentTime)
       if(id==='snap')director.requestStill()
       if(id==='clean')this.toggleMenu()
       if(f.step)director.turn(+f.step)
@@ -127,7 +128,8 @@ export class Gallery {
         <div class="province"><span></span>${province} &nbsp;·&nbsp; ${d.view.b.map.year}</div>
         <div class="title">${title}</div>
         <button id="enter">${icon(first||won?'start':'close')}${enter}</button>
-        ${d.clip?`<button id="replay" title="${t('Посмотреть атаку в замедлении · V','Watch the attack in slow motion · V')}">${icon('redo')}${t('Повтор','Replay')}</button>`:''}
+        ${d.clip?`<button id="replay" title="${t('Посмотреть атаку в замедлении · V','Watch the attack in slow motion · V')}">${icon('redo')}${t('Повтор','Replay')}</button>
+        <button id="moment" hidden></button>`:''}
       </div>
       <div class="controls">
         ${selector('look',t('Стиль','Style'),looks())}
@@ -151,6 +153,8 @@ export class Gallery {
         ${won?button('returnHome','close',t('Вернуться к аулу','Return to the village')):button('returnPhoto','close',t('Вернуться к фото','Return to photo'))}
       </div>`:''}
       <output hidden role="status"></output>`
+    this.moment=el.querySelector('#moment')
+    this.momentTime=null
     this.timeline=el.querySelector('.timeline')
     this.scrub=this.timeline?.querySelector('input')
     this.clock=this.timeline?.querySelector('time')
@@ -190,6 +194,7 @@ export class Gallery {
       el.classList.add('landed')
     }
     timeline.hidden=!open
+    if(this.moment)this.moment.hidden=!open||d.replay?.impact===undefined
     for(const button of el.querySelectorAll('#tour,#replay'))button.hidden=open
     if(open){
       const r=d.replay
@@ -226,6 +231,15 @@ export class Gallery {
       this.clock.textContent=stamp
       const end=replay?replay.duration.toFixed(2).replace('.',t(',','.'))+t(' с',' s'):'0:'+tourLength
       this.scrub.setAttribute('aria-valuetext',stamp+t(' из ',' of ')+end)
+    }
+    if(replay&&replay.impact!==undefined){
+      const onHit=replay.paused&&Math.abs(seconds-replay.impact)<.006
+      const time=onHit?replay.muzzle??0:replay.impact
+      if(this.momentTime!==time){
+        this.momentTime=time
+        const back=replay.muzzle===undefined?t('В начало','Start'):t('К выстрелу','Shot')
+        this.moment.innerHTML=onHit?icon('redo')+back:icon('locate')+t('К удару','Impact')
+      }
     }
     const paused=(replay??this.d.flight).paused, button=this.timeline.querySelector('#cruise')
     const label=replay

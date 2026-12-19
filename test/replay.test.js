@@ -101,6 +101,8 @@ test('Если защита пропустила отряд, камера ост
   assert.equal(clip.subject.person,last)
   assert.ok(clip.end<=end&&end-clip.end<.15&&clip.end-clip.start>1.5)
   const r=new Replay(v,clip),lens=new ActionLens(v,r,false)
+  assert.equal(r.impact,undefined)
+  assert.equal(r.muzzle,undefined)
   const cam=new PerspectiveCamera()
   for(const time of [0,r.duration/2,r.duration]){
     r.time=time
@@ -124,6 +126,8 @@ test('Пистолет Идриса в повторе остаётся в рук
   const clip=v.reel.scene()
   assert.equal(clip.subject.kind,'hero')
   const r=new Replay(v,clip)
+  assert.equal(r.muzzle,undefined)
+  assert.ok(r.impact>=clip.subject.t-clip.start&&r.impact<=r.duration)
   r.time=clip.subject.t-clip.start
   r.sample()
   const shots=r.fx.filter(f=>f.type==='fire'&&f.kind==='hero')
@@ -155,6 +159,13 @@ test('В повторе ядро исчезает при ударе, а обра
     const {geometry:g}=v.volley.haze
     return [r.position(hit.target).toArray(),r.b.shots.length,g.attributes.origin.array.slice(0,g.instanceCount*4)]
   }
+  sample(scene.start+r.muzzle)
+  assert.ok(r.clock>hit.launch&&r.clock<hit.t)
+  assert.equal(v.volley.iron.count,1)
+  sample(scene.start+r.impact)
+  assert.ok(r.clock>hit.t&&r.clock<=scene.end)
+  assert.equal(v.volley.iron.count,0)
+  assert.ok(v.volley.bits.count>0)
   const mid=sample((hit.launch+hit.t)/2)
   assert.equal(v.volley.iron.count,1)
   const strike=sample(hit.t+.07)
@@ -213,6 +224,34 @@ test('Два стрелка дают две вспышки, но в записи
   assert.equal(r.b.shots.length,1)
   assert.equal(r.cues.filter(f=>f.type==='fire').length,1)
   assert.equal(r.cues.filter(f=>f.type==='impact').length,1)
+  r.dispose()
+})
+
+test('В вертикальном кадре видны и спуск тетивы, и отскок стрелы от щита',()=>{
+  const v=sceneOn(),{b}=v
+  v.w=390
+  v.h=844
+  b.build(0,'archer')
+  b.build(1,'cannon')
+  b.wave=3
+  b.start()
+  run(v,396)
+  const scene=v.reel.scene(),hit=scene.subject
+  assert.ok(hit.arrow.glance)
+  const r=new Replay(v,scene),lens=new ActionLens(v,r,false)
+  const camera=new PerspectiveCamera()
+  for(const time of [r.muzzle,r.impact,r.muzzle]){
+    r.time=time
+    r.sample()
+    lens.compose(camera)
+    camera.updateMatrixWorld()
+    v.volley.update(r,r.clock)
+    assert.equal(v.volley.darts.count,1)
+    const tip=new Vector3().fromArray(v.volley.darts.instanceMatrix.array,12).project(camera)
+    assert.ok(Math.abs(tip.x)<.84&&Math.abs(tip.y)<.8&&tip.z<1)
+    if(time===r.muzzle)assert.ok(r.clock>hit.launch&&r.clock<hit.t)
+    else assert.ok(r.clock>=hit.t&&r.clock<hit.t+hit.arrow.air)
+  }
   r.dispose()
 })
 
