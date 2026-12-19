@@ -9,8 +9,23 @@ export const $=id=>document.getElementById(id)
 const coins=n=>`<span class="coins">${i('coin')}${n}</span>`
 const button=(id,label,art,extra='')=>`<button id="${id}" title="${label}" aria-label="${label}" ${extra}>${i(art)}</button>`
 const stat=(key,icon,name)=>`<div class="stat">${i(icon)}<div><small>${name}</small><strong id="${key}"></strong></div></div>`
+const homeLabel=()=>t('Главное меню','Main menu')
+
+export function titleScreen(resume){
+  $('menu').hidden=false
+  $('menu').innerHTML=`
+    <h1>${t('Горные','Mountain')} <span>${t('башни','Towers')}</span></h1>
+    <div class="choices">
+      <button id="play" class="primary banded">${i('start')}${resume?t('Продолжить','Resume'):t('Играть','Play')}</button>
+      <button id="chapters" data-open="campaign" aria-haspopup="dialog">${i('pass')}${t('Выбор главы','Select chapter')}</button>
+      <button id="settings" data-open="graphics" aria-haspopup="dialog">${i('tune')}${t('Настройки','Settings')}</button>
+      <button id="instructions" data-open="help" aria-haspopup="dialog">${i('book')}${t('Как играть','How to play')}</button>
+    </div>`
+}
+
 export function mount(portraits,hero) {
   $('hud').innerHTML=`
+    <section id="menu" aria-label="${homeLabel()}" hidden></section>
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
@@ -31,6 +46,7 @@ export function mount(portraits,hero) {
         <button id="language" title="${t('Switch to English','Переключить на русский')}" lang="${t('en','ru')}"><b>${t('EN','RU')}</b></button>
         ${button('help',t('Как играть · H', 'How to play · H'),'help')}
         <button id="ideas" aria-label="${t('Идеи','Ideas')}" title="${t('Копилка идей','Idea collection')}" aria-haspopup="dialog">${i('book')}<b>${t('Идеи','Ideas')}</b></button>
+        ${button('home',homeLabel(),'menu')}
       </nav>
     </header>
     <div class="plate" id="zoom">
@@ -291,7 +307,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       maps.map((m,j)=>`<button data-map="${j}" ${done<j?'disabled':''} ${j===b.index?'aria-current="true"':''} class="mission">
         <span class="landscape"></span><em>${m.numeral}</em>
         <div><h3>${m.name}</h3>${m.year}${t(' год','')} · ${m.waves.length} ${t('волн','waves')}</div>
-        ${j===b.index?`<strong class="primary">${i('redo')}${t('Заново','Restart')}</strong>`:i(done<j?'lock':done>j?'check':'start')}
+        ${j===b.index&&s.home!=='new'?`<strong class="primary">${i('redo')}${t('Заново','Restart')}</strong>`:i(done<j?'lock':done>j?'check':'start')}
       </button>`).join('')
   }
   if(s.modal==='confirm') {
@@ -313,6 +329,10 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <span class="landscape"></span><div><h3>${name}</h3><span class="hint" id="hint-${value}">${hint}</span></div>
       <span class="ring">${selected?i('check'):''}</span></button>`
     content=`<div class="window-head banded">${i('tune')}<div>${title(t('Настройки','Settings'),t('Графика','Graphics'))}</div></div>`
+    content+=`<div class="preferences">
+      ${action('sound',i(s.muted?'muted':'sound')+(s.muted?t('Включить звук','Unmute'):t('Выключить звук','Mute')),'minor')}
+      ${action('language',t('English','Русский'),'minor')}
+    </div>`
     if(!graphics.unavailable){
       const modes=['auto','gouache','etching','light']
       const selected=graphics.classic?'classic':lowDetail?'light':modes[graphics.look]||'auto'
@@ -350,7 +370,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
       <div>${t('Ускорение', 'Change speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>
-      </div>`+action('resume',t('К карте', 'Back to map'))
+      </div>`+action('resume',s.home?homeLabel():t('К карте', 'Back to map'))
   }
   if(s.modal==='intel'){
     const groups=map.waves[b.wave]
@@ -372,7 +392,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
         `<p>${t('Последний прорыв через','Last breach at')} ${map.gates[lost.path]} — ${units[lost.kind].name.toLowerCase()}. ${units[lost.kind].hint}</p><p>${hint}</p>`)+
       (won&&s.unlocked ? `<p><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b><br>${b.index===0?t('Он поможет защитить два перевала.', 'He’ll help you defend the two passes.'):t('В третьей главе выберите героя перед первой волной.', 'Choose your hero before the first wave of Chapter III.')}</p>` : '')+
       action(won&&!last?'next':'retry',won?last?t('Пройти карту заново', 'Replay map'):t('Следующая глава', 'Next chapter'):t('Переиграть карту', 'Retry map'))+
-      action('campaign',t('Все главы', 'All chapters'),'minor')
+      action('campaign',t('Все главы', 'All chapters'),'minor')+
+      action('home',homeLabel(),'minor')
   }
   const modal=$('modal')
   $('veil').hidden=!s.modal

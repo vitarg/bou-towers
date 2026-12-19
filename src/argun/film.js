@@ -390,7 +390,7 @@ export class Film {
     r.render(view.scene,camera)
     u.phase.value=view.director.phase
     u.pixels.value=camera.projectionMatrix.elements[5]*y*.5
-    u.portrait.value=Number(camera!==view.camera&&view.director.closeup)
+    u.portrait.value=Number(camera===view.director.lens&&view.director.closeup)
     u.focus.value=camera===view.camera?view.distance/view.zoom:view.director.focus
     u.planes.value.set(camera.near,camera.far)
     u.eye.value.copy(camera.position)

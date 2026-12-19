@@ -175,7 +175,7 @@ export function daylight(view) {
   bounce.position.set(-11,6,16)
   scene.add(bounce)
   let last,previous,season
-  const illuminate=(time,phase)=>{
+  const illuminate=(time,phase,menu=false)=>{
     const choice=view.options.weather
     const rain=Number(choice===1),snow=Number(choice===2)
     paint.climate.value.set(rain,snow)
@@ -184,11 +184,14 @@ export function daylight(view) {
       weather(last.scene,clock,footsteps,prints,last.lamps,passes,last.signals)
     }
     last.signals?.update(view.b.wave,time)
-    last.wake.update(view.allies,view.b.hero)
-    if(snow)prints.update(view,time)
-    else if(!view.director.active && prints.game)prints.clear()
+    const allies=menu?[]:view.allies
+    last.wake.update(allies,view.b.hero)
+    if(!menu){
+      if(snow)prints.update(view,time)
+      else if(!view.director.active && prints.game)prints.clear()
+    }
     for(let i=0;i<footsteps.value.length;i++){
-      const point=view.allies[i]?.root.position
+      const point=allies[i]?.root.position
       footsteps.value[i].set(point?.x??0,point?.z??0,point?1:0)
     }
     const p=max(0,min(3,phase*3)),i=min(2,Math.floor(p)),k=p-i
@@ -225,7 +228,7 @@ export function daylight(view) {
     clock.value=paint.breeze.value=time
     range(time,dusk,phase)
     fall(time,snow,rain)
-    const firstWave=view.b.wave===0 && view.b.state==='active'
+    const firstWave=!menu && view.b.wave===0 && view.b.state==='active'
     flock(rain,firstWave?time-view.b.started-2.67:0)
     showers(view,rain,snow)
     wisps(last)

@@ -6,7 +6,7 @@ import {View} from '../src/view.js'
 import {createTower} from '../src/towers.js'
 import {flyover,tourLength} from '../src/stand/tour.js'
 import {watch} from '../src/stand/lookouts.js'
-import {frameValley,lenses} from '../src/argun/framing.js'
+import {frameTitle,frameValley,lenses} from '../src/argun/framing.js'
 
 function setup(w,h,index=0){
   const v=Object.assign(Object.create(View.prototype),{
@@ -24,6 +24,23 @@ test('Портрет героя доступен только на второй 
   for(const index of [0,1,2]){
     assert.equal(lenses(index).includes('portrait'),index>0)
     assert.ok(lenses(index).includes('field'))
+  }
+})
+
+test('Аул остаётся рядом с меню, а после перелёта вид совпадает с картой',()=>{
+  for(const index of [0,1,2])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
+    const v=setup(w,h,index),lens=new PerspectiveCamera(41,1,.12,240)
+    const [x,z]=v.b.map.village
+    const tower=new Vector3(x,2.52,z)
+    for(const time of [0,19,37,56]){
+      frameTitle(v,lens,time,0)
+      lens.updateMatrixWorld()
+      const center=tower.clone().project(lens)
+      assert.ok(w>h ? center.x>.3 && center.x<.6 : Math.abs(center.x)<.1 && center.y>0)
+      frameTitle(v,lens,time,1)
+      lens.updateMatrixWorld()
+      assert.ok(tower.clone().project(lens).distanceTo(tower.clone().project(v.camera))<1e-10)
+    }
   }
 })
 

@@ -1,0 +1,67 @@
+/* Keep the HUD laid out so the flight can end exactly between its rails. */
+#hud.at-home > :not(#menu,#veil),body:has(.at-home) #effects {visibility:hidden}
+#menu {
+  position:fixed;inset:0;pointer-events:auto;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding-left:max(6vw,env(safe-area-inset-left));padding-right:60vw;
+  background:linear-gradient(90deg,#05191ff2,#081d24b0 25%,#081d2400 60%),
+    linear-gradient(0deg,#07151c80,transparent 28%);
+  color:#fff1d2;text-shadow:0 2px 6px #05131e;
+  transition:opacity .32s;
+}
+.departing #menu {opacity:0}
+#menu h1 {
+  font-size:min(6.7vw,12.4vh);line-height:.98;letter-spacing:-.014em;
+  text-align:center;text-transform:uppercase;
+  text-shadow:0 .025em #715230,0 .04em .14em #07181dcc;
+}
+#menu h1 span {display:block;color:var(--gold);letter-spacing:.031em}
+:lang(en) #menu h1 {font-size:min(5.1vw,10vh)}
+#menu .choices {
+  display:grid;width:min(25vw,38vh,420px);
+  font:700 clamp(18px,min(2vw,3vh),38px)/1.15 var(--serif);
+}
+#menu .choices::before {
+  content:"";justify-self:center;width:100%;height:.5em;margin:1.1em 0;
+  background:linear-gradient(90deg,transparent,#e9bd74 41%,transparent 41%,transparent 59%,#e9bd74 59%,transparent) center/100% 1px no-repeat,
+    radial-gradient(closest-side,#efc581 80%,transparent) center/.55em .55em no-repeat;
+}
+#play {font-size:1.27em;min-height:2.18em;margin-bottom:.6em;gap:.45em;padding:0 .5em}
+#play .i {width:.82em}
+#menu .choices [data-open] {
+  justify-content:flex-start;padding-left:13%;gap:.85em;
+  min-height:2.22em;white-space:nowrap;
+}
+#menu [data-open] .i {color:var(--gold);width:1.03em;height:1.03em;filter:drop-shadow(0 2px 3px #05131e)}
+#menu [data-open]:hover {background:linear-gradient(90deg,transparent,#f3c1711c,transparent)}
+.preferences {display:flex;gap:.75em;margin-bottom:.8em}
+.preferences button {flex:auto;padding:.45em}
+.preferences .i {height:1.25em;width:1.25em}
+@media (max-width:1190px) {
+  nav #ideas b {display:none}
+  nav #ideas {padding-inline:.5em}
+}
+@media (max-width:960px), (max-height:540px), (pointer:coarse) {
+  nav #language {display:none}
+}
+@media (max-height:540px) and (orientation:landscape) {
+  #menu {padding-right:54vw}
+  #menu .choices {width:min(35vw,62vh);font-size:clamp(15px,4.35vh,21px)}
+  #menu .choices::before {margin:.6em 0}
+  #play {margin-bottom:.32em}
+}
+@media (orientation:portrait) {
+  #menu {
+    padding:max(5vh,env(safe-area-inset-top)) 0 max(4vh,env(safe-area-inset-bottom));
+    justify-content:space-between;
+    background:linear-gradient(#071c29db,transparent 31%,transparent 46%,#071a23cd 75%,#061820f2);
+  }
+  #menu h1 {font-size:min(13.5vw,9vh)}
+  :lang(en) #menu h1 {font-size:min(11.5vw,8vh)}
+  #menu .choices {width:min(70vw,39vh);font-size:min(5.7vw,3.55vh)}
+  #menu .choices::before {display:none}
+  #menu .choices [data-open] {min-height:max(42px,2.1em)}
+}
+@media (prefers-reduced-motion:reduce) {
+  #menu {transition:none}
+}

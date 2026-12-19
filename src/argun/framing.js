@@ -8,6 +8,29 @@ const argun=['tower','bridge','valley','field']
 const twin=['crossings','stone','ford','falls','tower','passes','field','portrait']
 export const lenses=index=>index===2?standLenses:index===1?twin:argun
 
+// Keep the tower upright and move its image clear of the title. The offset
+// fades out as we rise to the field, including the phone's safe area.
+export function frameTitle(v,cam,time,p){
+  const [x,z]=v.b.map.village
+  const portrait=v.w<=v.h
+  const q=time*.085
+  cam.position.set(x-7*Math.sign(x)+sin(q)*.65,4.2+sin(q*1.35)*.12,z+11.6+cos(q)*.38)
+  point.set(x,2.52,z)
+  const focus=cam.position.distanceTo(point)
+  orbit(v,cam,p,focus,p)
+  cam.aspect=v.w/v.h
+  cam.near=mix(.12,v.camera.near,p)
+  cam.fov=mix(portrait?65:max(41,52/cam.aspect),v.camera.fov,p)
+  cam.updateProjectionMatrix()
+  const field=v.camera.projectionMatrix.elements
+  cam.projectionMatrix.elements[8]=mix(portrait?0:-.39,field[8],p)
+  cam.projectionMatrix.elements[9]=mix(portrait?-.11:0,field[9],p)
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+  v.scene.fog.near=mix(13,v.distance+(v.vertical?6:1),p)
+  v.scene.fog.far=mix(v.painted?89:46,v.distance+(v.vertical?26:21),p)
+  return mix(focus,v.distance,p)
+}
+
 function shotAt(view,shot,won,byWater){
   const [vx,vz]=view.b.map.village
   const side=Math.sign(vx)

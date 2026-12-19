@@ -1,4 +1,5 @@
 const art={
+ menu:'<path d="M3 5h18M3 12h18M3 19h18" stroke-width="2.5"/>',
  pass:'<path d="M1 20 9 4l5 8 3-5 6 13H1ZM6 10l3 2 3-3m2 3 2 4"/>',
  bridge:'<path d="M2 17h20M4 20V4m16 0v16M1 10l3-4q8 11 16 0l3 4M8 10v7m4-5v5m4-7v7"/>',
  camera:'<path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4.25"/><path d="M18 10h.2"/>',

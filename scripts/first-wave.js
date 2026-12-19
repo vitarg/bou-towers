@@ -117,11 +117,10 @@ async function play(file) {
     } else await tab.goto(state.url + file, { waitUntil: 'domcontentloaded' })
     await logs()
     await tab.locator('#arrival.ready').waitFor({ state: 'attached' })
-    if (await tab.locator('#enter').isVisible()) {
-      step = 'переход от панорамы к игровому полю'
-      await tab.locator('#enter').click()
-      await tab.locator('#vista').waitFor({ state: 'hidden' })
-    }
+    step = 'переход из главного меню к игровому полю'
+    await tab.getByRole('heading', { name: /Горные башни|Mountain Towers/i }).waitFor()
+    assert.equal(await button(/Начать волну|Start wave/).count(), 0)
+    await click(/^(Играть|Play)$/)
     await tab.getByRole('heading', { name: /Долина Аргуна|Argun Valley/ }).waitFor()
     await snapshot({ page: tab })
     await ghostCursor.hide({ page: tab })
@@ -159,6 +158,16 @@ async function play(file) {
     await tab.waitForTimeout(1000)
     assert(paused.png.equals((await frame(tab)).png), 'За секунду паузы поле изменилось')
     assert.equal(await tab.locator('#fps').innerText(), fps, 'Время паузы попало в замер частоты кадров')
+
+    step = 'возврат из главного меню на паузу'
+    const coins = await gold()
+    await click(/^Главное меню$/)
+    await click(/^Как играть$/)
+    await click(/^Главное меню$/)
+    await click(/^Продолжить$/)
+    await button(/^Продолжить · P/).waitFor()
+    assert.equal(await gold(), coins)
+    assert.equal((await frame(tab)).archers, 1, 'После меню пропала башня')
 
     if (state.restore) {
       step = 'восстановление WebGL на паузе'

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { FrameBudget } from './argun/quality.js'
 import { Panorama } from './argun/panorama.js'
+import { frameTitle } from './argun/framing.js'
 import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { groundRing, towerCoverage } from './markers.js'
@@ -598,6 +599,28 @@ export class View {
     destination.place(this,target,max(.3,10/this.scale)*(1+.24*pulse))
     destination.material.color.set(color).lerp(ivory,.23)
     destination.material.opacity=(.82+.18*pulse)*min(1,remaining/.55)
+  }
+
+  showBattle(visible){
+    this.actors.visible=this.instances.visible=this.sites.visible=visible
+    if(this.volley)this.volley.visible=visible
+    if(this.area)this.area.visible=false
+    this.renderer.shadowMap.needsUpdate=true
+    if(visible){
+      this.time=null
+      this.move()
+    }else this.land.yard?.(0)
+  }
+
+  renderMenu(time,progress){
+    const lens=this.titleLens??=new T.PerspectiveCamera(41,1,.12,240)
+    const focus=frameTitle(this,lens,time,progress)
+    this.land.stream(time)
+    if(this.director){
+      this.director.focus=focus
+      this.director.light(time,true)
+      this.film.render(lens)
+    }else this.renderer.render(this.scene,lens)
   }
 
   render(coverage,elapsed=0,destination=this.b.hero?.goal){

@@ -4,6 +4,7 @@ import './dialogs.css'
 import './mobile.css'
 import './ideas.css'
 import './argun/panorama.css'
+import './menu.css'
 import { Battle, step, onMap } from './battle.js'
 import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
@@ -15,7 +16,7 @@ import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
-import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
+import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen } from './interface.js'
 
 setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'ru' : 'en'))
 
@@ -31,7 +32,7 @@ const graphics={
     save('lowDetail',Number(low))
   },
   resume(){
-    audio.setPaused(battle.paused||!!ui.modal)
+    syncPause()
     resetClock()
     refresh()
   },
@@ -60,6 +61,7 @@ const view=await prepare().catch(error=>{
 })
 let lost=false
 const introduced=new Set()
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const climates=[0,1,0]
 view.lowDetail=loadNumber('lowDetail')===1
 const canvas=view.canvas
@@ -81,6 +83,7 @@ const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
+let menuTime=0, menuFrame=0, departure=0
 let fpsStart, drawnFrames
 
 function resetClock() {
@@ -115,6 +118,14 @@ function resetInput(){
   keys.clear()
 }
 
+function syncPause(){
+  audio.setPaused(!!(lost||ui.home||ui.modal||battle.paused||view.director?.hold))
+}
+
+function dismiss(){
+  modal(ui.modal==='confirm'||ui.modal==='restore'?ui.back:null)
+}
+
 function modal(name) {
   if(!name && battle.ended) name='end'
   const previous=ui.modal
@@ -122,15 +133,17 @@ function modal(name) {
   ui.modal=name
   ui.inspect=null
   $('toast').hidden=true
-  audio.setPaused(!!name||battle.paused)
+  syncPause()
   dialog(battle,ui,done,view.lowDetail,graphics)
-  if(!!name!==!!previous) {
-    for(const element of $('hud').children) {
-      if(element!==$('veil')) element.inert=!!name
-    }
-    if(name) ui.opener=$(({campaign:'chapter',intel:'scouts'})[name]||name)
-    else ui.opener?.focus({preventScroll:true})
+  for(const element of $('hud').children) {
+    if(element!==$('veil')) element.inert=!!name || (!!ui.home && element!==$('menu'))
   }
+  if(name&&!previous){
+    // Changing language remounts every button, so remember only its id.
+    ui.opener=ui.home?$('menu').querySelector(`[data-open="${name}"]`)?.id
+      :({campaign:'chapter',intel:'scouts'})[name]||name
+  }
+  if(!name&&previous) $(ui.opener)?.focus({preventScroll:true})
   if(!name) resetClock()
   refresh()
 }
@@ -142,7 +155,36 @@ function clear() {
   ui.showUpgrade=false
 }
 
-function load(index,opening) {
+function home(resume){
+  clear()
+  ui.home=resume?'resume':'new'
+  $('hud').classList.add('at-home')
+  titleScreen(resume)
+  view.showBattle(false)
+  menuFrame=0
+  modal(null)
+}
+
+function leaveHome(){
+  ui.home=null
+  departure=0
+  $('hud').classList.remove('at-home','departing')
+  $('menu').hidden=true
+  view.showBattle(true)
+  modal(null)
+}
+
+function play(){
+  introduced.add(battle.index)
+  if(ui.modal)modal(null)
+  if(departure||ui.home==='resume'||!view.painted||reduced.matches)return leaveHome()
+  departure=performance.now()
+  $('hud').classList.add('departing')
+  $('menu').inert=true
+}
+
+function load(index,opening,menu=false) {
+  if(ui.home)leaveHome()
   clear()
   ui.speed=1
   ui.unlocked=null
@@ -155,9 +197,10 @@ function load(index,opening) {
   if(opening) battle.restore(opening)
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
-  modal(null)
   audio.setBattle(0,0)
   nextAudio=elapsed=0
+  if(menu)return home(false)
+  modal(null)
   if(view.director && !introduced.has(index) && !opening){
     introduced.add(index)
     view.director.open(true)
@@ -283,12 +326,13 @@ function upgrade() {
 
 function clickAction(id) {
   switch(id) {
+    case 'home': home(true);break
     case 'panorama':
       if(!view.director || battle.ended)return
       resetInput()
       clear()
       view.director.open()
-      audio.setPaused(!!battle.paused||view.director?.hold)
+      syncPause()
       break
     case 'heroes': modal('heroes');return
     case 'findHero': view.findHero();updatePointer();break
@@ -304,6 +348,7 @@ function clickAction(id) {
       resetInput()
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
+      if(ui.home)titleScreen(ui.home==='resume')
       mapTitle(battle)
       view.resize()
       save('language',language)
@@ -335,6 +380,8 @@ function clickAction(id) {
 
 function requestMap(target) {
   if(target>done) return
+  if(ui.home==='new'&&target===battle.index)return play()
+  ui.back=ui.modal
   ui.next=target
   if(target===battle.index && battle.opening) modal('restore')
   else if(battle.ended || (!battle.wave && battle.state==='ready' && !battle.pads.some(p=>p.tower))) load(target)
@@ -342,6 +389,13 @@ function requestMap(target) {
 }
 
 function clickDialog(btn) {
+  const action=btn.dataset.act
+  if(action==='language'||action==='sound'){
+    clickAction(action)
+    modal('graphics')
+    $('modal').querySelector(`[data-act="${action}"]`).focus({preventScroll:true})
+    return
+  }
   audio.play('click')
   if(btn.dataset.hero) {
     if(battle.selectHero(btn.dataset.hero)) {
@@ -363,6 +417,7 @@ function clickDialog(btn) {
     if(!graphics.unavailable && graphics.classic!==classic){
       graphics.classic=classic
       view.scenery(!classic)
+      if(ui.home)view.showBattle(false)
       if(view.director) view.director.phase=battle.wave/(battle.map.waves.length-1)
       save('classic',Number(classic))
     }
@@ -374,13 +429,14 @@ function clickDialog(btn) {
     modal(null)
     return
   }
-  switch(btn.dataset.act){
+  switch(action){
+    case 'home':load(readProgress(done,heroChoice).index,null,true);break
     case 'next':load(battle.index+1);break
     case 'retry':requestMap(battle.index);break
     case 'restore':load(battle.index,battle.opening);break
     case 'campaign':modal('campaign');break
     case 'switch':load(ui.next);break
-    default:modal(null)
+    default:dismiss()
   }
 }
 
@@ -423,7 +479,7 @@ function controls() {
   canvas.addEventListener('webglcontextrestored',()=>{
     lost=false
     view.renderer.shadowMap.needsUpdate=true
-    audio.setPaused(!!ui.modal||battle.paused||view.director?.hold)
+    syncPause()
     resetClock()
     refresh()
   })
@@ -434,7 +490,7 @@ function controls() {
   $('hud').addEventListener('click',e=>{
     const btn=e.target.closest('button')
     if(!btn) {
-      if(e.target===$('veil')) modal(null)
+      if(e.target===$('veil')) dismiss()
       return
     }
     if(btn.disabled) return
@@ -445,19 +501,23 @@ function controls() {
     }
     // Pointer release handles taps and drags. Keep keyboard activation.
     if(e.detail && btn.id==='aim') return
-    if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics || btn.dataset.climate)) {
+    if(e.detail && (ui.home || ui.modal)) {
       dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
     }
     btn.blur()
     if(ui.modal) clickDialog(btn)
-    else clickAction(btn.id)
+    else if(ui.home){
+      audio.play('click')
+      if(btn.id==='play')play()
+      else if(btn.dataset.open)modal(btn.dataset.open)
+    }else clickAction(btn.id)
   })
   window.addEventListener('contextmenu',e=>{
     e.preventDefault()
-    if(!ui.modal && e.pointerType!=='touch' && !gestures.active){clear();refresh()}
+    if(!ui.home && !ui.modal && e.pointerType!=='touch' && !gestures.active){clear();refresh()}
   })
   canvas.addEventListener('pointerdown',e=>{
-    if(view.director?.active || ui.modal || skillDrag || e.button===2) return
+    if(view.director?.active || ui.home || ui.modal || skillDrag || e.button===2) return
     // A second tap on the closing dialog can land on the map.
     if(dialogTap) {
       const {x,y,time}=dialogTap
@@ -470,7 +530,7 @@ function controls() {
     updatePointer()
   })
   canvas.addEventListener('pointermove',e=>{
-    if(view.director?.active || ui.modal || skillDrag) return
+    if(view.director?.active || ui.home || ui.modal || skillDrag) return
     if(gestures.move(e)) dirty=true
     canvas.classList.toggle('dragging',gestures.dragging)
     pointer=gestures.dragging ? null : [e.clientX,e.clientY]
@@ -492,7 +552,7 @@ function controls() {
     updatePointer()
   }
   canvas.addEventListener('wheel',e=>{
-    if(ui.modal || view.director?.active) return
+    if(ui.home || ui.modal || view.director?.active) return
     e.preventDefault()
     const delta=e.deltaMode?e.deltaY*22:e.deltaY
     view.zoomBy(Math.exp(-Math.max(-160,Math.min(160,delta))*.0018),e.clientX,e.clientY)
@@ -508,11 +568,19 @@ function controls() {
       return
     }
     if(ui.modal) {
-      if(code==='Escape') modal(null)
+      if(code==='Escape'&&!e.repeat) dismiss()
       return
     }
+    if(ui.home){
+      if(departure&&['Space','Enter','Escape'].includes(code)){
+        e.preventDefault()
+        if(!e.repeat)leaveHome()
+      }
+      return
+    }
+    if(code==='Space' && e.target===$('home'))return
     if(code.startsWith('Arrow') || ['KeyW','KeyS','KeyA','KeyD'].includes(code)) {
-      keys.add(code)
+      if(!e.repeat)keys.add(code)
       e.preventDefault()
       return
     }
@@ -525,7 +593,7 @@ function controls() {
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{resetInput();refresh()})
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal) pause()
+    if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal && !ui.home) pause()
     resetClock()
     audio.setMuted(document.hidden||ui.muted)
   })
@@ -533,8 +601,26 @@ function controls() {
 
 function frame(now) {
   if(lost)return requestAnimationFrame(frame)
-  const delta=Math.min(.5,(now-lastFrame)/1000)
+  let delta=Math.min(.5,(now-lastFrame)/1000)
   lastFrame=now
+  if(ui.home){
+    const p=departure?Math.max(0,now-departure)/1350:0
+    if(p>=1){
+      leaveHome()
+      delta=0
+    }
+    else{
+      // Only the scenery moves. Keep the last frame behind an open dialog.
+      if(!reduced.matches&&!ui.modal)menuTime+=Math.max(0,delta)
+      if(dirty||departure||(!reduced.matches&&!ui.modal&&now>=menuFrame)){
+        view.renderMenu(menuTime,p*p*(3-2*p))
+        menuFrame=now+1000/(view.lowDetail?15:24)
+        arrival.classList.add('ready')
+        dirty=false
+      }
+      return requestAnimationFrame(frame)
+    }
+  }
   if(keys.size && !ui.modal && !view.director?.active){
     const down=(a,b)=>Number(keys.has(a)||keys.has(b))
     const dx=down('KeyA','ArrowLeft')-down('KeyD','ArrowRight')
@@ -653,6 +739,6 @@ function mountHud() {
 }
 
 audio.setMuted(ui.muted)
-load(startIndex)
+load(startIndex,null,true)
 controls()
 requestAnimationFrame(frame)

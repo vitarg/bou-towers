@@ -195,18 +195,18 @@ export class Panorama {
     const p=smooth(min(1,max(inward,a))),cam=this.camera=this.lens
     this.focus=frameValley(v,cam,this.shot,this.onResults,p,motion)
   }
-  light(time) {
+  light(time,menu=false) {
     const v=this.view
     if(v.land.falls){
       const age=this.flashAge=stormAge(time)
-      v.film.uniforms.airPulse.value=reduced.matches?0:
+      v.film.uniforms.airPulse.value=menu||reduced.matches?0:
         T.MathUtils.smoothstep(age,0,.32)*(1-T.MathUtils.smoothstep(age,.32,1.16))
     }
     if(v.land.signals&&!v.lowDetail){
       const {shots,shotCount}=v.film.uniforms
-      shotCount.value=reduced.matches?0:flashes(shots.value,v.fx,time)
+      shotCount.value=menu||reduced.matches?0:flashes(shots.value,v.fx,time)
     }
-    this.illuminate(time,this.phase)
+    this.illuminate(time,this.phase,menu)
   }
   requestStill(){
     if(this.capture||this.saving||this.exit)return
