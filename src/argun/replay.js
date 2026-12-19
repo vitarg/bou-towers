@@ -129,7 +129,10 @@ export class Reel {
     const frames=this.frames
     if(frames.length<2)return
     const from=frames[0].time,to=frames.at(-1).time
-    if(to-from<.38)return
+    // At quarter speed even the first stride of a hand-picked rider
+    // fills most of a second. Prefer a longer run for automatic shots.
+    const minSpan=soldier?.2:.38
+    if(to-from<minSpan)return
     const effects=[...new Set(frames.flatMap(frame=>frame.effects))]
     let best=-Infinity,subject,first=from
     if(!soldier)for(const hit of effects){
@@ -151,7 +154,7 @@ export class Reel {
         const p=rig.person
         if(soldier&&p!==soldier)continue
         const since=frames.find(f=>f.rigs.has(rig)).time
-        if(frame.time-since<.38)continue
+        if(frame.time-since<minSpan)continue
         const score=(units[p.kind].horse?2:0)-.14*Math.abs(p.x)+min(2,frame.time-since)
         if(score>best){
           best=score

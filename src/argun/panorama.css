@@ -220,6 +220,9 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   #vista.photo .wordmark{flex-direction:column}
   #vista :is(#replay,#moment){padding:0 .88em}
 }
+@media (max-width:490px),(max-aspect-ratio:4/5){
+  #vista.photo output{top:calc(var(--top-safe) + 2 * var(--control) + 18px)}
+}
 @media (max-height:430px) and (min-width:520px){
   #vista.review .timeline{left:auto;width:47%;gap:5px}
   #vista.review .timeofday{bottom:var(--base-safe);left:var(--start-safe);transform:none}

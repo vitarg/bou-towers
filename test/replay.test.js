@@ -7,6 +7,7 @@ import {arrowLength} from '../src/arrow.js'
 import {Instances} from '../src/instances.js'
 import {createHero} from '../src/units.js'
 import {Reel,Replay} from '../src/argun/replay.js'
+import {Panorama} from '../src/argun/panorama.js'
 import {ActionLens} from '../src/argun/portrait.js'
 import {Volley} from '../src/argun/volley.js'
 
@@ -68,6 +69,42 @@ test('В памяти остаются только последние секу�
   assert.ok(reel.scene())
   b.upgrade(0)
   assert.equal(reel.frames.length,0)
+})
+
+test('Выбранный всадник остаётся в кадре даже в первые мгновения после выхода на дорогу',()=>{
+  const v=sceneOn(),{b,reel}=v
+  b.wave=2
+  b.build(0,'cannon')
+  b.build(1,'archer')
+  b.start()
+  run(v,547)
+  const soldier=b.enemies.find(p=>p.kind==='cavalry')
+  assert.ok(soldier)
+  const clip=reel.scene()
+  assert.ok(clip.subject.target)
+  let notice
+  const d=Object.assign(Object.create(Panorama.prototype),{
+    view:v,clip,soldier,shots:['march','field'],shot:0,
+    gallery:{notice:text=>{notice=text},review(){}},
+  })
+  d.review(true)
+  assert.ok(notice)
+  assert.equal(d.clip,clip)
+  assert.ok(!d.replay&&v.actors.visible)
+  run(v,9)
+  d.review(true)
+  assert.equal(d.clip.subject.person,soldier)
+  assert.ok(d.replay.duration>=.2&&d.replay.duration<.38)
+  for(const u of [0,.5,1]){
+    d.replay.time=d.replay.duration*u
+    d.replay.sample()
+    assert.ok(d.replay.models.has(soldier))
+  }
+  d.review(false)
+  d.shot=1
+  d.review(true)
+  assert.ok(d.clip.subject.target)
+  d.replay.dispose()
 })
 
 test('После последнего попадания дым успевает рассеяться, следующая волна начинает свою запись',()=>{

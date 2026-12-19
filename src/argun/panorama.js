@@ -122,8 +122,12 @@ export class Panorama {
     if(open){
       // A chosen rider takes precedence over the loudest nearby cannon.
       const track=this.composition==='march'&&this.soldier
-      const reel=this.view.reel
-      this.clip=(track&&reel.scene(track))||reel.scene()||this.clip
+      const clip=this.view.reel.scene(track)
+      if(track&&!clip){
+        this.gallery.notice(t('Продолжите бой на секунду','Play for one more second'))
+        return
+      }
+      this.clip=clip??this.clip
       this.replay=new Replay(this.view,this.clip)
       this.action=new ActionLens(this.view,this.replay,reduced.matches)
       this.replay.paused=reduced.matches
