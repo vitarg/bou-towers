@@ -300,7 +300,7 @@ for(const index of [0,1])test(`Фонари на мостах и вдоль до
   assert.equal(lamps.palette.size,0)
 })
 
-test('Герой идёт вброд ниже поверхности, а след в воде поворачивает по течению и исчезает на мосту', t=>{
+test('След в воде поворачивает по течению и исчезает на мосту и на берегу', t=>{
   mockCanvas(t)
   const b=new Battle(0)
   const {wake,waterY,riverX,heroY,groundY}=landscape(b)

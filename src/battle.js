@@ -1,5 +1,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { maps, towers, units, heroes, heroKinds } from './campaign.js'
+import { riverProfile } from './terrain.js'
+import { heroPath } from './hero-path.js'
 
 export const step = 1 / 60
 export const kinds = Object.keys(towers)
@@ -43,13 +45,15 @@ export function preview(map, wave) {
 }
 
 export class Battle {
-  constructor(index, emit=()=>{}) {
+  constructor(index, emit=()=>{}, painted=true) {
     this.map = maps[index]
     this.index = index
     this.emit = emit
     this.gold = this.map.coins
     this.hp = this.map.hp
     this.roads = this.map.paths.map(route)
+    this.river = route(this.map.river).samples
+    this.setTerrain(painted)
     this.pads = this.map.pads.map(([x,z],id)=>({x,z,id,tower:null}))
     this.wave = 0
     this.time = 0
@@ -79,9 +83,17 @@ export class Battle {
     return true
   }
 
+  setTerrain(painted) {
+    if (this.painted===painted) return
+    this.painted = painted
+    this.water = riverProfile(this.river,this.index,painted)
+    this.heroGoal = heroPath(this,painted)
+    if (this.hero) this.hero.goal = this.heroGoal(this.hero,this.hero.goal)
+  }
+
   moveHero(point) {
     if (this.paused || this.ended || !onMap(point)) return false
-    this.hero.goal = {x:point.x,z:point.z}
+    this.hero.goal = this.heroGoal(this.hero,point)
     this.hero.trail = false
     return true
   }
@@ -122,10 +134,15 @@ export class Battle {
       const {x,z} = h.goal
       h.speed = h.trail ? 15.6 : h.kind==='zelimkhan' && h.support && this.state==='active' ? 10.4 : 5.2
       h.yaw = Math.atan2(x-h.x,z-h.z)
-      const fraction = Math.min(1,h.speed*dt/d)
-      h.x += (x-h.x)*fraction
-      h.z += (z-h.z)*fraction
-      if (fraction<1) return
+      const fraction = h.speed*dt/d
+      if (fraction<1) {
+        h.x += (x-h.x)*fraction
+        h.z += (z-h.z)*fraction
+        return
+      }
+      h.x = x
+      h.z = z
+      h.speed = 0
     }
     h.trail = false
   }

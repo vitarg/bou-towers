@@ -18,7 +18,7 @@ export function tributary(x,z){
 }
 
 // Water spreads away from the foot of the falls, then turns left and runs
-// into the river. The hero can wade here from the northern edge of the map.
+// into the river at the northern edge of the map.
 export function branchFlow(x,z){
   if(x < -11.45||tributary(x,z)>0)return
   const west=min(1,max(0,(-x-3.9)/2.64))

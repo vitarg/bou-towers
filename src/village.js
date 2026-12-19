@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { craft,finish } from './argun/craft.js'
 import { createWatchtower } from './towers.js'
 import { createVillager } from './units.js'
+import { villagePlan } from './village-plan.js'
 
 const cube = new THREE.BoxGeometry().toNonIndexed()
 const dressed = new RoundedBoxGeometry(1,1,1,1,.078)
@@ -333,16 +334,16 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   }
   box(0xa58967, 0, .277, -1.375, 5.85, .635, 2.42)
   // Leave room between the upper house and the parapet to reach the stairs.
-  const parapet = inhabited ? .14 : -.2
-  wall(-2.87, parapet, -.72, parapet, 0, .6, 4)
-  wall(.17, -.2, 2.84, -.2, 0, .6, 4)
+  const plan = villagePlan(inhabited)
+  for (const ends of plan.parapets) wall(...ends, 0, .6, 4)
   for (let i = 0; i < 6; i++) {
     const height = .127 + .093 * i
     box(pick(stone), -.275, height / 2, .89 - i * .195, .888, height, .2)
   }
-  box(0x8e7c63, -.108, .68, -1.377, 2.06, .19, 2.07)
+  const [tx,tz,tw,td] = plan.tower
+  box(0x8e7c63, tx, .68, tz, tw, .19, td)
   const tower = createWatchtower(seed,painted)
-  tower.position.set(-.108, .775, -1.377)
+  tower.position.set(tx, .775, tz)
   tower.rotation.y = .076
   root.add(tower)
   // The tower uses narrow openings on four sides. Keep some upper rooms dark.
@@ -370,16 +371,13 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       glow(.238,height+.006,.89-i*.195,1,.135,true,.24*(i+1)/6)
     }
   }
-  house(-2.02, .597, inhabited ? -1.66 : -1.33, .072, 1.54, 1.61, 1.83, 0xc4a67f, 1)
-  house(1.995, .597, -1.493, -.073, 1.57, 1.61, 2.09, 0xd4b997, -1)
+  house(...plan.houses[0], 1.83, 0xc4a67f, 1)
+  house(...plan.houses[1], 2.09, 0xd4b997, -1)
   box(0x96826b, 1.66, .109, .753, 2.32, .208, 1.784)
-  house(1.65, .21, .733, -.064, 2.042, 1.442, 1.285, 0xe0c29a, -1)
+  house(...plan.houses[2], 1.285, 0xe0c29a, -1)
   box(0xc5ac88, 1.16, .121, 1.722, .61, .184, .486)
 
-  wall(-1, 2.344, 2.33, 2.344, -.084, .589, 4)
-  wall(2.33, 2.344, 2.99, 1.71, -.084, .589, 4)
-  wall(2.99, 1.71, 2.99, -2.37, -.113, .892, 5)
-  wall(-2.977, 2.333, -2.977, -2.34, -.111, .848, 5)
+  for (const segment of plan.walls) wall(...segment)
   if(painted) {
     // Basal course and stone threshold joining the entrance to the dusty track.
     wall(-.969,2.369,2.286,2.369,-.166,.218,1,.232)
@@ -387,7 +385,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       box(stone[i],-2.758+i*.373,.022,2.359,.368,.087,.215,.104)
     }
   }
-  for (const x of [-2.982, -1.02]) {
+  for (const x of plan.posts) {
     box(0xbca27d, x, .506, 2.337, .278, 1.098, .302)
     box(0x665d4f, x, 1.067, 2.337, .354, .102, .368)
     box(0xddcfab, x, 1.146, 2.337, .281, .071, .292)
@@ -412,7 +410,8 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       .286, .398, .019, -.1 + random() * .3)
   }
   part(round, 0x9f886b, -.44, .208, 1.698, .731, .349, .731)
-  part(round, 0xc3ac89, -.44, .389, 1.698, .823, .108, .823)
+  const {well} = plan
+  part(round, 0xc3ac89, well.x, .389, well.z, well.diameter, .108, well.diameter)
   part(round, 0x2d3e3a, -.44, .45, 1.698, .578, .017, .578)
   const rise = inhabited ? .14 : 0
   for (const x of [-.769, -.111]) box(beam, x, .779 + rise/2, 1.698, .065, .739 + rise, .062)

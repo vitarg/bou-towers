@@ -2,7 +2,7 @@ import { stoneBridge } from './passes/bridge.js'
 import * as T from 'three'
 import { dist } from './battle.js'
 import { createVillage } from './village.js'
-import { Layer,terrain,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
+import { Layer,terrain,roadSections,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
 import { valley } from './argun/valley.js'
 import { markerHeight } from './argun/meadow.js'
 
@@ -10,6 +10,7 @@ const { sin, cos, abs, min, max, floor, PI } = Math
 const tau = PI * 2
 
 export function landscape(battle,classic=false) {
+  battle.setTerrain(!classic)
   if(!classic) return valley(battle)
   const {map, pads, roads, index}=battle
   const scene=new T.Group()
@@ -130,13 +131,7 @@ export function landscape(battle,classic=false) {
     let last, bridge=false, start
     const masonry=index===1 && k===0
     const end=path.length
-    const n=Math.ceil((end+8)*3.65)
-    const step=(end+8)/n
-    const first=path.at(0)
-    for(let i=0;i<=n;i++) {
-      const s=(end+8)*i/n-8
-      const {x,z,yaw}=s<0?{x:first.x+s*sin(first.yaw),z:first.z+s*cos(first.yaw),yaw:first.yaw}:path.at(s)
-      const deck=bank(x,z)<.67
+    for(const {x,z,yaw,s,i,step,deck} of roadSections(path,bank)) {
       const sx=cos(yaw),sz=-sin(yaw)
       const u=range(-.06,.06)
       const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]

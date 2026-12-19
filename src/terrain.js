@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { tributary } from './passes/basin.js'
-import { route } from './battle.js'
 
 const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
 const tau = PI * 2
@@ -141,14 +140,9 @@ export function trackDistance(roads,extend=false) {
   }
 }
 
-// Both versions use the campaign’s actual roads, river and build sites.
-// Argun widens the water downstream and makes room for a second ridge.
-export function terrain(battle,painted=false) {
-  const {map, pads, roads, index}=battle
-  const [vx,vz]=map.village
+export function riverProfile(river,index,painted) {
   // The river flows monotonically along Z. Start at the nearest grid cell
   // instead of searching hundreds of samples for every foam streak.
-  const river=route(map.river).samples
   const cells=16, first=floor(river[0].z*cells), segments=[]
   for(let k=first,i=0;k<=river.at(-1).z*cells;k++){
     while(i+2<river.length && river[i+1].z*cells<=k)i++
@@ -160,11 +154,31 @@ export function terrain(battle,painted=false) {
     const a=river[i], b=river[i+1]
     return blend(a.x,b.x,clamp((z-a.z)/(b.z-a.z)))
   }
-  const passes=painted&&index===1,stand=painted&&index===2
+  const passes=painted&&index===1
   const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
     +(passes?.3*ramp(6.7,10.6,z):painted?.178*ramp(-4.3,-1.7,z)+.13*ramp(6.7,10.6,z):0)
   const shore=(x,z)=>abs(x-rx(z))-width(z)
   const bank=passes?(x,z)=>min(shore(x,z),tributary(x,z)):shore
+  return {rx,width,bank}
+}
+
+// Use the very same cross sections for the road mesh and the walkable deck.
+export function* roadSections(path,bank) {
+  const length=path.length+8, n=Math.ceil(length*3.65), first=path.at(0)
+  for(let i=0;i<=n;i++) {
+    const s=length*i/n-8
+    const {x,z,yaw}=s<0?{x:first.x+s*sin(first.yaw),z:first.z+s*cos(first.yaw),yaw:first.yaw}:path.at(s)
+    yield {x,z,yaw,s,i,step:length/n,deck:bank(x,z)<.67}
+  }
+}
+
+// Both versions use the campaign’s actual roads, river and build sites.
+// Argun widens the water downstream and makes room for a second ridge.
+export function terrain(battle,painted=false) {
+  const {map, pads, roads, index}=battle
+  const [vx,vz]=map.village
+  const passes=painted&&index===1,stand=painted&&index===2
+  const {rx,width,bank}=battle.water
   const roadDistance=trackDistance(roads,painted)
   const vd=(x,z)=>max(abs(x-vx)-3.25,abs(z-vz)-2.85)
   const padDist=(x,z)=>{

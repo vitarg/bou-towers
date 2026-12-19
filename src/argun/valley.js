@@ -22,7 +22,7 @@ import {lookouts} from '../stand/lookouts.js'
 import { grove } from './grove.js'
 import { outcrops } from './geology.js'
 import { createVillage,orchard } from '../village.js'
-import { Layer,terrain,trackDistance,animateStream,blend,ramp,tint,clamp } from '../terrain.js'
+import { Layer,terrain,roadSections,trackDistance,animateStream,blend,ramp,tint,clamp } from '../terrain.js'
 
 const { sin,cos,abs,min,max,floor,PI }=Math
 
@@ -166,13 +166,7 @@ export function valley(battle) {
     let last, bridge=false
     const boards=[]
     const end=path.length
-    const n=Math.ceil((end+8)*3.65)
-    const step=(end+8)/n
-    const first=path.at(0)
-    for(let i=0;i<=n;i++) {
-      const s=(end+8)*i/n-8
-      const {x,z,yaw}=s<0?{x:first.x+s*sin(first.yaw),z:first.z+s*cos(first.yaw),yaw:first.yaw}:path.at(s)
-      const deck=bank(x,z)<.67
+    for(const {x,z,yaw,s,i,step,deck} of roadSections(path,bank)) {
       const sx=cos(yaw),sz=-sin(yaw)
       const u=range(-.06,.06)
       const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
@@ -356,8 +350,7 @@ export function valley(battle) {
     }
     const b=bank(x,z), d=roadDistance(x,z)
     if (d<1.08) return groundY(x,z,b)
-    // Feet sink to shin height in the channel, but stay on the deck
-    // and follow the sloping bank towards the shallows.
+    // Keep the surface defined even for pointer hits in the channel.
     const y=max(waterY-.34,height(x,z,b,d)+.04)
     return ledge?max(y,ledge.height(x,z)+.02):y
   }

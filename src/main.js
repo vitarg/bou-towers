@@ -148,7 +148,7 @@ function load(index,opening) {
   ui.unlocked=null
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
-  battle=new Battle(index,onBattle)
+  battle=new Battle(index,onBattle,!graphics.classic)
   battle.selectHero(heroChoice,done)
   view.load(battle)
   if(opening) battle.restore(opening)

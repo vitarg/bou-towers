@@ -2,11 +2,14 @@ import {tint} from '../terrain.js'
 
 const {sin,cos,PI}=Math
 
+export function gatehouses(path,from,to){
+  return [from-.87,to+.56].map(at=>({at,...path.at(at,-1.59)}))
+}
+
 // Two narrow gatehouses on the upstream side. Keep the low parapet on the
 // side facing the player, so the riders remain visible against the arch.
 export function gate(stone,mill,cloth,path,from,to){
-  for(const at of [from-.87,to+.56]){
-    const {x,z,yaw}=path.at(at,-1.59)
+  for(const {x,z,yaw,at} of gatehouses(path,from,to)){
     for(let i=0;i<10;i++){
       const side=.742-i*.018
       const color=tint('#b09872',.89+.19*cos(2*i+6*at))
