@@ -220,10 +220,10 @@ export class Volley extends T.Group {
     for(const f of view.fx){
       const age=max(0,(time-f.t)*(f.action==='sell'?2:1))
       const blast=f.type==='blast'
-      const life=blast?1.04:f.type==='impact'||f.type==='assist'?.22:1
+      const life=blast?1.04:f.type==='impact'?.22:1
       if(age>=life)continue
       view.fx[count++]=f
-      if(f.type==='text'||f.type==='assist')continue
+      if(f.type==='text')continue
       if(blast||f.type==='impact'){
         if(age<.39)this.spark(f,age,blast)
         if(!blast)continue

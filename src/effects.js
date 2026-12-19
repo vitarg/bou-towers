@@ -248,10 +248,10 @@ function battleFx(view) {
   for(const fx of view.fx) {
     const age=(t-fx.t)*(fx.action==='sell'?2:1)
     // Argun has already drawn the smoke and projectiles in 3D and culled expired events.
-    if(view.painted && fx.type!=='text' && fx.type!=='assist') continue
+    if(view.painted && fx.type!=='text') continue
     // Drop effects as soon as the last visible layer fades.
     if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
-    if((fx.type==='impact'||fx.type==='assist') && age>=.22) continue
+    if(fx.type==='impact' && age>=.22) continue
     if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
     if(!view.painted)view.fx[live++]=fx
     const [x,y]=view.screen(fx.x,fx.y,fx.z)
@@ -266,34 +266,31 @@ function battleFx(view) {
       c.fillStyle=fx.bad?'#ff8864':'#ffdc76'
       const dy=y-age*46
       c.strokeText(fx.text,x,dy);c.fillText(fx.text,x,dy)
-    } else if(fx.type==='assist') {
-      const to=targetPoint(fx.to)
-      c.globalAlpha=1-age/.22
-      c.setLineDash([5,3])
-      line(c,[x,y],to,2.6*scale,heroes[b.hero.kind].color)
     } else if(fx.type==='fire' && fx.kind==='archer') {
       c.globalAlpha=max(0,1-age*6)
       disc(c,x,y,4*scale,'#fff1c1')
     } else {
       const blast=fx.type==='blast', smoke=fx.type==='fire', dust=fx.type==='dust'
-      const falling=fx.action==='upgrade'
-      const r=scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
+      const falling=fx.action==='upgrade', hero=fx.kind==='hero'
+      const r=hero ? scale*(smoke?7:4) : scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
       if(smoke && fx.kind==='rifle' && age<.19) {
         const to=targetPoint(fx.to)
         c.globalAlpha=1-age/.19
         line(c,[x,y],to,4*scale,'#ffb43095')
         line(c,[x,y],to,1.6*scale,'#fffcd9')
       }
-      if(!dust && age<.22){
-        c.globalAlpha=1-age/.22
+      const duration=hero?.13:.22
+      if(!dust && age<duration){
+        c.globalAlpha=1-age/duration
         const flash=blast?r*min(1,.48+age*7):r
         c.shadowBlur=flash*.92
         c.shadowColor='#ff9f30'
         disc(c,x,y,flash*.79,'#ff9b27ce')
         disc(c,x,y,flash*.49,'#fff8cd')
         c.shadowBlur=0
-        for(let i=0;i<9;i++){
-          const a=i*TAU/9
+        const rays=hero?(smoke?0:5):9
+        for(let i=0;i<rays;i++){
+          const a=i*TAU/rays
           const reach=blast?flash*(1+.29*sin(5*i)):r
           const point=m=>[x+cos(a)*reach*m,y+sin(a)*reach*m*.8]
           line(c,point(.45+age*3),point(.8+age*4),2*scale,'#ffe593')

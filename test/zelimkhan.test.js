@@ -4,6 +4,7 @@ import test from 'node:test'
 import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createHero } from '../src/units.js'
+import { View } from '../src/view.js'
 
 async function loadHero() {
   const file = await readFile(new URL('../art/zelimkhan/animated.glb',import.meta.url))
@@ -51,6 +52,40 @@ test('Боевые анимации сменяются при движении, 
   assert.deepEqual(visible(),['Pistol'])
   hero.reset()
   assert.deepEqual(visible(),[])
+})
+
+test('При повороте вспышка остаётся на срезе выбранного ствола, попадание — у цели', async () => {
+  const model = await loadHero()
+  model.root.scale.setScalar(1.34)
+  const origin = {kind:'zelimkhan',x:3,z:-4,speed:0}
+  const view = Object.assign(Object.create(View.prototype),{
+    b:{hero:origin,time:0}, heroes:{zelimkhan:model}, fx:[],
+    land:{heroY:()=>.42,groundY:()=>.15},
+  })
+  for (const [weapon,distance,support,yaw] of [['Rifle',3,0,1],['Pistol',2,0,-2],['Pistol',3,1,.3]]) {
+    Object.assign(origin,{yaw,support})
+    const target = {kind:'infantry',x:origin.x+distance*Math.sin(yaw),z:origin.z+distance*Math.cos(yaw)}
+    view.b.time++
+    view.event('assist',{origin,target})
+    const [flash,hit] = view.fx.splice(0)
+    assert.equal(flash.type,'fire')
+    assert.equal(flash.to,undefined)
+    assert.equal(hit.type,'impact')
+    assert.deepEqual([hit.x,hit.y,hit.z],[target.x,view.targetY(target),target.z])
+    model.root.updateMatrixWorld(true)
+    const barrel = model.root.getObjectByName(weapon+'_2')
+    const positions = barrel.geometry.attributes.position
+    barrel.geometry.computeBoundingBox()
+    const tip = new Vector3()
+    let count = 0
+    for (let i=0;i<positions.count;i++) {
+      if (positions.getZ(i)<barrel.geometry.boundingBox.max.z-.001) continue
+      tip.add(barrel.getVertexPosition(i,new Vector3()))
+      count++
+    }
+    barrel.localToWorld(tip.divideScalar(count))
+    assert.ok(tip.distanceTo(flash)<.005)
+  }
 })
 
 test('На крупном плане снаряжение остаётся в руках и на поясе при смене поз', async () => {

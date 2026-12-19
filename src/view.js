@@ -392,11 +392,15 @@ export class View {
     const b=this.b
     if(name==='skill') this.time=null
     if(name==='assist') {
-      const {x,z}=data.origin
-      if(data.origin.kind==='zelimkhan' && !data.origin.speed) {
-        this.heroes.zelimkhan.attack(b.time,dist(data.origin,data.target),b.hero.support>0)
+      const {origin,target}=data
+      if(origin.kind==='zelimkhan' && !origin.speed) {
+        const model=this.heroes.zelimkhan
+        // Combat turns the hero before the next animation frame.
+        model.root.position.set(origin.x,this.land.heroY(origin.x,origin.z),origin.z)
+        model.root.rotation.y=origin.yaw
+        const {x,y,z}=model.attack(b.time,dist(origin,target),b.hero.support>0)
+        this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time})
       }
-      this.fx.push({type:'assist',x,y:this.land.heroY(x,z)+1.08,z,t:b.time,to:data.target})
     }
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
@@ -436,9 +440,10 @@ export class View {
       data.from=p
       this.fx.push({type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:data.tower.kind,to:data.target})
     }
-    if(name==='impact'){
+    if(name==='impact'||name==='assist'){
       const {x,z}=data.target
-      this.fx.push({type:data.splash?'blast':'impact',range:data.splash,x,y:this.targetY(data.target),z,t:b.time})
+      const kind=data.tower?.kind??'hero'
+      this.fx.push({type:data.splash?'blast':'impact',kind,range:data.splash,x,y:this.targetY(data.target),z,t:b.time})
     }
   }
 

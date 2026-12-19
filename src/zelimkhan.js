@@ -12,6 +12,8 @@ export function createZelimkhan({scene, animations}, shalta) {
   })
   const rifle = scene.getObjectByName('Rifle')
   const pistol = scene.getObjectByName('Pistol')
+  const rifleBone = scene.getObjectByName('weapon_rifle')
+  const pistolBone = scene.getObjectByName('weapon_pistol')
   if (shalta) {
     // The belt rides on the pelvis bone, so the dagger hangs there at the front-left.
     const dagger = shalta.scene.getObjectByName('Shalta')
@@ -61,8 +63,13 @@ export function createZelimkhan({scene, animations}, shalta) {
 
   function attack(time, distance, boosted) {
     lastTime = time
-    play(boosted || distance<=2.4 ? actions.ShootPistol : actions.ShootRifle)
+    const close = boosted || distance<=2.4
+    play(close ? actions.ShootPistol : actions.ShootRifle)
     current.timeScale = boosted ? 1.45 : 1
+    // Sample the barrel tip in the firing pose, before recoil moves the weapon.
+    mixer.update(0)
+    return close ? pistolBone.localToWorld(new Vector3(0,.32,.071))
+      : rifleBone.localToWorld(new Vector3(0,.803,.057))
   }
 
   function animate(time, speed=0) {
