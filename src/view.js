@@ -540,10 +540,11 @@ export class View {
       const rifle=tower.kind==='rifle'
       const at=rifle&&this.painted?atTick(target,this.models):target
       const aim=rifle?new T.Vector3(at.x,this.targetY(target,at),at.z):null
+      const retarget=rifle&&cos(yaw-model.platform.rotation.y)<cos(.04)
       model.animate(b.time,yaw,1,tower.shots,aim,pitch,range)
-      if(!rifle)this.reel?.release(model,b.time)
+      this.reel?.release(model,b.time,retarget)
       data.pitch=pitch
-      if(this.painted&&!rifle){
+      if(this.painted){
         const {x,y,z}=model.banner.getWorldPosition(v)
         data.flag={x,y,z,drop:tower.level?.74:.64}
       }
@@ -551,8 +552,9 @@ export class View {
       // carries the actual shot so a replay cannot double the salvo.
       for(const {muzzle} of rifle?model.crew:[model]){
         const p=muzzle.getWorldPosition(new T.Vector3())
-        const f={type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind,yaw}
+        const f={type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind,site:pad.id,yaw}
         if(rifle){
+          if(this.painted)f.shoulder=muzzle.parent.getWorldPosition(new T.Vector3())
           const axis=muzzle.getWorldDirection(v)
           f.yaw=Math.atan2(axis.x,axis.z)
           f.pitch=Math.asin(clamp(axis.y,-1,1))
@@ -629,7 +631,9 @@ export class View {
       if(!t) continue
       const model=this.buildings[pad.id]
       const aim=this.painted?train(model,b,pad,time,null,this.models):t
-      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,null,aim.pitch,aim.range)){
+      const mark=t.kind==='rifle'&&aim.target?.hp>0?atTick(aim.target,this.models):null
+      const target=mark&&v.set(mark.x,this.targetY(aim.target,mark),mark.z)
+      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range)){
         constructing=true
         this.renderer.shadowMap.needsUpdate=true
       }else if(!model.meshes && t.kind!=='archer') {

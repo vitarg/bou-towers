@@ -280,16 +280,17 @@ function flag(kind, upgraded, painted) {
 function towerBody(kind, upgraded, painted = false) {
   const [width, neck, h] = profiles[kind]
   const root = new THREE.Group()
-  const x = kind === 'watch' ? -0.61 : kind === 'archer' ? -0.77 : -1.03
-  const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 1.45 : staff)
-  const z = kind === 'watch' ? -0.39 : kind === 'archer' ? -0.69 : -1.01
+  // Keep the rifle standard on the eaves, above every firing position.
+  const x = kind === 'watch' ? -0.61 : kind === 'rifle' ? -0.45 : -0.77
+  const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 2.32 : staff)
+  const z = kind === 'watch' ? -0.39 : kind === 'rifle' ? -0.41 : -0.69
   function shell(p, rows) {
     const radius = masonry(p, width, neck, h - 0.09)
     facade(p, kind, upgraded, radius)
     if (kind !== 'watch') gallery(p, kind, upgraded, radius)
     if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded, rows, painted)
     if (rotating(kind)) return
-    p.rod(timber, [x, h - 0.28, z], [x, y + 0.08, z], 0.036)
+    p.rod(timber, [x, h + (kind === 'rifle' ? 0.96 : -0.28), z], [x, y + 0.08, z], 0.036)
     p.rod(brass, [x, y + 0.05, z], [x, y + 0.19, z], 0.067, 6, 0.007)
   }
   const key = kind + upgraded + (kind==='watch' && painted ? '-painted' : '')
@@ -373,6 +374,18 @@ export function createWatchtower(seed = 0, painted = false) {
   return root
 }
 
+// Walk around the square balcony, staying one step inside the rail.
+// Use the platform's rotation directly, including halfway through a
+// replay turn. Interpolating two distances would cut through a corner.
+export function atRail(marksman) {
+  const { y, w } = marksman.parent.quaternion
+  const s = 2 * y * w, c = 1 - 2 * y * y
+  const { x } = marksman.position
+  const reachX = s ? (0.91 - x * c * Math.sign(s)) / Math.abs(s) : Infinity
+  const reachZ = c ? (0.91 + x * s * Math.sign(c)) / Math.abs(c) : Infinity
+  marksman.position.z = Math.min(reachX, reachZ)
+}
+
 export function createTower(kind, upgraded = false, seed = 0, socket) {
   const { root, body, banner, shell } = towerBody(kind, upgraded)
   if (socket) banner.position.set(socket.x, banner.position.y, socket.z)
@@ -384,6 +397,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
   const crew = []
   for (const sign of upgraded ? [-1, 1] : [0]) {
     const person = createDefender(kind, seed + sign)
+    if (kind === 'rifle') person.root.name = 'rifleman'
     if (cannon) {
       person.root.position.set((sign || -1) * 0.64, 0, -0.17)
       person.root.rotation.y = -(sign || -1) * 0.47
@@ -445,15 +459,12 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
     construction(start, initialShots)
   }
   function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity) {
-    // At rear targets the marksmen fire from a side balcony, clear of the roof.
-    const split = kind === 'rifle' && upgraded && Math.abs(yaw) > 2.35
-    const angle = split ? 0 : kind === 'rifle' ? THREE.MathUtils.clamp(yaw, -Math.PI / 2, Math.PI / 2) : yaw
-    platform.rotation.y = angle
+    platform.rotation.y = yaw
     if (target) platform.worldToLocal(target)
     banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
     if (rotating(kind) && !socket) {
       const setback = cannon ? .953 : .835
-      const rear = cannon ? angle : angle + 1.06
+      const rear = cannon ? yaw : yaw + 1.06
       banner.position.x = -setback * Math.sin(rear)
       banner.position.z = -setback * Math.cos(rear)
     } else if (!socket) banner.rotation.x = 0.09 * Math.sin(time * 2.7 + seed)
@@ -465,10 +476,8 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
     }
     for (const [i, defender] of crew.entries()) {
       if (kind === 'rifle') {
-        defender.root.rotation.y = yaw - angle
-        const side = upgraded ? i * 2 - 1 : 0
-        defender.root.position.x = side * (split ? 0.85 : 0.28)
-        defender.root.position.z = split ? -0.43 : 0.84 + 0.12 * Math.sin(2 * angle) ** 2
+        defender.root.position.x = upgraded ? (i * 2 - 1) * 0.28 : 0
+        atRail(defender.root)
       }
       if (kind === 'archer') {
         // Both bows aim at the same mark from different spots on the deck.

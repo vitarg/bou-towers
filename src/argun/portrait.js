@@ -121,6 +121,60 @@ function behindFlag(hit,angle,pitch){
 
 const clearAt=(check,yaw)=>max(check(yaw),check(yaw-.09),check(yaw+.09))
 
+// Separation of two points projected onto the camera's image plane.
+function projectedGap(p,q,a,pitch){
+  const dx=p.x-q.x,dz=p.z-q.z
+  const depth=dx*sin(a)+dz*cos(a)
+  return Math.hypot(dx*cos(a)-dz*sin(a),(p.y-q.y)*cos(pitch)-depth*sin(pitch))
+}
+
+// A volley needs its own view. At the speed of a rifle shot there is no
+// room for a tracking move. Frame the two barrels together, including on
+// a narrow screen, and keep the shooter's framing independent of the hit.
+function firingPosition(view,stage,scene){
+  const hit=scene.subject,gun=new Portrait(view)
+  const shots=scene.effects.filter(f=>f.type==='fire'&&f.site===hit.site&&f.t===hit.launch)
+  const first=hit.from,last=shots.at(-1)??first
+  const origin=hit.kind==='rifle'?view.b.pads[hit.site]:first
+  const heading=atan2(hit.x-origin.x,hit.z-origin.z)
+  const left=shots[0]?.shoulder,right=last.shoulder
+  const pair=shots.length===2
+  const gripA=pair&&left.clone().lerp(first,.5),gripB=pair&&right.clone().lerp(last,.5)
+  const back=hit.type==='blast'?.61:.42
+  gun.x=(first.x+last.x)*.5-back*sin(heading)
+  gun.z=(first.z+last.z)*.5-back*cos(heading)
+  gun.y=(first.y+last.y)*.5+(hit.kind==='rifle'?.19:hit.arrow?.067:-.09)
+  gun.span=.56+Math.hypot(first.x-last.x,first.z-last.z)*.5
+  gun.sweep=clearance(stage,gun,gun.y,radius+.52)
+  let best=Infinity
+  for(let i=-16;i<=16;i++){
+    const a=i*.081,front=cos(a-heading)
+    // On the corners of a square balcony the men stand one behind the
+    // other from some angles. Keep enough space between their shoulders.
+    const gap=pair?abs((left.x-right.x)*cos(a)-(left.z-right.z)*sin(a)):1
+    const lift=max(0,.43-gap)*1.61
+    const low=max(.22+lift,pair?.22+.89*(.67-front):.22,clearAt(gun.sweep,a))
+    for(let j=0;j<=(pair?4:0);j++){
+      const pitch=min(1.34,low+.165*j)
+      let score=pitch+.65*lift+.87*abs(front-(pair?.68:.37))+.041*abs(a)
+      if(hit.flag&&behindFlag(hit,a,pitch))score+=1
+      if(pair){
+        // Keep the flashes separate in the image plane, clear of the
+        // other gunner's shoulder, even on a steep shot down to the road.
+        const hands=min(projectedGap(first,gripB,a,pitch),projectedGap(last,gripA,a,pitch))
+        const flash=projectedGap(first,last,a,pitch)
+        score+=5*max(0,.37-flash,.24-hands)
+      }
+      if(score<best){
+        best=score
+        gun.opening=pitch
+        gun.angle=a
+      }
+    }
+  }
+  return gun
+}
+
 // Choose a low three-quarter view across the incoming fire. Compute the
 // clearance once, with the column where it was at the moment of impact.
 export class ActionLens extends Portrait {
@@ -192,6 +246,10 @@ export class ActionLens extends Portrait {
       this.launch=clearance(stage,m,m.y,radius+.52)
       this.middle=clearance(stage,{x:(m.x+x)/2,z:(m.z+z)/2},(m.y+base)/2+subject.rise*.72,radius+.47)
     }else if(subject.target&&!subject.shooter){
+      if(replay.muzzle!==undefined){
+        b.pads=b.pads.filter(p=>p.id!==subject.site)
+        this.gun=firingPosition(view,stage,replay.scene)
+      }
       // A fixed camera needs room for both the approach and the impact.
       const first=frames.find(f=>f.time>=replay.scene.start)
       for(const [rig,i] of first.rigs)if(rig.person===subject.target){
@@ -200,6 +258,16 @@ export class ActionLens extends Portrait {
       }
     }
     this.reset()
+  }
+  get showingGun(){
+    // Reduced motion holds either view until the player explicitly
+    // switches. Otherwise cut to the target on the rifle's impact tick.
+    return this.gun&&(this.still?this.holdGun:this.replay.clock<this.subject.t)
+  }
+  pan(dx,dy){
+    if(!this.showingGun)return super.pan(dx,dy)
+    this.gun.zoom=this.zoom
+    this.gun.pan(dx,dy)
   }
   // A mast may obscure the drawn bow even at the best angle for the
   // impact. In that case start over the shoulder and arc out on release.
@@ -236,6 +304,10 @@ export class ActionLens extends Portrait {
     this.pitch=this.mounted?.148:.167
     this.zoom=1
     this.swing=0
+    if(this.gun){
+      this.gun.yaw=this.gun.angle
+      this.gun.pitch=this.gun.opening
+    }
     if(this.launch&&hit.arrow&&hit.flag){
       best=Infinity
       for(let i=-8;i<=8;i++){
@@ -279,6 +351,17 @@ export class ActionLens extends Portrait {
       wide=7*u+min(18,max(0,hit.rise-1)*7)*Math.sin(PI*u)
     }
     let fit=0
+    const gun=this.showingGun?this.gun:null
+    if(gun){
+      px=gun.x
+      py=gun.y
+      pz=gun.z
+      const drift=this.still?0:.16*(r.time-r.muzzle)/r.duration
+      a=clamp(gun.yaw+drift,-1.34,1.34)
+      pitch=max(gun.pitch,clearAt(gun.sweep,a))
+      wide=6
+      fit=min(85,360/PI*atan2(gun.span,(reach-.85)*aspect))
+    }
     if(hit.shooter){
       // A close exchange reads best as a two-shot. On a tall screen,
       // favour the line over the shoulder and allow room for both bodies.
@@ -291,8 +374,11 @@ export class ActionLens extends Portrait {
       fit=min(82,360/PI*atan2(half,near*aspect))
     }
     camera.position.set(px+sin(a)*cos(pitch)*reach,py+sin(pitch)*reach,pz+cos(a)*cos(pitch)*reach)
-    camera.lookAt(px+this.offsetX/this.zoom,py+.084*pull,pz+this.offsetZ/this.zoom)
-    wide+=Math.hypot(this.offsetX,this.offsetZ)*13
+    if(gun)camera.lookAt(px,py,pz)
+    else{
+      camera.lookAt(px+this.offsetX/this.zoom,py+.084*pull,pz+this.offsetZ/this.zoom)
+      wide+=Math.hypot(this.offsetX,this.offsetZ)*13
+    }
     camera.aspect=aspect
     camera.near=.12
     const fov=hit.type==='blast'?41:this.mounted?38:29

@@ -651,24 +651,35 @@ export function createDefender(kind, seed = 0) {
   });
   const draw = archer && bow(arms,coat,accent,nock);
   const muzzle = group(arms,archer ? nock : .105,.122,archer ? .006+arrowLength : .91);
-  let pitch = 0, heading;
+  let pitch = 0, heading, previous = 0;
   function animate(time, recoil = 0, target, elevation = 0) {
     const breath = Math.sin(time*2.7 + seed*4);
     if (kind === 'rifle') {
-      // Aim from this defender's spot on the deck. Recoil starts after the muzzle flash.
+      // Pick up the target before the shot. Each barrel converges on
+      // the same mark from a different spot on the balcony.
+      const dt = Math.max(0,time-previous);
+      previous = time;
       if (target) {
         const dx = target.x-root.position.x, dz = target.z-root.position.z;
-        const range = Math.max(.5,Math.hypot(dx,dz));
-        heading = Math.atan2(dx,dz)-Math.atan2(muzzle.position.x,range);
         const drop = soldier.position.y+arms.position.y+muzzle.position.y-target.y;
-        pitch = Math.min(1.05,Math.atan2(drop,range));
-      }
+        // Limit the downward angle at the rail. The two barrels must
+        // still converge below the balcony, never on a corner post.
+        const reach = Math.max(dz,drop/Math.tan(1.05));
+        const yaw = Math.atan2(dx-muzzle.position.x,reach);
+        const tilt = Math.atan2(drop,Math.hypot(dx,reach));
+        heading ??= root.rotation.y;
+        const turn = yaw-heading;
+        const step = Math.atan2(Math.sin(turn),Math.cos(turn));
+        heading = recoil===1 ? yaw : heading+THREE.MathUtils.clamp(step,-6*dt,6*dt);
+        pitch = recoil===1 ? tilt : pitch+THREE.MathUtils.clamp(tilt-pitch,-3*dt,3*dt);
+      } else if (recoil<.55) pitch = Math.max(0,pitch-3*dt);
       if (heading!==undefined) root.rotation.y = heading;
-      const tilt = pitch*THREE.MathUtils.smoothstep(recoil,0,.55);
       const kick = recoil>.5 ? Math.sin(tau*(1-recoil)) : 0;
-      soldier.rotation.x = .015*breath-.06*kick;
-      cap.rotation.x = .35*tilt;
-      arms.rotation.x = tilt-.12*kick;
+      const lean = .39*THREE.MathUtils.smoothstep(pitch,.54,1.05);
+      soldier.position.z = .24*lean;
+      soldier.rotation.x = lean+.015*breath-.06*kick;
+      cap.rotation.x = .35*pitch-lean;
+      arms.rotation.x = pitch-lean-.12*kick;
       return;
     }
     const kick = Math.min(1,(1-recoil)*9)*recoil*recoil;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { Raycaster, Vector3 } from 'three'
 import { createTower } from '../src/towers.js'
 
 for (const kind of ['archer','rifle','cannon']) {
@@ -67,3 +67,28 @@ for (const kind of ['archer','rifle','cannon']) {
     }
   })
 }
+
+test('При стрельбе с угла и за башню ружья проходят над перилами', () => {
+  const shot = new Raycaster()
+  shot.near = 0.02
+  shot.far = 0.74
+  for (const upgraded of [false, true]) {
+    const tower = createTower('rifle', upgraded)
+    const [walls, flag] = tower.root.children
+    for (const distance of [1.53, 3.8, 6.45]) {
+      for (let i = -16; i < 16; i++) {
+        const yaw = i * Math.PI / 16
+        const target = new Vector3(Math.sin(yaw) * distance, 0.63, Math.cos(yaw) * distance)
+        tower.animate(1, yaw, 1, 1, target)
+        tower.root.updateMatrixWorld()
+        for (const { muzzle } of tower.crew) {
+          const axis = muzzle.getWorldDirection(new Vector3())
+          const stock = muzzle.getWorldPosition(new Vector3()).addScaledVector(axis, -0.72)
+          shot.set(stock, axis)
+          assert.equal(shot.intersectObjects([walls, flag]).length, 0)
+          assert.ok(axis.y < 0)
+        }
+      }
+    }
+  }
+})

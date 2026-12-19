@@ -203,6 +203,24 @@ test('Камера держит ядро в кадре до удара, непо
       point.project(camera)
       assert.ok(point.toArray().every(n=>Math.abs(n)<1))
     }
+    // Jump to the other fixed view. Seeking through the impact must
+    // leave the camera where the player put it, even on a narrow phone.
+    still.holdGun=true
+    r.time=r.muzzle
+    r.sample()
+    still.compose(fixed)
+    fixed.updateMatrixWorld()
+    const muzzle=hit.from.clone().project(fixed)
+    assert.ok(Math.max(Math.abs(muzzle.x),Math.abs(muzzle.y))<.9&&Math.abs(muzzle.z)<1)
+    const origin=fixed.position.clone()
+    assert.ok(origin.distanceTo(first)>1)
+    r.time=r.impact
+    r.sample()
+    still.compose(fixed)
+    assert.deepEqual(fixed.position,origin)
+    still.holdGun=false
+    still.compose(fixed)
+    assert.deepEqual(fixed.position,first)
   }
   r.dispose()
 })
@@ -212,8 +230,12 @@ test('Два стрелка дают две вспышки, но в записи
   b.build(0,'rifle')
   b.upgrade(0)
   b.start()
-  while(!v.fx.some(f=>f.type==='impact')&&b.time<18)run(v,1)
-  run(v,5)
+  let before
+  while(!b.shots.length&&b.time<18){
+    before=v.buildings[0].crew.map(m=>m.muzzle.getWorldPosition(new Vector3()))
+    run(v,1)
+  }
+  run(v,11)
   const clip=v.reel.scene(),hit=clip.subject
   assert.equal(hit.kind,'rifle')
   const r=new Replay(v,clip)
@@ -222,9 +244,59 @@ test('Два стрелка дают две вспышки, но в записи
   const shots=r.fx.filter(f=>f.type==='fire'&&f.kind==='rifle')
   assert.equal(shots.length,2)
   assert.ok(shots.every(f=>f.pitch<0&&Number.isFinite(f.yaw)&&!f.to))
+  // The barrels already point downhill on the tick before the flash.
+  assert.ok(shots.every((f,i)=>before[i].distanceTo(f)<.05))
   assert.equal(r.b.shots.length,1)
   assert.equal(r.cues.filter(f=>f.type==='fire').length,1)
   assert.equal(r.cues.filter(f=>f.type==='impact').length,1)
+  Object.assign(v,{w:390,h:844})
+  const lens=new ActionLens(v,r,false),camera=new PerspectiveCamera()
+  for(const time of [r.muzzle,r.impact,r.muzzle]){
+    r.time=time
+    r.sample()
+    lens.compose(camera)
+    camera.updateMatrixWorld()
+    for(const {x,y,z} of time===r.muzzle?shots:[hit]){
+      const p=new Vector3(x,y,z).project(camera)
+      assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<.9&&Math.abs(p.z)<1)
+    }
+  }
+  r.dispose()
+})
+
+test('В повторе стрелки обходят углы балкона при поздней смене цели',()=>{
+  const v=sceneOn(),{b}=v,pad=b.pads[0]
+  b.build(0,'rifle')
+  b.upgrade(0)
+  b.start()
+  run(v,87)
+  // Suddenly give both rifles a target behind the tower.
+  b.spawn({kind:'guard',path:0})
+  Object.assign(b.enemies.at(-1),{x:pad.x-2,z:pad.z-4})
+  b.attack(pad,1/60)
+  const shots=v.fx.filter(f=>f.type==='fire'),time=b.time
+  assert.equal(shots.length,2)
+  run(v,12)
+  const r=new Replay(v,v.reel.scene())
+  const model=v.buildings[0],rig=v.reel.rigs.get(model)
+  let previous
+  for(let k=-36;k<=0;k++){
+    r.time=time-r.scene.start+k/60
+    r.sample()
+    const {nodes}=r.copies.get(rig)
+    const feet=model.crew.map(({root},i)=>{
+      const person=nodes[rig.nodes.indexOf(root)]
+      const p=person.getWorldPosition(new Vector3())
+      assert.ok(Math.max(Math.abs(p.x-pad.x),Math.abs(p.z-pad.z))<1)
+      if(previous)assert.ok(p.distanceTo(previous[i])<.32)
+      return p
+    })
+    previous=feet
+    if(!k)for(const [i,{arms,muzzle}] of model.crew.entries()){
+      const point=nodes[rig.nodes.indexOf(arms)].localToWorld(muzzle.position.clone())
+      assert.ok(point.distanceTo(shots[i])<1e-4)
+    }
+  }
   r.dispose()
 })
 

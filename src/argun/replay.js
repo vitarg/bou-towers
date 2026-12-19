@@ -2,6 +2,7 @@ import {Group,MathUtils,Quaternion,Vector3} from 'three'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {Instances} from '../instances.js'
 import {units} from '../campaign.js'
+import {atRail} from '../towers.js'
 
 // A short, bounded history of articulated poses. Nothing is recorded from
 // the canvas. A new lens, light or snowfall can still be chosen afterwards.
@@ -81,7 +82,7 @@ export class Reel {
     }
     frame.save(rig)
   }
-  release(model,time){
+  release(model,time,retarget=false){
     // A discharge can fall between two display frames. Store only this
     // tower at that instant, so even a seek can never show two arrows or
     // start the recoil before the projectile actually leaves the weapon.
@@ -92,6 +93,20 @@ export class Reel {
     const frame=new Frame(stride*rig.nodes.length)
     frame.time=time
     frame.save(rig)
+    if(retarget){
+      // Another tower can finish the intended target on the very tick
+      // of the shot. Use the end of the reload for that last-minute turn
+      // in slow motion. Both endpoints and the live poses stay untouched.
+      const start=this.frames.findLast(f=>f.time<=time-.54)??this.frames[0]
+      const offset=start?.rigs.get(rig)
+      if(offset!==undefined){
+        // The circular buffer may recycle the original frame first.
+        const turn=frame.turn=new Frame(frame.next)
+        turn.time=start.time
+        turn.rigs.set(rig,0)
+        turn.buffer.set(start.buffer.subarray(offset,offset+frame.next))
+      }
+    }
     keys.push(frame)
   }
   record(view,time,final=false){
@@ -157,12 +172,22 @@ const pos=new Vector3(),rot=new Quaternion()
 // Interpolate bones and hinges in local space. In particular a sabre and
 // its hand move along the same arc, even across a skipped display frame.
 function pose(copy,rig,left,right,time){
+  let turning=false
   if(rig.releases)for(const key of rig.releases){
-    if(key.time<=left.time||key.time>=right.time)continue
+    if(key.turn?.time<=time&&time<key.time){
+      left=key.turn
+      right=key
+      turning=true
+      break
+    }
+    // A turn and a display frame may share a timestamp. At release the
+    // recorded muzzle pose has priority over either neighbouring sample.
+    if(key.time<left.time||key.time>right.time)continue
     if(key.time<=time)left=key
     else right=key
   }
-  let t=left===right?0:MathUtils.clamp((time-left.time)/(right.time-left.time),0,1)
+  let t=left.time===right.time?0:MathUtils.clamp((time-left.time)/(right.time-left.time),0,1)
+  if(turning)t=MathUtils.smoothstep(t,0,.94)
   let i=left.rigs.get(rig),j=right.rigs.get(rig)
   if(j===undefined){right=left;j=i;t=0}
   const a=left.buffer,b=right.buffer
@@ -176,6 +201,7 @@ function pose(copy,rig,left,right,time){
       node.quaternion.slerp(rot.fromArray(b,j+3),t)
       node.scale.lerp(pos.fromArray(b,j+7),t)
     }
+    if(node.name==='rifleman')atRail(node)
     // Even when the live map hides holstered weapons at a distance,
     // a close-up needs both of the hero's animated carries.
     node.visible=!!a[i+10]||node.name==='Rifle'||node.name==='Pistol'

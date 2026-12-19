@@ -107,7 +107,7 @@ export function clearance(view,subject,base,radius){
   const {b,land}=view
   const grid=terrain(land).slice()
   for(const p of b.pads)if(p.tower){
-    const {x,z}=p,top={archer:4.83,rifle:5.72,cannon:3.87}[p.tower.kind]
+    const {x,z}=p,top={archer:4.83,rifle:5.96,cannon:3.87}[p.tower.kind]
     box(grid,x-1.26,z-1.26,x+1.26,z+1.26,top)
     box(grid,x-2.32,z-1.39,x-.79,z-.49,top)
   }

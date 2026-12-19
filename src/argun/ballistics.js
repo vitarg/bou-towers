@@ -36,7 +36,10 @@ export function train(model,b,pad,time,release,models){
     sight.target=null
     return sight
   }
-  if(b.state!=='active'||time-t.lastShot<.16||t.cd>.74)return sight
+  if(b.state!=='active'||time-t.lastShot<.16||t.cd>.74){
+    sight.target=null
+    return sight
+  }
   if(time>=sight.next){
     sight.target=b.targetFor(pad)??b.targetFor(pad,1.08)
     sight.next=time+.092

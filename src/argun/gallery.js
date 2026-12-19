@@ -67,7 +67,10 @@ export class Gallery {
         else director.tour(false)
       }
       if(id==='cruise')this.cruise()
-      if(id==='moment')this.cruise(this.momentTime)
+      if(id==='moment'){
+        if(director.action.still)director.action.holdGun=this.momentTime===director.replay.muzzle
+        this.cruise(this.momentTime)
+      }
       if(id==='snap')director.requestStill()
       if(id==='clean')this.toggleMenu()
       if(f.step)director.turn(+f.step)
@@ -233,7 +236,7 @@ export class Gallery {
       this.scrub.setAttribute('aria-valuetext',stamp+t(' из ',' of ')+end)
     }
     if(replay&&replay.impact!==undefined){
-      const onHit=replay.paused&&Math.abs(seconds-replay.impact)<.006
+      const onHit=replay.paused&&!this.d.action.holdGun&&Math.abs(seconds-replay.impact)<.006
       const time=onHit?replay.muzzle??0:replay.impact
       if(this.momentTime!==time){
         this.momentTime=time
