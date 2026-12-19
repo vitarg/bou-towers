@@ -10,15 +10,6 @@ export const heroes = {
         get info() { return t('Бежит к выбранной точке втрое быстрее обычного.', 'Runs to the chosen spot at triple speed.') } },
     ],
   },
-  leyla: {
-    get name() { return t('Лейла', 'Leyla') }, color:'#e6c6ff', cloth:'#7845a1',
-    skills: [
-      { icon:'watch', get name() { return t('Дозор', 'Watch') },
-        get info() { return t('Оставляет двух дозорных на 6 секунд. Удерживайте кнопку, чтобы увидеть их места. Коротко нажмите, чтобы выставить дозор.', 'Posts two sentries for 6 seconds. Hold the button to see their positions. Tap briefly to post them.') } },
-      { icon:'block', get name() { return t('Заслон', 'Roadblock') }, range:3.2,
-        get info() { return t('На 5 секунд замедляет врагов вдвое, командиров на 20%.', 'Slows enemies by 50% and commanders by 20% for 5 seconds.') } },
-    ],
-  },
   idris: {
     get name() { return t('Идрис', 'Idris') }, color:'#ffce82', cloth:'#ab4d1f',
     skills: [
@@ -30,7 +21,16 @@ export const heroes = {
   },
 }
 
-export const heroKinds = Object.keys(heroes)
+// Each victory adds one hero to the following chapters, never to earlier ones.
+export const heroKinds = ['zelimkhan','idris']
+export const availableHeroes = index => heroKinds.slice(0,index)
+
+export function readProgress(completed, choice) {
+  const done = Math.min(maps.length, Math.max(0, Math.floor(Number(completed) || 0)))
+  // Old saves numbered the heroes 0, 1, 2. Only 2 meant Idris.
+  const hero = choice==='2' || choice==='idris' ? 'idris' : 'zelimkhan'
+  return { done, hero, index:Math.min(done, maps.length-1) }
+}
 
 export const towers = {
   archer: {
@@ -77,7 +77,7 @@ export const maps = [
   {
     get name() { return t('Долина Аргуна', 'Argun Valley') }, numeral: 'I', year: 1842, hp: 20, coins: 260, bonus: 20,
     get hint() { return t('На излучине одна башня достаёт сразу до нескольких участков дороги.', 'Build on the inside of a bend to cover several stretches of road with one tower.') },
-    village: [13.1,-4.8], hero: [-2.55,.1], paths: [pass], get gates() { return t(['Перевал'], ['Pass']) },
+    village: [13.1,-4.8], paths: [pass], get gates() { return t(['Перевал'], ['Pass']) },
     river: [[-5,-24],[-8,-15],[-11,-10],[-11.8,-6],[-12.6,-1],[-11.75,3],[-11.25,6.5],[-14.1,12],[-12,19],[-6,30]],
     pads: [[-8.95,-2.25],[-3.3,-4.65],[-2.9,2.15],[-8.25,5.35],[3.85,4.8],[4.2,-2.25],[8.15,5.45]],
     waves: [

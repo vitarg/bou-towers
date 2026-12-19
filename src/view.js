@@ -376,6 +376,7 @@ export class View {
   }
 
   findHero() {
+    if(!this.b.hero)return
     const {x,z}=this.b.hero
     // At high zoom the camera pivot is above the hero. Aim the centre ray at chest height.
     const eye=this.camera.position
@@ -426,18 +427,17 @@ export class View {
     return hit
   }
 
-  ally(person,dt=0) {
-    const i=person===this.b.hero ? 0 : this.b.hero.posts.indexOf(person)+1
-    const kind=person.kind||'sentry'
-    let model=this.allies[i]
+  placeHero(dt=0) {
+    const person=this.b.hero, {kind}=person
+    let model=this.allies[0]
     if(model?.kind!==kind) {
       if(model) this.actors.remove(model.root)
-      model=this.allies[i]=this.heroes[kind] ?? createHero('sentry')
+      model=this.allies[0]=this.heroes[kind]
       model.kind=kind
       this.dress(model)
       model.root.scale.setScalar(1.34)
       this.actors.add(model.root)
-      if(i===0) this.actors.add(this.heroRing ??= groundRing(),this.destination ??= groundRing())
+      this.actors.add(this.heroRing ??= groundRing(),this.destination ??= groundRing())
       this.renderer.shadowMap.needsUpdate=true
     }
     let {x,z}=person
@@ -457,8 +457,8 @@ export class View {
     if(name==='assist') {
       const {origin,target}=data
       if(origin.kind!=='zelimkhan' || !origin.speed) {
-        // A new sentry can fire before its first rendered frame.
-        const model=this.ally(origin)
+        // Combat turns the hero before the next animation frame.
+        const model=this.placeHero()
         const {x,y,z,weapon}=model.fire
           ? model.fire(b.time,new T.Vector3(target.x,this.targetY(target),target.z),origin.speed)
           : model.attack(b.time,dist(origin,target),b.hero.support>0)
@@ -528,11 +528,10 @@ export class View {
     const bend=this.land.crossing?.update(b,time)
     if(bend && this.area?.visible)this.area.bend(this.land)
     if(bend && this.heroRing)this.heroRing.visible=this.destination.visible=false
-    if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
-    const allies=[b.hero,...b.hero.posts]
-    while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
-    for(const person of allies) {
-      const model=this.ally(person,dt)
+    const person=b.hero
+    if(bend || yardMoved || this.models.size || person?.speed) this.renderer.shadowMap.needsUpdate=true
+    if(person) {
+      const model=this.placeHero(dt)
       model.animate(time,person.speed,max(0,1-(time-person.lastAction)/.3))
     }
     for(const pad of b.pads) {
@@ -601,22 +600,22 @@ export class View {
     destination.material.opacity=(.82+.18*pulse)*min(1,remaining/.55)
   }
 
-  render(coverage,elapsed=0,destination=this.b.hero.goal){
+  render(coverage,elapsed=0,destination=this.b.hero?.goal){
     // After a win the simulation is complete. Let the last shot dissipate
     // and keep the river, flags and villagers moving during the flight.
     const extra=this.director?.onResults?this.director.victoryTime:0
     const time=this.b.time+elapsed+extra
-    if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
+    if(this.time!==time || this.b.hero?.kind!==this.allies[0]?.kind) this.animate(time)
     if(coverage){
       if(!this.area)this.scene.add(this.area=towerCoverage())
       this.area.show(this,coverage)
     }else if(this.area)this.area.visible=false
-    this.markHero(destination)
+    if(this.b.hero)this.markHero(destination)
     this.volley?.update(this,time)
     this.director?.light(time)
     const active=this.director?.camera || this.camera
     const close=this.painted&&((this.director.active&&this.director.closeup)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
-    if(this.allies[0].equipment?.(close))this.renderer.shadowMap.needsUpdate=true
+    if(this.allies[0]?.equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)
     if(this.film)this.film.render(active)
     else this.renderer.render(this.scene,active)

@@ -5,7 +5,7 @@ import './mobile.css'
 import './ideas.css'
 import './argun/panorama.css'
 import { Battle, step, onMap } from './battle.js'
-import { towers, units, maps, heroKinds } from './campaign.js'
+import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
 import { prepareSurfaces } from './argun/surfaces.js'
 import { View } from './view.js'
@@ -17,9 +17,7 @@ import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
 import { $, mount, stats, mapTitle, markers, dialog, skillTimers } from './interface.js'
 
-let preferred = navigator.language.startsWith('ru') ? 'ru' : 'en'
-try { preferred = localStorage.getItem('bou:language') || preferred } catch { /* Storage may be disabled for local files. */ }
-setLanguage(preferred)
+setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'ru' : 'en'))
 
 const audio=new GameAudio()
 const graphics={
@@ -67,16 +65,18 @@ view.lowDetail=loadNumber('lowDetail')===1
 const canvas=view.canvas
 const gestures=new Gestures(view)
 
+function loadSetting(key) {
+  try {return localStorage.getItem('bou:'+key)}
+  catch {return null}
+}
 function loadNumber(key) {
-  try {return Number(localStorage.getItem('bou:'+key))||0}
-  catch {return 0}
+  return Number(loadSetting(key))||0
 }
 function save(key,n) {
   try {localStorage.setItem('bou:'+key,String(n))}
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
-let done=Math.min(maps.length,Math.max(0,Math.floor(loadNumber('done'))))
-let heroChoice=heroKinds[loadNumber('hero')]
+let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
@@ -149,7 +149,8 @@ function load(index,opening) {
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
   battle=new Battle(index,onBattle,!graphics.classic)
-  battle.selectHero(heroChoice,done)
+  if(battle.hero) battle.selectHero(heroChoice)
+  mountHud()
   view.load(battle)
   if(opening) battle.restore(opening)
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
@@ -183,7 +184,7 @@ function onBattle(event,data) {
   if(event==='win' || event==='lose'){
     if(event==='win' && battle.index>=done){
       done=battle.index+1
-      ui.unlocked=heroKinds[done]
+      ui.unlocked=heroKinds[battle.index]
       save('done',done)
     }
     audio.setBattle(0,0)
@@ -256,7 +257,7 @@ function pick(x,y) {
   if(!pad) {
     if(ui.kind) deny(t('Нажмите на силуэт башни в каменном круге', 'Select a tower silhouette inside a stone circle'))
     else {
-      if(!ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
+      if(battle.hero && !ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
       clear()
       refresh()
     }
@@ -292,7 +293,6 @@ function clickAction(id) {
     case 'heroes': modal('heroes');return
     case 'findHero': view.findHero();updatePointer();break
     case 'skill':
-      if(skillDrag?.watchAt) cancelAim()
       if(battle.useSkill(0)) refresh()
       return
     case 'aim':
@@ -344,9 +344,9 @@ function requestMap(target) {
 function clickDialog(btn) {
   audio.play('click')
   if(btn.dataset.hero) {
-    if(battle.selectHero(btn.dataset.hero,done)) {
+    if(battle.selectHero(btn.dataset.hero)) {
       heroChoice=battle.hero.kind
-      save('hero',heroKinds.indexOf(heroChoice))
+      save('hero',heroChoice)
       modal(null)
     }
     return
@@ -394,7 +394,6 @@ function setHover(hover){
 function cancelAim(){
   ui.aiming=false
   ui.target=null
-  ui.previewWatch=false
   skillDrag=null
   canvas.classList.remove('aiming')
 }
@@ -444,8 +443,8 @@ function controls() {
       btn.focus({preventScroll:true})
       return
     }
-    // Pointer release handles taps, holds and drags. Keep keyboard activation.
-    if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
+    // Pointer release handles taps and drags. Keep keyboard activation.
+    if(e.detail && btn.id==='aim') return
     if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics || btn.dataset.climate)) {
       dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
     }
@@ -518,7 +517,7 @@ function controls() {
       return
     }
     const key={KeyC:'panorama',Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
-    if(key) {
+    if(key && (battle.hero || !['skill','aim','findHero'].includes(key))) {
       e.preventDefault()
       if(!e.repeat) clickAction(key)
     }
@@ -551,7 +550,7 @@ function frame(now) {
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
     const advanced=elapsed>=step
     while(elapsed>=step) { battle.tick();elapsed-=step }
-    if(advanced && battle.state==='active' && !statsDirty) skillTimers(battle)
+    if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length
       // On the two-lane maps the horses trigger individual strikes as their feet land.
@@ -564,7 +563,6 @@ function frame(now) {
   if(statsDirty) refresh()
   if(view.director?.pendingFrame) dirty=true
   if(dirty) {
-    if(skillDrag?.watchAt) ui.previewWatch=now>=skillDrag.watchAt
     view.director?.update(now,ui.modal?0:delta)
     if(view.director?.active) view.render(null,elapsed)
     else draw(view,ui,elapsed)
@@ -605,7 +603,8 @@ function frame(now) {
 
 const portraits=view.portraits(Object.keys(towers))
 function mountHud() {
-  mount(portraits)
+  mount(portraits,battle.hero)
+  ui.inspectHero=false
   view.markersDirty=true
   // When the pointer is over one skill and Tab moves to another, show only the last hint requested.
   const popup=$('modal')
@@ -619,22 +618,10 @@ function mountHud() {
   }
   $('detail').onpointerover=e=>{ui.showUpgrade=e.pointerType==='mouse' && !!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}
+  if(!battle.hero) return
   $('heroes').onpointerenter=e=>{ui.inspectHero=e.pointerType==='mouse';dirty=true}
   $('heroes').onpointerleave=()=>{ui.inspectHero=false;dirty=true}
-  const skill=$('skill'), aim=$('aim')
-  skill.onpointerdown=e=>{
-    if(battle.hero.kind!=='leyla' || e.button!==0 || skill.disabled || skillDrag || gestures.active) return
-    if(ui.aiming) {cancelAim();refresh()}
-    skill.setPointerCapture(e.pointerId)
-    skillDrag={id:e.pointerId,watchAt:e.timeStamp+300}
-  }
-  skill.onpointerup=e=>{
-    if(skillDrag?.id!==e.pointerId) return
-    const tap=e.timeStamp<skillDrag.watchAt && skill.contains(document.elementFromPoint(e.clientX,e.clientY))
-    cancelAim()
-    skill.blur()
-    if(tap) clickAction('skill')
-  }
+  const aim=$('aim')
   aim.onpointerdown=e=>{
     if(e.button!==0 || aim.disabled || skillDrag || gestures.active) return
     aim.setPointerCapture(e.pointerId)
@@ -660,14 +647,12 @@ function mountHud() {
     else if(document.elementFromPoint(e.clientX,e.clientY)===canvas) pick(e.clientX,e.clientY)
     else clickAction('cancel')
   }
-  const cancelSkill=e=>{
+  aim.onpointercancel=aim.onlostpointercapture=e=>{
     if(skillDrag?.id===e.pointerId) {cancelAim();refresh()}
   }
-  for(const button of [skill,aim]) button.onpointercancel=button.onlostpointercapture=cancelSkill
 }
 
-mountHud()
 audio.setMuted(ui.muted)
-load(Math.min(done,maps.length-1))
+load(startIndex)
 controls()
 requestAnimationFrame(frame)

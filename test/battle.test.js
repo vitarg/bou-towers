@@ -57,7 +57,7 @@ test('Повтор возвращает только первые башни и 
   assert.equal(replay.pads[1].tower.kind, 'rifle')
   assert.equal(replay.pads[2].tower, null)
   assert.equal(replay.pads[0].tower.shots, 0)
-  assert.ok(replay.selectHero('leyla', 1))
+  assert.equal(replay.hero, null)
   assert.ok(replay.start())
   assert.equal(replay.opening.cost, 180)
 })
@@ -89,7 +89,6 @@ test('Повтор учитывает улучшение и продажу до 
 
 test('Без обороны аул теряет прочность, поражение не даёт выплату', () => {
   const game = new Battle(0)
-  assert.ok(game.moveHero({x:16,z:8})) // Увести героя от дороги по суше.
   const [{ infantry }] = preview(game.map, 0)
   game.start()
   finishWave(game)

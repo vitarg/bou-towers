@@ -26,8 +26,6 @@ const art={
  double:'<path fill="currentColor" stroke="none" d="m1 5 10 7-10 7zm10 0 10 7-10 7z"/>',
  dash:'<path d="m3 5 6 7-6 7m6-14 6 7-6 7m6-14 6 7-6 7" stroke-width="2.6"/>',
  trail:'<path d="M1 19 9 5l4 7 3-4 7 11H1zm5-9 3 2 3-2m-2 9 4-4"/>',
- watch:'<path d="M3 19V3l8 3.5L3 10m10 11V5l8 3.5-8 3.5M1 19h4m6 2h4"/>',
- block:'<path d="M5 21V3m14 18V3M2 7h20v3H2zM2 14h20v3H2z"/>',
  chime:'<path d="M5 17h14c0-3-2-3-2-7a5 5 0 0 0-10 0c0 4-2 4-2 7zm5 3q2 3 4 0M12 3v2M4 5q-3 3-2 7m18-7q3 3 2 7"/>',
  down:'<path d="m6 9 6 6 6-6"/>',
  sound:'<path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 8q4 4 0 8m3-11q7 7 0 14"/>',

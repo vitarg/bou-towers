@@ -20,6 +20,13 @@ function setup(w,h,index=0){
   return v
 }
 
+test('Портрет героя доступен только на второй и третьей картах',()=>{
+  for(const index of [0,1,2]){
+    assert.equal(lenses(index).includes('portrait'),index>0)
+    assert.ok(lenses(index).includes('field'))
+  }
+})
+
 test('Пролёт и возвращение к аулу стыкуются с игровой камерой без сдвига кадра',()=>{
   for(const index of [0,1,2])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
     const v=setup(w,h,index),lens=new PerspectiveCamera(38,1,.12,240)

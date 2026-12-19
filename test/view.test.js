@@ -8,58 +8,71 @@ import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
 
 // Use the real animations and instance buffers without creating a WebGL context.
-function scene(kind='leyla') {
+function scene(index=2) {
   const view=Object.assign(Object.create(View.prototype),{
     renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, scale:32,
     land:{stream(){},groundY:()=>0,heroY:()=>0,markerY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
-    allies:[], heroes:{[kind]:createHero(kind)}, fx:[], buildings:[],
+    allies:[], heroes:{idris:createHero('idris')}, fx:[], buildings:[],
   })
-  const b=view.b=new Battle(0,(type,data)=>view.event(type,data))
-  b.selectHero(kind,2)
-  b.moveHero({x:10,z:b.hero.z})
+  const b=view.b=new Battle(index,(type,data)=>view.event(type,data))
+  if(b.hero){
+    assert.ok(b.selectHero('idris'))
+    b.moveHero({x:10,z:b.hero.z})
+  }
   b.start()
   return view
 }
 
-test('Герои на ходу и оба дозорных с первого кадра стреляют из своих стволов',()=>{
-  for(const kind of ['leyla','idris']) {
-    const view=scene(kind), {b}=view
-    const sounds=[]
-    b.emit=(name,data)=>{
-      view.event(name,data)
-      if(name==='assist') sounds.push(data.weapon)
-    }
-    b.walkHero(step)
-    const {x,z,yaw}=b.hero
-    if(kind==='leyla')assert.ok(b.useSkill(0))
-    b.spawn({kind:'infantry',path:0})
-    const [enemy]=b.enemies
-    Object.assign(enemy,{x,z:z+2.2})
-    b.heroActions(step)
+test('Идрис на ходу стреляет из пистолета, вспышка остаётся у ствола',()=>{
+  const view=scene(), {b}=view
+  const sounds=[]
+  b.emit=(name,data)=>{
+    view.event(name,data)
+    if(name==='assist') sounds.push(data.weapon)
+  }
+  b.walkHero(step)
+  const {x,z,yaw}=b.hero
+  b.spawn({kind:'infantry',path:0})
+  const [enemy]=b.enemies
+  Object.assign(enemy,{x,z:z+2.2})
+  b.heroActions(step)
+  view.render(null)
+  assert.equal(b.hero.yaw,yaw)
+  assert.equal(b.hero.speed,5.2)
+  const flashes=view.fx.filter(f=>f.type==='fire')
+  assert.equal(flashes.length,1)
+  assert.deepEqual(sounds,['pistol'])
+  assert.equal(enemy.max-enemy.hp,18)
+  const {muzzle}=view.allies[0]
+  const tip=muzzle.getWorldPosition(new Vector3())
+  assert.ok(tip.distanceTo(flashes[0])<1e-6)
+  const direction=muzzle.getWorldDirection(new Vector3())
+  const toEnemy=new Vector3(enemy.x,view.targetY(enemy),enemy.z).sub(tip)
+  assert.ok(direction.dot(toEnemy.normalize())>.99)
+  view.animate(.075)
+  assert.ok(muzzle.getWorldPosition(new Vector3()).y>flashes[0].y)
+})
+
+test('При возврате в Долину и перезапуске герой и обе метки исчезают',()=>{
+  const view=scene()
+  view.render(null)
+  const {heroRing,destination,heroes}=view
+  assert.ok(heroRing.visible && destination.visible)
+  heroes.zelimkhan={reset(){}}
+  Object.assign(view,{options:{},scenery(){},resize(){},reset(){},sites:{}})
+  for(let i=0;i<2;i++){
+    const b=new Battle(0,(type,data)=>view.event(type,data))
+    view.load(b)
     view.render(null)
-    assert.equal(b.hero.yaw,yaw)
-    assert.equal(b.hero.speed,5.2)
-    const flashes=view.fx.filter(f=>f.type==='fire')
-    assert.equal(flashes.length,kind==='leyla'?3:1)
-    assert.deepEqual(sounds,kind==='leyla'?['pistol','rifle','rifle']:['pistol'])
-    assert.equal(enemy.max-enemy.hp,18*flashes.length)
-    for (const [i,flash] of flashes.entries()) {
-      const {muzzle}=view.allies[i]
-      const tip=muzzle.getWorldPosition(new Vector3())
-      assert.ok(tip.distanceTo(flash)<1e-6)
-      const direction=muzzle.getWorldDirection(new Vector3())
-      const toEnemy=new Vector3(enemy.x,view.targetY(enemy),enemy.z).sub(tip)
-      assert.ok(direction.dot(toEnemy.normalize())>.99)
-    }
-    view.animate(.075)
-    for(const [i,flash] of flashes.entries()) {
-      assert.ok(view.allies[i].muzzle.getWorldPosition(new Vector3()).y>flash.y)
-    }
-    const posts=view.allies.slice(1)
-    b.hero.posts.length=0
-    view.animate(.4)
-    assert.ok(posts.every(post=>!post.root.parent))
+    b.start()
+    b.tick()
+    view.render(null)
+    assert.equal(view.allies.length,0)
+    assert.equal(heroes.idris.root.parent,null)
+    assert.equal(heroRing.parent,null)
+    assert.equal(destination.parent,null)
+    assert.ok(view.models.size)
   }
 })
 
@@ -219,7 +232,7 @@ function coverageScene(t) {
   ctx.canvas={getContext:()=>ctx}
   globalThis.document={createElement:()=>ctx.canvas}
   t.after(()=>{delete globalThis.document})
-  const view=scene()
+  const view=scene(0)
   view.scene=new Group()
   view.zoom=1
   return {view,arcs}
@@ -325,7 +338,7 @@ test('Выбрать площадку можно за каменный круг,
 })
 
 test('Быстрая продажа и повторная постройка убирают старую башню и её пыль',()=>{
-  const view=scene(), {b}=view
+  const view=scene(0), {b}=view
   b.build(0,'archer')
   const first=view.buildings[0]
   view.render(null)
@@ -349,7 +362,7 @@ test('Быстрая продажа и повторная постройка у�
 
 test('Стрелки и пушка попадают в общую отрисовку только после стройки и исчезают при продаже',()=>{
   for(const kind of ['rifle','cannon']){
-    const view=scene(), {b}=view
+    const view=scene(0), {b}=view
     b.build(0,kind)
     view.render(null)
     const first=view.buildings[0]

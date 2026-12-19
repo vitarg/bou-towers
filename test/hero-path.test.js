@@ -12,8 +12,8 @@ function walk(game, point) {
 
 for (const [mode,speed] of [['Бег',5.2],['Рывок',10.4],['Горная тропа',15.6]]) {
   test(`${mode} — герой останавливается у берега и стены даже при цели за преградой`,()=>{
-    for (const [x,z,target,low,high] of [[-8,0,-16,-11,-10],[8,-4,16,9.5,10]]) {
-      const game = new Battle(0)
+    for (const [x,z,target,low,high] of [[-8,0,-16,-10,-9.5],[8,-4,16,9,9.5]]) {
+      const game = new Battle(1)
       const start = {x,z}, end = {x:target,z}
       walk(game,start)
       assert.equal(dist(game.hero,start),0)
@@ -39,11 +39,13 @@ for (const [mode,speed] of [['Бег',5.2],['Рывок',10.4],['Горная т
 }
 
 // Points on the roads on opposite banks, outside both ends of each deck.
-const crossings = [[[4,9.5]],[[4,9.5],[1.5,7]],[[3.2,8.5],[.1,5.6]]]
+const crossings = [[],[[4,9.5],[1.5,7]],[[3.2,8.5],[.1,5.6]]]
 
 for (const [index,map] of maps.entries()) for (const painted of [true,false]) {
+  if (!map.hero) continue
   test(`${map.name}, ${painted?'Кино':'Классика'} — переход в обе стороны только по мостам`,()=>{
     const game = new Battle(index,undefined,painted)
+    if (index===2) assert.ok(game.selectHero('idris'))
     const side = Math.sign(map.village[0])
     walk(game,{x:-16*side,z:0})
     assert.ok(game.hero.x*side>-11.5 && game.hero.x*side<-8)

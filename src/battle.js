@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { maps, towers, units, heroes, heroKinds } from './campaign.js'
+import { maps, towers, units, heroes, availableHeroes } from './campaign.js'
 import { riverProfile } from './terrain.js'
 import { heroPath } from './hero-path.js'
 
@@ -53,7 +53,6 @@ export class Battle {
     this.hp = this.map.hp
     this.roads = this.map.paths.map(route)
     this.river = route(this.map.river).samples
-    this.setTerrain(painted)
     this.pads = this.map.pads.map(([x,z],id)=>({x,z,id,tower:null}))
     this.wave = 0
     this.time = 0
@@ -64,21 +63,22 @@ export class Battle {
     this.shots = []
     this.leaks = []
     this.serial = 0
-    const [x,z] = this.map.hero
-    this.hero = {
-      kind:'zelimkhan', x,z, goal:{x,z}, speed:0, yaw:.35, cd:0, lastAction:-1,
-      cooldowns:[0,0], posts:[], area:null, trail:false,
+    const [kind] = availableHeroes(index)
+    const [x,z] = this.map.hero ?? []
+    this.hero = kind ? {
+      kind, x,z, goal:{x,z}, speed:0, yaw:.35, cd:0, lastAction:-1,
+      cooldowns:[0,0], area:null, trail:false,
       get support() { return decay(this.cooldowns[0],cooldowns[0]-6) },
       get areaTime() { return decay(this.cooldowns[1],cooldowns[1]-5) },
       get chime() { return this.kind==='idris' && this.support>0 },
-    }
+    } : null
+    this.setTerrain(painted)
   }
 
   get ended() { return this.state === 'lost' || this.state === 'won' }
 
-  selectHero(kind, completed=0) {
-    const index = heroKinds.indexOf(kind)
-    if (this.state!=='ready' || this.wave || index<0 || index>completed) return false
+  selectHero(kind) {
+    if (this.state!=='ready' || this.wave || !availableHeroes(this.index).includes(kind)) return false
     this.hero.kind = kind
     return true
   }
@@ -87,40 +87,27 @@ export class Battle {
     if (this.painted===painted) return
     this.painted = painted
     this.water = riverProfile(this.river,this.index,painted)
+    if (!this.hero) return
     this.heroGoal = heroPath(this,painted)
-    if (this.hero) this.hero.goal = this.heroGoal(this.hero,this.hero.goal)
+    this.hero.goal = this.heroGoal(this.hero,this.hero.goal)
   }
 
   moveHero(point) {
-    if (this.paused || this.ended || !onMap(point)) return false
+    if (!this.hero || this.paused || this.ended || !onMap(point)) return false
     this.hero.goal = this.heroGoal(this.hero,point)
     this.hero.trail = false
     return true
   }
 
-  watchPositions() {
-    // Keep the preview and the actual posts clear of pads and the map edge.
-    const h = this.hero, spots = []
-    for (const [dx,dz] of [[-1,0],[1,0],[1,1],[-1,-1],[-1,1],[1,-1],[0,1],[0,-1]]) {
-      const r = 1.6/Math.hypot(dx,dz)
-      const post = {x:h.x+r*dx, z:h.z+r*dz}
-      if (onMap(post)) spots.push(post)
-    }
-    const open = spots.filter(p=>this.pads.every(pad=>dist(pad,p)>=1.35))
-    return (open.length>=2 ? open : spots).slice(0,2)
-  }
-
   useSkill(slot, point) {
     const h = this.hero
-    if (this.paused || this.state!=='active' || (slot!==0 && slot!==1) || h.cooldowns[slot]) return false
+    if (!h || this.paused || this.state!=='active' || (slot!==0 && slot!==1) || h.cooldowns[slot]) return false
     if (slot===1) {
       if (!onMap(point)) return false
       if (h.kind==='zelimkhan') {
         this.moveHero(point)
         h.trail = true
       } else h.area = {x:point.x,z:point.z,range:heroes[h.kind].skills[1].range}
-    } else if (h.kind==='leyla') {
-      h.posts = this.watchPositions().map(p=>({...p,cd:0,yaw:h.yaw,lastAction:-1}))
     }
     h.cooldowns[slot] = cooldowns[slot]
     this.emit('skill',heroes[h.kind].skills[slot].icon)
@@ -156,9 +143,8 @@ export class Battle {
       const left = this.roads[e.path].length-e.progress
       if (left<nearest) { nearest=left; target=e }
     }
-    if (origin!==this.hero) origin.cd = 1
     if (!target) return
-    if (origin===this.hero) origin.cd = 32*step
+    origin.cd = 32*step
     if (!origin.speed) origin.yaw = Math.atan2(target.x-origin.x,target.z-origin.z)
     origin.lastAction = this.time
     this.emit('assist',{origin,target})
@@ -168,9 +154,7 @@ export class Battle {
   heroActions(dt) {
     const h = this.hero
     this.heroAttack(h,h.kind==='zelimkhan' && h.support ? 2*dt : dt)
-    for (const post of h.posts) this.heroAttack(post,dt)
     for (let i=0;i<2;i++) h.cooldowns[i] = decay(h.cooldowns[i],dt)
-    if (!h.support) h.posts.length = 0
     if (!h.areaTime) h.area = null
   }
 
@@ -249,7 +233,7 @@ export class Battle {
 
   attack(pad, dt) {
     const t = pad.tower
-    t.cd -= this.hero.chime && dist(this.hero,pad)<=heroes.idris.skills[0].range ? dt*1.5 : dt
+    t.cd -= this.hero?.chime && dist(this.hero,pad)<=heroes.idris.skills[0].range ? dt*1.5 : dt
     if (t.cd > 0) return
     const {range, damage, delay, splash, slow} = towers[t.kind].levels[t.level]
     let best = -Infinity, target
@@ -295,8 +279,8 @@ export class Battle {
   }
 
   damage(e,amount,tower) {
-    const {kind,area} = this.hero
-    if (kind==='idris' && area && dist(e,area)<=area.range) amount = Math.round(amount*1.2)
+    const area = this.hero?.area
+    if (area && dist(e,area)<=area.range) amount = Math.round(amount*1.2)
     e.hit = this.time
     e.hp -= amount
     if (e.hp<=0) {
@@ -310,13 +294,12 @@ export class Battle {
   tick(dt=step) {
     if (this.paused || this.ended) return
     this.time += dt
-    this.walkHero(dt)
+    if (this.hero) this.walkHero(dt)
     if (this.state !== 'active') return
     while (this.queue.length && this.queue[0].at <= this.time-this.started) this.spawn(this.queue.shift())
-    const block = this.hero.kind==='leyla' && this.hero.area
     for (const e of this.enemies) {
       if (e.until <= this.time) e.slow=1
-      e.pace = block && dist(e,block)<=block.range ? Math.min(e.slow,e.kind==='officer'?.8:.5) : e.slow
+      e.pace = e.slow
       e.progress += units[e.kind].speed * dt * e.pace
       const road = this.roads[e.path]
       road.at(e.progress,e.offset,e)
@@ -337,10 +320,10 @@ export class Battle {
       })
     }
     for (const pad of this.pads) if (pad.tower) this.attack(pad,dt)
-    this.heroActions(dt)
+    if (this.hero) this.heroActions(dt)
     if (this.enemies.some(e=>e.hp<=0)) this.enemies = this.enemies.filter(e=>e.hp>0)
     if (!this.queue.length && !this.enemies.length && !this.shots.length) {
-      this.hero.trail = false
+      if (this.hero) this.hero.trail = false
       this.gold += this.map.bonus
       if (this.wave === this.map.waves.length-1) {
         this.state='won'

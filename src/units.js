@@ -388,31 +388,17 @@ export function createUnit(kind, seed = 0) {
   return {root, meshes, animate};
 }
 
-// Bake the grip and the hands together so they stay in contact through recoil.
+// The pistol and hand share a pivot through recoil.
 function shootingArm(body, kind, coat, trim) {
-  const rifle = kind === 'sentry';
-  const x = rifle ? -.111 : 0, y = rifle ? .076 : .048, end = rifle ? .816 : .595;
-  const arm = part(body,kind+'-gun',[rifle ? 0 : -.189,.264,0],p => {
-    if (rifle) {
-      p.link(coat,[-.178,0,0],[-.241,-.096,.049],.066,.053);
-      p.link(coat,[-.241,-.096,.049],[-.128,.016,.193],.055,.047);
-      p.link(trim,[-.157,-.013,.156],[-.128,.016,.193],.049);
-      p.oval(skin,[-.116,.021,.205],[.046,.051,.044]);
-      p.link(coat,[.178,0,0],[.124,-.071,.208],.066,.052);
-      p.link(coat,[.124,-.071,.208],[-.063,.004,.375],.054,.044);
-      p.link(trim,[-.028,-.01,.344],[-.063,.004,.375],.046);
-      p.oval(skin,[-.096,.014,.383],[.052,.046,.047]);
-      p.link(wood,[-.149,.013,0],[x,.044,.213],.058,.03);
-      p.link(leather,[-.149,.013,0],[-.146,.016,.021],.061);
-    } else {
-      p.link(coat,[0,0,0],[-.023,-.042,.159],.069,.057);
-      p.link(coat,[-.023,-.042,.159],[0,0,.295],.057,.047);
-      p.link(trim,[-.006,-.011,.259],[0,0,.295],.051);
-      p.oval(skin,[0,0,.322],[.047,.052,.049]);
-      p.link(wood,[0,-.083,.276],[0,.031,.341],.028,.035);
-      p.oval(gold,[0,-.083,.276],[.034,.023,.033]);
-    }
-    const lock = rifle ? .202 : .307;
+  const x = 0, y = .048, end = .595;
+  const arm = part(body,kind+'-gun',[-.189,.264,0],p => {
+    p.link(coat,[0,0,0],[-.023,-.042,.159],.069,.057);
+    p.link(coat,[-.023,-.042,.159],[0,0,.295],.057,.047);
+    p.link(trim,[-.006,-.011,.259],[0,0,.295],.051);
+    p.oval(skin,[0,0,.322],[.047,.052,.049]);
+    p.link(wood,[0,-.083,.276],[0,.031,.341],.028,.035);
+    p.oval(gold,[0,-.083,.276],[.034,.023,.033]);
+    const lock = .307;
     p.link(wood,[x,y-.026,lock],[x,y-.024,end-.069],.035,.018);
     p.link(ink,[x,y,lock],[x,y,end],.027,.019,8);
     p.link(steel,[x,y+.022,lock],[x,y+.016,end-.005],.006,.004);
@@ -427,53 +413,32 @@ function shootingArm(body, kind, coat, trim) {
 
 export function createHero(kind, zelimkhan, shalta) {
   if (kind === 'zelimkhan') return createZelimkhan(zelimkhan, shalta);
-  const leyla = kind === 'leyla', idris = kind === 'idris', sentry = kind === 'sentry';
-  const coat = {leyla:0x8048ad, idris:0xb74a1b, sentry:0x51395f}[kind];
-  const trim = {leyla:0xe1bbff, idris:0xffb33e, sentry:0xb586dc}[kind];
+  const coat = 0xb74a1b, trim = 0xffb33e;
   const root = group(), figure = group(root);
-  figure.scale.setScalar(sentry ? 1 : 1.22);
-  if (idris) figure.scale.x *= 1.12;
+  figure.scale.set(1.22*1.12,1.22,1.22);
   const body = part(figure,kind+'-coat',[0,.395,0],p => {
-    const hem = leyla ? -.26 : -.137;
+    const hem = -.137;
     p.taper(coat,[0,(hem+.06)/2,0],.217,.124,.06-hem,.85,12);
     p.taper(trim,[0,hem+.01,0],.221,.215,.022,.86,12);
     p.taper(coat,[0,.175,0],.121,.189,.272,.7,10);
-    p.taper(sentry ? leather : gold,[0,.058,0],.147,.14,.044,.85);
+    p.taper(gold,[0,.058,0],.147,.14,.044,.85);
     p.box(ink,[0,.058,.123],[.049,.037,.014]);
     p.taper(trim,[0,.313,0],.12,.105,.054,.92);
     for (const s of [-1,1]) {
       p.link(trim,[0,.083,.101],[s*.077,.301,.114],.012);
-      if (!sentry) p.link(gold,[s*.058,.033,.116],[s*.107,hem,.166],.009);
+      p.link(gold,[s*.058,.033,.116],[s*.107,hem,.166],.009);
     }
-    if (leyla) {
-      for (let i=0;i<5;i++) p.box(gold,[0,.118+i*.039,.119],[.06,.013,.024]);
-    } else if (idris) {
-      p.link(leather,[-.162,.303,.08],[.137,.038,.138],.028,.028,5);
-      p.box(leather,[.162,.029,.08],[.117,.109,.114]);
-      p.box(gold,[.162,.039,.14],[.04,.034,.01]);
-      p.taper(0x75261a,[0,.295,0],.171,.202,.065,.84,10,[0,0,.19]);
-    }
+    p.link(leather,[-.162,.303,.08],[.137,.038,.138],.028,.028,5);
+    p.box(leather,[.162,.029,.08],[.117,.109,.114]);
+    p.box(gold,[.162,.039,.14],[.04,.034,.01]);
+    p.taper(0x75261a,[0,.295,0],.171,.202,.065,.84,10,[0,0,.19]);
   });
   const cap = part(body,kind+'-head',[0,.326,.022],p => {
-    if (!leyla) {
-      head(p,idris ? 'cannon' : 'archer');
-      if (idris) p.taper(coat,[0,.272,-.008],.143,.144,.045,.99,11);
-      return;
-    }
-    // The scarf frames a single uninterrupted face, with the folds behind it.
-    p.taper(skin,[0,.089,.02],.086,.108,.174,1,12);
-    p.oval(ivory,[0,.14,-.056],[.145,.135,.143]);
-    p.taper(ivory,[0,.19,-.009],.14,.13,.043,1.04,12);
-    p.taper(ivory,[0,.004,-.074],.192,.124,.265,.75,12);
-    for (const s of [-1,1]) {
-      p.link(ivory,[s*.14,-.058,.048],[s*.09,.175,.038],.059,.042);
-      p.link(trim,[s*.162,-.06,.101],[s*.134,.09,.078],.014);
-    }
-    p.taper(coat,[0,.222,-.033],.153,.131,.043,1.15,12);
-    p.taper(gold,[0,.249,-.033],.132,.124,.012,1.15,12);
+    head(p,'cannon');
+    p.taper(coat,[0,.272,-.008],.143,.144,.045,.99,11);
   });
   const {arm, muzzle} = shootingArm(body,kind,coat,trim);
-  const freeArm = !sentry && part(body,kind+'-sleeve',[.189,.264,0],p => {
+  const freeArm = part(body,kind+'-sleeve',[.189,.264,0],p => {
     p.link(coat,[0,.029,0],[0,-.146,0],.069,.055);
     p.link(coat,[0,-.146,0],[0,-.268,.091],.057,.05);
     p.link(trim,[0,-.243,.072],[0,-.27,.094],.053);
@@ -503,7 +468,7 @@ export function createHero(kind, zelimkhan, shalta) {
     pitch = THREE.MathUtils.clamp(Math.atan2(.395+arm.position.y+muzzle.position.y-local.y,range),-.45,.55);
     animate(time,speed,1);
     const {x,y,z} = muzzle.getWorldPosition(new THREE.Vector3());
-    return {x,y,z,weapon:sentry ? 'rifle' : 'pistol'};
+    return {x,y,z,weapon:'pistol'};
   }
   let phase = 0, lastTime = 0;
   function animate(time, speed = 0, action = 0) {
@@ -519,9 +484,9 @@ export function createHero(kind, zelimkhan, shalta) {
     body.rotation.set((.013*Math.sin(2.4*time)+.126*moving)*(1-hold),.134*wave*(1-hold),.035*wave*(1-hold));
     body.position.z = -.024*kick;
     cap.rotation.y = .075*Math.sin(time*1.75)-body.rotation.y;
-    const lowered = sentry ? .36 : .99-.22*moving-.23*wave;
-    arm.rotation.set(lowered*(1-hold)+pitch*hold-kick*(sentry?.094:.21),yaw*hold-.14*(1-hold),0);
-    if (freeArm) freeArm.rotation.set(wave*.69,.17,.136);
+    const lowered = .99-.22*moving-.23*wave;
+    arm.rotation.set(lowered*(1-hold)+pitch*hold-kick*.21,yaw*hold-.14*(1-hold),0);
+    freeArm.rotation.set(wave*.69,.17,.136);
     for (const {s,thigh,calf,foot} of limbs) {
       thigh.position.y = y;
       const swing = Math.max(0,s*Math.cos(phase))*moving;

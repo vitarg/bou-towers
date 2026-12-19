@@ -302,7 +302,7 @@ for(const index of [0,1])test(`Фонари на мостах и вдоль до
 
 test('След в воде поворачивает по течению и исчезает на мосту и на берегу', t=>{
   mockCanvas(t)
-  const b=new Battle(0)
+  const b=new Battle(1)
   const {wake,waterY,riverX,heroY,groundY}=landscape(b)
   const position=new Vector3()
   const allies=[{root:{position}}]

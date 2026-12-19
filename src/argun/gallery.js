@@ -38,7 +38,7 @@ const shotNames=()=>({
 const button=(id,glyph,label)=>`<button id="${id}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`
 
 // One set of controls for the opening, the mid-battle camera and the
-// victory flight. The last two lenses are controlled by touch or mouse.
+// victory flight. Field and close-up lenses are controlled by touch or mouse.
 export class Gallery {
   constructor(director){
     this.d=director

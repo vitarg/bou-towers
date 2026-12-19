@@ -2,14 +2,14 @@ import { t, language } from './language.js'
 import {icon as i} from './icons.js'
 import { looks, weatherNames } from './argun/gallery.js'
 import { showIdeas } from './ideas.js'
-import {towers, units, maps, heroes, heroKinds} from './campaign.js'
+import {towers, units, maps, heroes, availableHeroes} from './campaign.js'
 import {preview, kinds, cooldowns} from './battle.js'
 
 export const $=id=>document.getElementById(id)
 const coins=n=>`<span class="coins">${i('coin')}${n}</span>`
 const button=(id,label,art,extra='')=>`<button id="${id}" title="${label}" aria-label="${label}" ${extra}>${i(art)}</button>`
 const stat=(key,icon,name)=>`<div class="stat">${i(icon)}<div><small>${name}</small><strong id="${key}"></strong></div></div>`
-export function mount(portraits) {
+export function mount(portraits,hero) {
   $('hud').innerHTML=`
     <div id="vignette"></div>
     <div id="labels"></div>
@@ -49,12 +49,12 @@ export function mount(portraits) {
         <div class="description"><h2>${towers[kind].name}</h2><span class="sr-only">${towers[kind].role}</span>${coins(towers[kind].price)}</div>
       </button>`).join('')}
     </div>
-    <section class="plate banded" id="party">
+    ${hero?`<section class="plate banded" id="party">
       ${button('findHero',t('Найти героя · G','Find hero · G'),'locate','aria-keyshortcuts="G"')}
       <button id="heroes" aria-haspopup="dialog"></button>
       <button id="skill" class="ability"></button>
       <button id="aim" class="ability"></button>
-    </section>
+    </section>`:''}
     <section id="action">
       <button class="plate banded" id="scouts" aria-haspopup="dialog" aria-label="${t('Разведка','Scouting')}" title="${t('Состав волны и советы · I', 'Wave details and tips · I')}"></button>
       <button id="start" class="primary banded" aria-keyshortcuts="Space"></button>
@@ -182,16 +182,17 @@ function detail(b,s) {
 
 function party(b,s) {
   const {kind}=b.hero, def=heroes[kind], el=$('party')
-  const choose=b.state==='ready' && b.wave===0
-  el.classList.toggle('choose',choose)
-  $('heroes').title=choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills')
+  const ready=b.state==='ready' && b.wave===0
+  const choose=ready && availableHeroes(b.index).length>1
+  el.classList.toggle('choose',ready)
+  $('heroes').title=choose?t('Выбор героя','Choose a hero'):t('Умения','Skills')
   $('heroes').setAttribute('aria-label',def.name+' · '+$('heroes').title)
   if(el.dataset.character!==kind) {
     el.dataset.character=kind
     el.style.setProperty('--cloth',def.cloth)
     el.style.setProperty('--mark',def.color)
     $('heroes').innerHTML=`<span class="medallion" aria-hidden="true"></span>
-      <span class="hero-name"><h2>${def.name}</h2><span>${t('Выбор героя','Choose a hero')} ${i('down')}</span></span>`
+      <span class="hero-name"><h2>${def.name}</h2><span>${$('heroes').title} ${i('down')}</span></span>`
     def.skills.forEach(({name,icon,info},j)=>{
       const btn=$(j?'aim':'skill')
       btn.title=name+' · '+info
@@ -200,7 +201,7 @@ function party(b,s) {
     })
   }
   $('aim').setAttribute('aria-pressed',String(!!s.aiming))
-  if(!choose) skillTimers(b)
+  if(!ready) skillTimers(b)
 }
 
 export function skillTimers(b) {
@@ -256,32 +257,32 @@ export function stats(b,s){
     const left=b.queue.length+b.enemies.filter(e=>e.hp>0).length
     write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${s.compact?t('Осталось','Left'):t('В бою · Осталось', 'In battle · Remaining')} ${left}`)
   } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')}`)
-  party(b,s)
+  if(b.hero) party(b,s)
   detail(b,s)
 }
 
 export function dialog(b,s,done,lowDetail,graphics) {
   const {map}=b
+  const roster=availableHeroes(b.index)
   const hint=s.painted&&map.paintedHint||map.hint
   const title=(kicker,head)=>`<small>${kicker}</small><h2>${head}</h2>`
   const action=(act,label,cls='primary')=>`<button class="${cls}" data-act="${act}">${label}</button>`
   const cancel=button('dismiss',t('Закрыть · Esc', 'Close · Esc'),'close')
   let content
   if(s.modal==='heroes') {
-    const choose=b.state==='ready' && b.wave===0
+    const choose=roster.length>1 && b.state==='ready' && b.wave===0
     content=`<div class="plate banded location">${map.name}</div>
-      <h2>${choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills')}</h2>
-      <div class="roster">${heroKinds.map((kind,k)=>{
-        const def=heroes[kind], selected=kind===b.hero.kind, locked=k>done
-        const label=locked ? i('lock')+t('После главы ','After chapter ')+maps[k-1].numeral
-          : selected ? i('check')+t('В отряде','In your party') : choose ? t('Выбрать','Choose') : t('До первой волны','Before wave one')
+      <h2>${choose?t('Выбор героя','Choose a hero'):t('Умения','Skills')}</h2>
+      <div class="roster">${roster.map(kind=>{
+        const def=heroes[kind], selected=kind===b.hero.kind
+        const label=selected ? i('check')+t('В отряде','In your party') : choose ? t('Выбрать','Choose') : t('До первой волны','Before wave one')
         return `<article data-character="${kind}" class="${selected?'current':''}">
           <div class="bust" aria-hidden="true"></div>
           <h3>${def.name}</h3>
           ${def.skills.map(({icon,name,info},j)=>`<div class="ability-info">
             <button aria-describedby="${kind}-${j}"><kbd>${j?'E':'Q'}</kbd>${i(icon)}${name}</button>
             <p role="tooltip" id="${kind}-${j}">${info}</p></div>`).join('')}
-          <button data-hero="${kind}" class="${locked||selected||!choose?'minor':'primary small'}" ${locked||selected||!choose?'disabled':''}>${label}</button>
+          <button data-hero="${kind}" class="${selected||!choose?'minor':'primary small'}" ${selected||!choose?'disabled':''}>${label}</button>
         </article>`
       }).join('')}</div>`
   }
@@ -303,7 +304,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
     const names=sites.map(({kind,level})=>towers[kind].name+(level?' II':' I')).join(' · ')
     content=title(map.name,t('Вернуть первые башни?','Restore starting towers?'))+
       `<p><b>${names}</b></p>
-      <p>${t('Глава начнётся заново. После покупки останется','The chapter will restart. After buying these towers you’ll have')} ${coins(map.coins-cost)}. ${t('До начала волны можно сменить героя.', 'You can switch heroes before the wave starts.')}</p>`+
+      <p>${t('Глава начнётся заново. После покупки останется','The chapter will restart. After buying these towers you’ll have')} ${coins(map.coins-cost)}. ${roster.length>1?t('До начала волны можно сменить героя.', 'You can switch heroes before the wave starts.'):''}</p>`+
       action('restore',t('Вернуть за ','Restore for ')+coins(cost))+
       action('switch',t('Начать без башен · ','Start without towers · ')+coins(map.coins),'minor')
   }
@@ -333,17 +334,18 @@ export function dialog(b,s,done,lowDetail,graphics) {
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
       <p>${t('Выберите башню. Наведите мышь на её силуэт в каменном круге или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на силуэт, чтобы построить башню. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower. Hover over its silhouette in a stone circle or press and hold it to see its range. Stripes show where two towers can fire. Select the silhouette to build. Select a finished tower to upgrade or sell it.')}</p>
-      <p class="desktop">${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
-      <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
+      ${roster.length>1?`<p>${t('До первой волны нажмите на портрет, чтобы выбрать героя.', 'Select the portrait to choose a hero before the first wave.')}</p>`:''}
+      ${b.hero?`<p class="desktop">${t('Нажмите на землю, чтобы герой туда пошёл. Он атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the ground to move your hero. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
+      <p class="touch">${t('Коснитесь земли, чтобы герой туда пошёл. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the ground to move your hero. In battle, tap the first skill or drag the second to its target.')}</p>
+      <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>`:''}
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
-      <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>
-      ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. В портрете героя потяните за фон, чтобы обойти героя. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. In Hero portrait, drag to orbit. Use the download arrow for a clean still, then Return to resume.')}</p>`:''}
+      ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. Use the download arrow for a clean still, then Return to resume.')} ${b.hero?t('В портрете героя потяните за фон, чтобы обойти героя.','In Hero portrait, drag to orbit.'):''}</p>`:''}
       ${s.painted&&b.index===2?`<p>${i('bridge')} ${t('В третьей главе откройте фоторежим во время боя. Выберите «Игровое поле» и нажмите на солдата или всадника, чтобы рассмотреть его вблизи.', 'In Chapter III, enter photo mode during a wave. Choose Battlefield, then tap a soldier or rider for a close-up.')}</p>`:''}
       <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>
       <div class="keys">
       ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
-      <div>${t('Найти героя', 'Find hero')} <b>G</b></div>
+      ${b.hero?`<div>${t('Найти героя', 'Find hero')} <b>G</b></div>`:''}
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
@@ -368,7 +370,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       `<div class="numbers"><span>${t('Аул', 'Village')} <b>${b.hp} / ${map.hp}</b></span><span>${t('Волна', 'Wave')} <b>${b.wave+1} / ${map.waves.length}</b></span><span>${t('Побеждено', 'Defeated')} <b>${b.kills}</b></span></div>`+
       (won?`<p>${t('Аул выстоял! За последнюю волну вы получили', 'The village held! Final wave reward')} ${coins(map.bonus)}. ${last?t('Все три главы можно пройти заново.', 'All three chapters are available to replay.'):t('Открыта следующая глава «','Next chapter unlocked “')+maps[b.index+1].name+t('».','”.')}</p>`:
         `<p>${t('Последний прорыв через','Last breach at')} ${map.gates[lost.path]} — ${units[lost.kind].name.toLowerCase()}. ${units[lost.kind].hint}</p><p>${hint}</p>`)+
-      (won&&s.unlocked ? `<p><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b> ${t('Выберите героя перед первой волной.', 'Choose your hero before the first wave.')}</p>` : '')+
+      (won&&s.unlocked ? `<p><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b><br>${b.index===0?t('Он поможет защитить два перевала.', 'He’ll help you defend the two passes.'):t('В третьей главе выберите героя перед первой волной.', 'Choose your hero before the first wave of Chapter III.')}</p>` : '')+
       action(won&&!last?'next':'retry',won?last?t('Пройти карту заново', 'Replay map'):t('Следующая глава', 'Next chapter'):t('Переиграть карту', 'Retry map'))+
       action('campaign',t('Все главы', 'All chapters'),'minor')
   }

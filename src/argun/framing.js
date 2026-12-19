@@ -4,7 +4,7 @@ import {MathUtils,Vector3} from 'three'
 const {sin,cos,min,max}=Math
 const mix=MathUtils.lerp
 const point=new Vector3()
-const argun=['tower','bridge','valley','field','portrait']
+const argun=['tower','bridge','valley','field']
 const twin=['crossings','stone','ford','falls','tower','passes','field','portrait']
 export const lenses=index=>index===2?standLenses:index===1?twin:argun
 

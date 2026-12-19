@@ -74,7 +74,7 @@ export class Snowprints {
     if(this.last===now)return
     this.last=now
     const old=this.marks.length
-    this.track(view.b.hero,view.allies[0].root.position,now,true)
+    if(view.b.hero)this.track(view.b.hero,view.allies[0].root.position,now,true)
     for(const [person,model] of view.models){
       if(model.fell===undefined)this.track(person,model.root.position,now)
     }

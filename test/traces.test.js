@@ -9,6 +9,17 @@ function scene(){
   return {boots,view,tracks}
 }
 
+test('На первой карте в снегу остаются только следы отряда',()=>{
+  const pos={x:0,z:0}
+  const view={b:{hero:null},allies:[],models:new Map([[{kind:'cavalry'},{root:{position:pos}}]])}
+  const tracks=new Snowprints()
+  tracks.update(view,0)
+  pos.x=1
+  tracks.update(view,.5)
+  assert.equal(tracks.marks.length,2)
+  assert.ok(tracks.marks.every(mark=>mark.hoof))
+})
+
 test('В снегу остаются шаги, а стояние и пауза не рисуют дополнительные следы',()=>{
   const {boots,view,tracks}=scene()
   boots.x=2.24

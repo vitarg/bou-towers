@@ -58,6 +58,7 @@
     --tile:clamp(55px,7.6vmax,82px);bottom:var(--bottom);
     grid-template-columns:minmax(0,3fr) minmax(144px,1.5fr) minmax(162px,1.55fr);
   }
+  #dock:not(:has(#party)) {grid-template-columns:minmax(0,3fr) minmax(144px,1.55fr)}
   #build,#action,#party,#party.choose {width:100%;height:var(--tile);min-width:0}
   #build {gap:5px;container-type:inline-size}
   .tower {width:auto;height:100%;flex:1;min-width:0;gap:0;padding:0 10px}
@@ -169,6 +170,7 @@
   #paused,#toast {top:calc(var(--top) + var(--bar) + 54px)}
   #paused:not([hidden])+#toast {top:calc(var(--top) + var(--bar) + 98px)}
   #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);row-gap:8px}
+  #dock:not(:has(#party)) {grid-template-columns:minmax(0,1fr)}
   #build {grid-column:1/-1}
   #guide,#zoom {top:calc(var(--top) + var(--bar) + 54px)}
   #guide {padding-left:12px;max-width:calc(100% - var(--left) - var(--right) - 98px)}
@@ -240,7 +242,7 @@
   #modal .ability-info button {font-size:14px;gap:5px}
 }
 @media (max-width:519px), (max-width:559px) and (orientation:portrait) {
-  #modal .roster {grid-template-columns:1fr}
+  #modal .roster {grid-auto-flow:row}
   .roster article {
     display:grid;grid-template-columns:38% minmax(0,1fr);
     grid-template-rows:1fr 1fr auto;column-gap:8px;

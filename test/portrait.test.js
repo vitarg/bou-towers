@@ -4,7 +4,7 @@ import {PerspectiveCamera, Vector3} from 'three'
 import {Portrait} from '../src/argun/portrait.js'
 import {Battle} from '../src/battle.js'
 
-function setup(index=0,w=1280,h=800){
+function setup(index=1,w=1280,h=800){
   const b=new Battle(index)
   const land={woodland:[],heroY:()=>.04}
   const camera=new PerspectiveCamera(38,w/h,.12,240)
@@ -20,7 +20,7 @@ function setup(index=0,w=1280,h=800){
 
 test('В портрете видны голова и ноги героя, при повороте камеры герой остаётся на месте',()=>{
   for(const [w,h] of [[1280,800],[390,844],[844,390],[1920,865],[320,568]]){
-    for(let map=0;map<3;map++){
+    for(let map=1;map<3;map++){
       const {b,lens,frame}=setup(map,w,h)
       const before=[b.hero.x,b.hero.z,b.hero.yaw,b.time,b.gold]
       for(const [dx,dy] of [[0,0],[205,150],[-578,-320],[1555,0],[0,570]]){

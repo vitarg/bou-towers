@@ -71,10 +71,7 @@ function heroMarkers(view,ui) {
       c.fillRect(-1,2,2,4)
     } else {
       c.rotate(PI/4)
-      if(h.kind==='leyla') {
-        c.fillRect(-6,0,6,6)
-        c.fillRect(0,-6,6,6)
-      } else c.fillRect(-4.5,-4.5,9,9)
+      c.fillRect(-4.5,-4.5,9,9)
     }
     c.restore()
     if(remaining<1) line(c,[x-12*size,y-28*size],[x+(24*remaining-12)*size,y-28*size],3,color)
@@ -98,16 +95,9 @@ function heroMarkers(view,ui) {
   if(h.area) {
     const [x,y]=point(h.area)
     field(h.area,h.area.range)
-    if(h.kind==='leyla') {
-      for(const dx of [-16,16]) line(c,[x+dx,y],[x+dx,y-25],6,'#54311f')
-      for(const dy of [-7,-18]) {
-        line(c,[x-23,y+dy],[x+23,y+dy],8,ink)
-        line(c,[x-22,y+dy],[x+22,y+dy],5,'#e1b478')
-      }
-    } else line(c,[x,y],[x,y-32],3,gold)
-    banner(x,y-(h.kind==='leyla'?1:28),.76,h.areaTime/5)
+    line(c,[x,y],[x,y-32],3,gold)
+    banner(x,y-28,.76,h.areaTime/5)
   }
-  for(const p of h.posts) banner(...point(p,1.47),size*.6,h.support/6)
   if(aim) {
     const range=skills[1].range||heroRange
     field(aim,range,true)
@@ -119,25 +109,7 @@ function heroMarkers(view,ui) {
       outline(color)
     }
   }
-  // In portrait the far post can be directly behind Leyla's banner.
-  if(ui.previewWatch) {
-    const r=clampSize(view.scale*.45,9,21)
-    for(const post of b.watchPositions()) {
-      const [x,y]=point(post)
-      disc(c,x,y,r,'#163a32ed')
-      c.setLineDash([r*.48,r*.24])
-      outline('#99e9ca',1.8)
-      c.setLineDash([])
-      c.beginPath()
-      c.moveTo(x,y-r*.56)
-      c.lineTo(x+r*.49,y-r*.33)
-      c.quadraticCurveTo(x+r*.48,y+r*.4,x,y+r*.6)
-      c.quadraticCurveTo(x-r*.48,y+r*.4,x-r*.49,y-r*.33)
-      c.closePath()
-      c.fillStyle='#99e9ca'
-      c.fill()
-    }
-  } else banner(...point(h,1.83),size,h.support?h.support/6:1)
+  banner(...point(h,1.83),size,h.support?h.support/6:1)
   c.restore()
 }
 
@@ -324,15 +296,15 @@ export function draw(view,ui,elapsed) {
     pad,valid,range:levels[pad.tower?.level||0].range,
     upgrade:showUpgrade && !pad.tower?.level && levels[1],
   }
-  const preview=ui.aiming && ui.target && b.hero.kind==='zelimkhan'
-  view.render(coverage,elapsed,preview ? ui.target : b.hero.goal)
+  const preview=ui.aiming && ui.target && b.hero?.kind==='zelimkhan'
+  view.render(coverage,elapsed,preview ? ui.target : undefined)
   if(b.state==='ready' && !pad) signs(view)
   // A nearby site can sit directly under the hero's banner in portrait.
   for(const p of b.pads) if(!p.tower) {
     const shape=kind || (p===selected && inspect) || 'archer'
     buildSite(view,p,shape,p===pad,kind && !pad?.tower,key && !valid && p===pad)
   }
-  heroMarkers(view,ui)
+  if(b.hero)heroMarkers(view,ui)
   for(const p of b.pads) {
     if(p.tower && (p.tower.level || p===pad)) {
       const [x,y]=view.badge(p,.99)

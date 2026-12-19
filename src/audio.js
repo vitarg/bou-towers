@@ -485,8 +485,6 @@ export class GameAudio {
         strike('bandpass', 880, 2300, .34, .27, 0, .065)
         strike('triangle', 300, 127, .19, .16, .15)
         break
-      case 'watch':
-      case 'block':
       case 'build':
       case 'upgrade':
         for (const dt of [0, .13, .29]) {
