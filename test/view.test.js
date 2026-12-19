@@ -8,19 +8,60 @@ import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
 
 // Use the real animations and instance buffers without creating a WebGL context.
-function scene() {
+function scene(kind='leyla') {
   const view=Object.assign(Object.create(View.prototype),{
     renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, scale:32,
     land:{stream(){},groundY:()=>0,heroY:()=>0,markerY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
-    allies:[], heroes:{leyla:createHero('leyla')}, fx:[], buildings:[],
+    allies:[], heroes:{[kind]:createHero(kind)}, fx:[], buildings:[],
   })
   const b=view.b=new Battle(0,(type,data)=>view.event(type,data))
-  b.selectHero('leyla',1)
+  b.selectHero(kind,2)
   b.moveHero({x:10,z:b.hero.z})
   b.start()
   return view
 }
+
+test('Герои на ходу и оба дозорных с первого кадра стреляют из своих стволов',()=>{
+  for(const kind of ['leyla','idris']) {
+    const view=scene(kind), {b}=view
+    const sounds=[]
+    b.emit=(name,data)=>{
+      view.event(name,data)
+      if(name==='assist') sounds.push(data.weapon)
+    }
+    b.walkHero(step)
+    const {x,z,yaw}=b.hero
+    if(kind==='leyla')assert.ok(b.useSkill(0))
+    b.spawn({kind:'infantry',path:0})
+    const [enemy]=b.enemies
+    Object.assign(enemy,{x,z:z+2.2})
+    b.heroActions(step)
+    view.render(null)
+    assert.equal(b.hero.yaw,yaw)
+    assert.equal(b.hero.speed,5.2)
+    const flashes=view.fx.filter(f=>f.type==='fire')
+    assert.equal(flashes.length,kind==='leyla'?3:1)
+    assert.deepEqual(sounds,kind==='leyla'?['pistol','rifle','rifle']:['pistol'])
+    assert.equal(enemy.max-enemy.hp,18*flashes.length)
+    for (const [i,flash] of flashes.entries()) {
+      const {muzzle}=view.allies[i]
+      const tip=muzzle.getWorldPosition(new Vector3())
+      assert.ok(tip.distanceTo(flash)<1e-6)
+      const direction=muzzle.getWorldDirection(new Vector3())
+      const toEnemy=new Vector3(enemy.x,view.targetY(enemy),enemy.z).sub(tip)
+      assert.ok(direction.dot(toEnemy.normalize())>.99)
+    }
+    view.animate(.075)
+    for(const [i,flash] of flashes.entries()) {
+      assert.ok(view.allies[i].muzzle.getWorldPosition(new Vector3()).y>flash.y)
+    }
+    const posts=view.allies.slice(1)
+    b.hero.posts.length=0
+    view.animate(.4)
+    assert.ok(posts.every(post=>!post.root.parent))
+  }
+})
 
 test('Лёгкая графика уменьшает только карту и тени, а авто возвращает исходное разрешение',()=>{
   for(const [w,h,dpr,shadowSize,low] of [[1440,900,1,2048,.75],[390,844,1.5,1024,1],[3840,2160,.63,2048,.4725]]){

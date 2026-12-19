@@ -388,6 +388,43 @@ export function createUnit(kind, seed = 0) {
   return {root, meshes, animate};
 }
 
+// Bake the grip and the hands together so they stay in contact through recoil.
+function shootingArm(body, kind, coat, trim) {
+  const rifle = kind === 'sentry';
+  const x = rifle ? -.111 : 0, y = rifle ? .076 : .048, end = rifle ? .816 : .595;
+  const arm = part(body,kind+'-gun',[rifle ? 0 : -.189,.264,0],p => {
+    if (rifle) {
+      p.link(coat,[-.178,0,0],[-.241,-.096,.049],.066,.053);
+      p.link(coat,[-.241,-.096,.049],[-.128,.016,.193],.055,.047);
+      p.link(trim,[-.157,-.013,.156],[-.128,.016,.193],.049);
+      p.oval(skin,[-.116,.021,.205],[.046,.051,.044]);
+      p.link(coat,[.178,0,0],[.124,-.071,.208],.066,.052);
+      p.link(coat,[.124,-.071,.208],[-.063,.004,.375],.054,.044);
+      p.link(trim,[-.028,-.01,.344],[-.063,.004,.375],.046);
+      p.oval(skin,[-.096,.014,.383],[.052,.046,.047]);
+      p.link(wood,[-.149,.013,0],[x,.044,.213],.058,.03);
+      p.link(leather,[-.149,.013,0],[-.146,.016,.021],.061);
+    } else {
+      p.link(coat,[0,0,0],[-.023,-.042,.159],.069,.057);
+      p.link(coat,[-.023,-.042,.159],[0,0,.295],.057,.047);
+      p.link(trim,[-.006,-.011,.259],[0,0,.295],.051);
+      p.oval(skin,[0,0,.322],[.047,.052,.049]);
+      p.link(wood,[0,-.083,.276],[0,.031,.341],.028,.035);
+      p.oval(gold,[0,-.083,.276],[.034,.023,.033]);
+    }
+    const lock = rifle ? .202 : .307;
+    p.link(wood,[x,y-.026,lock],[x,y-.024,end-.069],.035,.018);
+    p.link(ink,[x,y,lock],[x,y,end],.027,.019,8);
+    p.link(steel,[x,y+.022,lock],[x,y+.016,end-.005],.006,.004);
+    p.link(ink,[x,y,lock+.033],[x,y+.055,lock+.009],.014);
+    p.box(gold,[x,y-.012,lock+.04],[.067,.035,.064]);
+    for (const z of [lock+.107,end-.085]) p.link(gold,[x,y-.013,z],[x,y-.013,z+.017],.039,.039,8);
+    p.link(steel,[x,y,end-.016],[x,y,end-.001],.022);
+  });
+  arm.rotation.order = 'YXZ';
+  return {arm, muzzle:group(arm,x,y,end)};
+}
+
 export function createHero(kind, zelimkhan, shalta) {
   if (kind === 'zelimkhan') return createZelimkhan(zelimkhan, shalta);
   const leyla = kind === 'leyla', idris = kind === 'idris', sentry = kind === 'sentry';
@@ -435,13 +472,14 @@ export function createHero(kind, zelimkhan, shalta) {
     p.taper(coat,[0,.222,-.033],.153,.131,.043,1.15,12);
     p.taper(gold,[0,.249,-.033],.132,.124,.012,1.15,12);
   });
+  const {arm, muzzle} = shootingArm(body,kind,coat,trim);
+  const freeArm = !sentry && part(body,kind+'-sleeve',[.189,.264,0],p => {
+    p.link(coat,[0,.029,0],[0,-.146,0],.069,.055);
+    p.link(coat,[0,-.146,0],[0,-.268,.091],.057,.05);
+    p.link(trim,[0,-.243,.072],[0,-.27,.094],.053);
+    p.oval(skin,[0,-.293,.112],[.042,.054,.044]);
+  });
   const limbs = [-1,1].map(s => {
-    const arm = part(body,kind+'-sleeve',[s*.189,.264,0],p => {
-      p.link(coat,[0,.029,0],[0,-.146,0],.069,.055);
-      p.link(coat,[0,-.146,0],[0,-.268,.091],.057,.05);
-      p.link(trim,[0,-.243,.072],[0,-.27,.094],.053);
-      p.oval(skin,[0,-.293,.112],[.042,.054,.044]);
-    });
     const thigh = part(figure,'hero-thigh',[s*.083,.395,0],p => {
       p.taper(ink,[0,-.086,0],.059,.078,.225,1.08);
     });
@@ -452,19 +490,39 @@ export function createHero(kind, zelimkhan, shalta) {
     const foot = part(calf,'hero-foot',[0,-.173,0],p => {
       p.box(ink,[0,0,.031],[.105,.072,.177]);
     });
-    return {s,arm,thigh,calf,foot};
+    return {s,thigh,calf,foot};
   });
+  let heading = 0, pitch = 0, yaw = 0;
+  function fire(time, target, speed) {
+    // Aim in the scaled figure's coordinates, without changing the direction of travel.
+    heading = Math.atan2(target.x-root.position.x,target.z-root.position.z);
+    figure.rotation.y = heading-root.rotation.y;
+    const local = figure.worldToLocal(target);
+    const range = Math.max(.65,local.z);
+    yaw = Math.atan2(-arm.position.x-muzzle.position.x,range);
+    pitch = THREE.MathUtils.clamp(Math.atan2(.395+arm.position.y+muzzle.position.y-local.y,range),-.45,.55);
+    animate(time,speed,1);
+    const {x,y,z} = muzzle.getWorldPosition(new THREE.Vector3());
+    return {x,y,z,weapon:sentry ? 'rifle' : 'pistol'};
+  }
   let phase = 0, lastTime = 0;
   function animate(time, speed = 0, action = 0) {
     const moving = Math.min(1,speed/3);
     phase = (phase + (time-lastTime)*Math.min(23,speed*3.2)) % tau;
     lastTime = time;
     const wave = Math.sin(phase)*moving;
-    const y = body.position.y = .395 - .054*wave*wave;
-    body.rotation.set(.013*Math.sin(2.4*time)+.126*moving,.134*wave-.23*action,.035*wave);
+    const hold = THREE.MathUtils.smoothstep(action,0,.65);
+    const kick = action>.5 ? Math.sin(tau*(1-action)) : 0;
+    const turn = heading-root.rotation.y;
+    figure.rotation.y = Math.atan2(Math.sin(turn),Math.cos(turn))*hold;
+    const y = body.position.y = .395 - .054*wave*wave*(1-hold);
+    body.rotation.set((.013*Math.sin(2.4*time)+.126*moving)*(1-hold),.134*wave*(1-hold),.035*wave*(1-hold));
+    body.position.z = -.024*kick;
     cap.rotation.y = .075*Math.sin(time*1.75)-body.rotation.y;
-    for (const {s,arm,thigh,calf,foot} of limbs) {
-      arm.rotation.set(s===-1 ? -wave*(1-action)*.69-1.42*action : wave*.69,s*.17,s*.136);
+    const lowered = sentry ? .36 : .99-.22*moving-.23*wave;
+    arm.rotation.set(lowered*(1-hold)+pitch*hold-kick*(sentry?.094:.21),yaw*hold-.14*(1-hold),0);
+    if (freeArm) freeArm.rotation.set(wave*.69,.17,.136);
+    for (const {s,thigh,calf,foot} of limbs) {
       thigh.position.y = y;
       const swing = Math.max(0,s*Math.cos(phase))*moving;
       stride(thigh,calf,.187,.173,y-.036-.099*swing,s*.177*wave,1);
@@ -472,7 +530,7 @@ export function createHero(kind, zelimkhan, shalta) {
     }
   }
   animate(0);
-  return {root, animate};
+  return {root, animate, fire, muzzle};
 }
 
 export function createDefender(kind, seed = 0) {

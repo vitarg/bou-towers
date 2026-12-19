@@ -426,17 +426,42 @@ export class View {
     return hit
   }
 
+  ally(person,dt=0) {
+    const i=person===this.b.hero ? 0 : this.b.hero.posts.indexOf(person)+1
+    const kind=person.kind||'sentry'
+    let model=this.allies[i]
+    if(model?.kind!==kind) {
+      if(model) this.actors.remove(model.root)
+      model=this.allies[i]=this.heroes[kind] ?? createHero('sentry')
+      model.kind=kind
+      this.dress(model)
+      model.root.scale.setScalar(1.34)
+      this.actors.add(model.root)
+      if(i===0) this.actors.add(this.heroRing ??= groundRing(),this.destination ??= groundRing())
+      this.renderer.shadowMap.needsUpdate=true
+    }
+    let {x,z}=person
+    if(person.speed && dt>0) {
+      const fraction=min(1,person.speed*dt/dist(person,person.goal))
+      x+=(person.goal.x-x)*fraction
+      z+=(person.goal.z-z)*fraction
+    }
+    model.root.position.set(x,this.land.heroY(x,z),z)
+    model.root.rotation.y=person.yaw
+    return model
+  }
+
   event(name,data) {
     const b=this.b
     if(name==='skill') this.time=null
     if(name==='assist') {
       const {origin,target}=data
-      if(origin.kind==='zelimkhan' && !origin.speed) {
-        const model=this.heroes.zelimkhan
-        // Combat turns the hero before the next animation frame.
-        model.root.position.set(origin.x,this.land.heroY(origin.x,origin.z),origin.z)
-        model.root.rotation.y=origin.yaw
-        const {x,y,z,weapon}=model.attack(b.time,dist(origin,target),b.hero.support>0)
+      if(origin.kind!=='zelimkhan' || !origin.speed) {
+        // A new sentry can fire before its first rendered frame.
+        const model=this.ally(origin)
+        const {x,y,z,weapon}=model.fire
+          ? model.fire(b.time,new T.Vector3(target.x,this.targetY(target),target.z),origin.speed)
+          : model.attack(b.time,dist(origin,target),b.hero.support>0)
         data.weapon=weapon
         this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time})
       }
@@ -506,27 +531,8 @@ export class View {
     if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
-    for(const [i,person] of allies.entries()) {
-      const kind=person.kind||'sentry'
-      let model=this.allies[i]
-      if(model?.kind!==kind) {
-        if(model) this.actors.remove(model.root)
-        model=this.allies[i]=this.heroes[kind] ?? createHero('sentry')
-        model.kind=kind
-        this.dress(model)
-        model.root.scale.setScalar(1.34)
-        this.actors.add(model.root)
-        if(i===0) this.actors.add(this.heroRing ??= groundRing(),this.destination ??= groundRing())
-        this.renderer.shadowMap.needsUpdate=true
-      }
-      let {x,z}=person
-      if(person.speed && dt>0) {
-        const fraction=min(1,person.speed*dt/dist(person,person.goal))
-        x+=(person.goal.x-x)*fraction
-        z+=(person.goal.z-z)*fraction
-      }
-      model.root.position.set(x,this.land.heroY(x,z),z)
-      model.root.rotation.y=person.yaw
+    for(const person of allies) {
+      const model=this.ally(person,dt)
       model.animate(time,person.speed,max(0,1-(time-person.lastAction)/.3))
     }
     for(const pad of b.pads) {

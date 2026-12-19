@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { Group, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
@@ -56,10 +56,10 @@ test('Боевые анимации сменяются при движении, 
 
 test('При повороте вспышка остаётся на срезе выбранного ствола, попадание — у цели', async () => {
   const model = await loadHero()
-  model.root.scale.setScalar(1.34)
   const origin = {kind:'zelimkhan',x:3,z:-4,speed:0}
   const view = Object.assign(Object.create(View.prototype),{
     b:{hero:origin,time:0}, heroes:{zelimkhan:model}, fx:[],
+    actors:new Group(), allies:[], renderer:{shadowMap:{}},
     land:{heroY:()=>.42,groundY:()=>.15},
   })
   for (const [weapon,distance,support,yaw] of [['Rifle',3,0,1],['Pistol',2,0,-2],['Pistol',3,1,.3]]) {
