@@ -58,6 +58,50 @@ test('Слышно, на каком берегу река, и смена рак�
   assert.ok([...left.calls,...right.calls].every(([x])=>Math.abs(x)<=1))
 })
 
+test('Течение меняется без перезапуска, всплески затихают вдали и прерываются на паузе',()=>{
+  const sound = new GameAudio()
+  sound.ctx = {currentTime:1,state:'running'}
+  sound.banks = ['left','right']
+  sound.plunge = 'falls'
+  sound.nextRipple = sound.nextSpray = 0
+  const rates=[], levels=[], splashes=[]
+  let starts=0
+  sound.noise=()=>({start(){starts++}, playbackRate:{setTargetAtTime(v){rates.push(v)}}})
+  sound.gain=()=>({gain:{setTargetAtTime(v){levels.push(v)}}})
+  sound.current()
+  sound.splash=(out,_,strength)=>splashes.push({out,strength})
+
+  sound.ambient() // Классика
+  assert.equal(splashes.length,1)
+  assert.ok(sound.banks.includes(splashes[0].out))
+  assert.ok(rates[0]>0 && levels[0]>0)
+  sound.ctx.currentTime+=.2
+  sound.ambient()
+  assert.equal(splashes.length,1)
+  assert.equal(rates.length,1)
+  sound.close=0
+  sound.proximity=8
+  sound.ctx.currentTime=5
+  sound.ambient()
+  assert.equal(splashes.length,1)
+  assert.equal(rates.length,2)
+  assert.equal(starts,1)
+
+  sound.close=32
+  sound.proximity=28
+  sound.paused=true
+  sound.ambient()
+  sound.paused=false
+  sound.muted=true
+  sound.ambient()
+  assert.equal(splashes.length,1)
+  sound.muted=false
+  sound.ambient()
+  assert.equal(splashes.length,3)
+  assert.ok(splashes[1].strength>splashes[0].strength)
+  assert.equal(splashes[2].out,'falls')
+})
+
 test('Разные покрытия на мостах звучат отдельно и молчат при паузе',()=>{
   const sound=new GameAudio()
   sound.ctx={currentTime:3}

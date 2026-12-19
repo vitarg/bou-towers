@@ -9,6 +9,7 @@ export class GameAudio {
     this.muted = this.paused = false
     this.last = {}
     this.weather = 0
+    this.currents = []
     this.setBattle(0, 0)
   }
 
@@ -58,6 +59,15 @@ export class GameAudio {
     return src
   }
 
+  // Let each current swell and drift through the noise at its own speed.
+  // Keep the camera's distance and direction on the downstream nodes.
+  current(out) {
+    const swell = this.gain(out, .72)
+    const source = this.noise(swell)
+    source.start(0, random(0, 4))
+    this.currents.push({ source, swell, next: 0 })
+  }
+
   setup() {
     const c = this.ctx
     this.master = this.gain(c.destination, 0)
@@ -87,23 +97,26 @@ export class GameAudio {
     this.wind = this.gain(this.nature, .07)
     this.stream = this.gain(this.nature, .025)
     this.rain = this.gain(this.nature, 0)
+    // Soften the steady hiss behind the river, leaving individual drops clear.
+    const breeze = this.filter(this.wind, 'lowpass', 1150, 0)
+    const drizzle = this.filter(this.gain(this.rain, .58), 'lowpass', 3200, 0)
     this.banks = []
     this.levels = []
     this.water = []
     for (const side of [-.65, .65]) {
-      const air = this.filter(this.pan(this.wind, side), 'bandpass', random(230, 380), .68)
+      const air = this.filter(this.pan(breeze, side), 'bandpass', random(230, 380), .68)
       const bank = this.pan(this.stream, side)
       this.banks.push(bank)
-      const water = this.filter(bank, 'bandpass', random(1200, 2200), .45)
+      const water = this.filter(this.filter(bank, 'lowpass', 1350, 0), 'bandpass', random(460, 720), .85)
       this.noise(air).start(0, random(0, 4))
       this.water.push({node:water, hz:water.frequency.value})
       const level = this.gain(water, side < 0 ? 1.28 : .72)
       this.levels.push(level)
-      this.noise(level).start(0, random(0, 4))
-      const patter = this.filter(this.pan(this.rain, side), 'bandpass', random(3500, 5300), .8)
+      this.current(level)
+      const patter = this.filter(this.pan(drizzle, side), 'bandpass', random(3500, 5300), .8)
       this.noise(patter).start(0, random(0, 4))
     }
-    this.nextDrop = this.nextRipple = 0
+    this.nextDrop = this.nextRipple = this.nextSpray = 0
     this.nextBird = c.currentTime + 1.5
     this.nextGust = this.nextBoot = this.nextHoof = 0
     this.update()
@@ -156,10 +169,9 @@ export class GameAudio {
     if (!this.falls) {
       this.falls = this.gain(this.nature, 0)
       this.plunge = this.pan(this.falls, 0)
-      const roar = this.filter(this.plunge, 'lowpass', 470, .64)
-      const spray = this.filter(this.gain(this.plunge, .42), 'bandpass', 1690, .51)
-      this.noise(roar).start(0, random(0, 4))
-      this.noise(spray).start(0, random(0, 4))
+      const spray = this.filter(this.gain(this.plunge, .28), 'lowpass', 1700, 0)
+      this.current(this.filter(this.plunge, 'lowpass', 370, 0))
+      this.current(this.filter(spray, 'bandpass', 1050, .85))
       this.storm = this.gain(this.nature, 0)
     }
     const now = this.ctx.currentTime
@@ -268,8 +280,20 @@ export class GameAudio {
     source.stop(t + duration)
   }
 
+  // A small crest breaks into a soft splash and a few short-lived bubbles.
+  splash(out, now, strength) {
+    this.layer(out, now, 'lowpass', random(950, 2100), random(380, 750),
+      strength * random(.13, .32), random(.41, .83), random(.043, .122))
+    const count = Math.floor(random(6, 16))
+    for (let i = 0; i < count; i++) {
+      const hz = 380 + Math.random() ** 2 * 1410
+      this.layer(out, now + random(0, .37), 'sine', hz, hz * random(1.12, 1.59),
+        strength * random(.13, .45), random(.032, .086))
+    }
+  }
+
   ambient() {
-    if (this.ctx.state !== 'running') return
+    if (this.paused || this.muted || this.ctx.state !== 'running') return
     const now = this.ctx.currentTime
     if (now >= this.nextGust) {
       this.wind.gain.setTargetAtTime(this.bank===undefined?random(.04, .16):random(.025, .097), now, 1.1)
@@ -285,20 +309,20 @@ export class GameAudio {
       }
       this.nextCrackle = now+random(.064,.39)
     }
-    // A passing crest breaks up into a broad splash and short, irregular
-    // bubbles. Their pitch rises as the trapped pockets of air collapse.
-    if (this.close > 6 && now >= this.nextRipple) {
-      const out = this.banks[Math.random()<.5 ? 0 : 1]
-      const near = this.close/32
-      this.layer(out, now, 'bandpass', random(1700,3600), random(540,1120),
-        near*random(.43,.88), random(.27,.58), .046)
-      const count = Math.floor(random(6,15))
-      for (let i=0; i<count; i++) {
-        const hz = 270 + Math.random() ** 2 * 1650
-        this.layer(out, now+random(0,.22), 'sine', hz, hz*random(1.03,1.46),
-          near*random(.084,.34), random(.046,.133))
-      }
-      this.nextRipple=now+random(.11,.33)
+    for (const flow of this.currents) {
+      if (now < flow.next) continue
+      flow.swell.gain.setTargetAtTime(random(.36, 1.05), now, random(.12, .43))
+      flow.source.playbackRate.setTargetAtTime(random(.68, 1.04), now, .32)
+      flow.next = now + random(.27, 1.42)
+    }
+    const near = this.close === undefined ? .65 : this.close / 32
+    if (near > .2 && now >= this.nextRipple) {
+      this.splash(this.banks[Math.random() < .5 ? 0 : 1], now, near)
+      this.nextRipple = now + random(.37, .82) + Math.random() ** 3 * 1.4
+    }
+    if (this.proximity > 16 && now >= this.nextSpray) {
+      this.splash(this.plunge, now, this.proximity / 64)
+      this.nextSpray = now + random(.54, 1.86)
     }
     if (this.weather === 1 && now >= this.nextDrop) {
       // Sparse, close drops stand out against the continuous distant rain.
