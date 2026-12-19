@@ -12,7 +12,7 @@ import { dist } from './battle.js'
 import { footing, standard, strike, train } from './argun/ballistics.js'
 import { Volley } from './argun/volley.js'
 import { Reel } from './argun/replay.js'
-import { atTick, makeRoom } from './argun/columns.js'
+import { atTick, makeRoom, march } from './argun/columns.js'
 import { Instances } from './instances.js'
 import { units, heroes, heroKinds } from './campaign.js'
 
@@ -588,15 +588,16 @@ export class View {
     return this.models.get(person)?.root.position ?? person
   }
 
-  hoof(person,scale,speed,time,along,across,age){
-    const t=time-age
-    const {lane,turn,drift,lead}=this.models.get(person)
-    const forward=along*cos(turn)-across*sin(turn)
-    const side=along*sin(turn)+across*cos(turn)
-    const s=person.progress+lead+speed*(t-this.b.time)+forward*scale
-    const {path}=person
-    const surface=footing(this.land,path,s)
-    const {x,z,yaw}=this.b.roads[path].at(s,lane-age*drift+side*scale)
+  hoof(person,model,time,along,across,age){
+    // Interpolate the horse, then offset its hoof in the local frame.
+    // The leg stays straight out from the body even on a sharp bend.
+    const {root,step:speed}=model
+    const t=time-age,scale=root.scale.x
+    const yaw=root.rotation.y-model.spin*age
+    const x=root.position.x-model.vx*age+scale*(along*sin(yaw)+across*cos(yaw))
+    const z=root.position.z-model.vz*age+scale*(along*cos(yaw)-across*sin(yaw))
+    const s=model.distance-model.forward*age+scale*(along*cos(model.turn)-across*sin(model.turn))
+    const surface=footing(this.land,person.path,s)
     const y=this.land.groundY(x,z)
     this.fx.push({type:'hoof',x,y,z,t,yaw,surface,speed})
     if(surface==='wood')this.land.crossing?.hoof(s)
@@ -652,18 +653,21 @@ export class View {
       }
       const speed=units[e.kind].speed*e.pace
       const advance=dt>0&&m.fell===undefined?speed*dt:0
-      const lane=this.painted?m.lane??e.offset:e.offset
-      const lead=this.painted?m.lead??0:0
-      const {x,z,yaw}=advance||lane!==e.offset||lead
-        ? m.road.at(e.progress+advance+lead,lane,m.pose) : e
+      const {x,z,yaw}=this.painted?march(m,e,advance,time)
+        :advance?m.road.at(e.progress+advance,e.offset,m.pose):e
       m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
-      m.root.rotation.y=yaw+(this.painted?m.turn??0:0)
+      m.root.rotation.y=yaw
       const mounted=units[e.kind].horse&&m.fell===undefined
       const pace=this.painted?m.step??speed:speed
       const contact=mounted&&this.painted&&!this.director.active&&!b.paused
-        ? (along,across,age)=>this.hoof(e,m.root.scale.x,pace,time,along,across,age)
+        ? (along,across,age)=>this.hoof(e,m,time,along,across,age)
         : null
-      m.animate(time,pace,max(0,1-(time-e.hit)/.19),min(1,death*1.52),contact)
+      const floor=mounted&&this.painted?(along,across)=>{
+        const k=m.root.scale.x,c=cos(yaw)*k,s=sin(yaw)*k
+        const height=this.land.groundY(x+along*s+across*c,z+along*c-across*s)
+        return (height-m.root.position.y)/k
+      }:null
+      m.animate(time,pace,max(0,1-(time-e.hit)/.19),min(1,death*1.52),contact,floor)
       this.instances.collect(m)
     }
     this.instances.flush(this.land.lamps?.palette)

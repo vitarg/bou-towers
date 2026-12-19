@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Vector3,Vector4} from 'three'
+import {maps,units} from '../src/campaign.js'
 import {route} from '../src/battle.js'
 import {createUnit} from '../src/units.js'
 import {createTower} from '../src/towers.js'
 import {contact,footing,rise,spentArrow,strike,train} from '../src/argun/ballistics.js'
 import {flight,Volley} from '../src/argun/volley.js'
 import {flashes} from '../src/stand/salvo.js'
-import {atTick,makeRoom} from '../src/argun/columns.js'
+import {atTick,makeRoom,lanePoint} from '../src/argun/columns.js'
 
 const floor=(x,z)=>.16+.1*z
 const road=route([[0,-10],[0,0],[0,10]])
@@ -195,4 +196,39 @@ test('При плотном залпе осколки и дым помещают
   volley.update(view,3)
   assert.equal(bits.count,0)
   assert.equal(haze.geometry.instanceCount,0)
+})
+
+test('На каждом повороте обе стороны строя движутся вперёд без рывков',()=>{
+  for(const map of maps)for(const path of map.paths){
+    const road=route(path)
+    for(const lane of [-.715,.715]){
+      let last=lanePoint(road,0,lane)
+      for(let s=.02;s<road.length;s+=.02){
+        const p=lanePoint(road,s,lane)
+        const forward=(p.x-last.x)*Math.sin(p.yaw)+(p.z-last.z)*Math.cos(p.yaw)
+        assert.ok(forward>.006)
+        assert.ok(Math.cos(p.yaw-last.yaw)>.999)
+        last=p
+      }
+    }
+  }
+})
+
+test('Два отряда выходят рядом и оставляют место герою на дороге',()=>{
+  const column=['guard','infantry'].map((kind,id)=>({kind,path:0,pace:1,id,offset:.31}))
+  const models=new Map(column.map(p=>[p,{road,pose:{}}]))
+  const hero=road.at(4,.59)
+  for(let i=0;i<=150;i++){
+    for(const p of column){
+      p.progress=units[p.kind].speed*i/30
+      road.at(p.progress,p.offset,p)
+    }
+    makeRoom(column,models,1/30,hero)
+    const [a,b]=column.map(p=>atTick(p,models))
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.39)
+    for(const p of [a,b]){
+      assert.ok(Math.hypot(p.x-hero.x,p.z-hero.z)>.42)
+      assert.ok(Math.abs(p.x)<.72)
+    }
+  }
 })

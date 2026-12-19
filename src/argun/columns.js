@@ -3,28 +3,50 @@ import {units} from '../campaign.js'
 const {abs,min,max,sqrt,sin,cos,atan2}=Math
 const limit=(n,r)=>min(r,max(-r,n))
 
+// A single road segment is only 8 cm long. On a tight bend its normal
+// can swing past the next one, folding the inside lane back on itself.
+// Look 1.5 m either side of the figure to find a continuous bearing.
+const back={},ahead={}
+export function lanePoint(road,s,offset,out={}){
+  const a=road.at(s-1.5,0,back),b=road.at(s+1.5,0,ahead)
+  const p=road.at(s,0,out)
+  const yaw=atan2(b.x-a.x,b.z-a.z)
+  p.x+=offset*cos(yaw)
+  p.z-=offset*sin(yaw)
+  p.yaw=yaw
+  return p
+}
+
 // Side steps belong to the figure, never to the battle. Leave progress,
 // damage, tower range and the arrival time at the gate alone.
 export function makeRoom(enemies,models,dt,hero){
   for(const p of enemies){
     const m=models.get(p)
     if(!m)continue
+    m.fresh=m.lane==null&&p.progress<.45
     m.lane??=p.offset
     m.lead??=0
     m.shift=m.lead*(1-min(1,dt*1.52))
     m.side=m.lane+(p.offset-m.lane)*min(1,dt*1.72)
     m.rider=units[p.kind].horse?1:0
     m.pace=units[p.kind].speed*p.pace
-    m.limit=m.rider?.64:.715
+    const width=m.rider?.64:.715
+    m.low=-width
+    m.high=width
+    // Reserve room for the hero through every pass, including the last
+    // push from the adjacent column at a fork.
     if(hero&&abs(p.x-hero.x)<2.57&&abs(p.z-hero.z)<2.57){
-      const dx=p.x-hero.x,dz=p.z-hero.z,c=cos(p.yaw),s=sin(p.yaw)
+      const center=lanePoint(m.road,p.progress+m.lead,0,m.pose)
+      const dx=center.x-hero.x,dz=center.z-hero.z,c=cos(center.yaw),s=sin(center.yaw)
       const dist=dx*s+dz*c
-      const gap=max(0,abs(dist)-(dist<0?.85:.19))/(.83+.58*m.rider)
+      const gap=max(0,abs(dist)-(dist<0?.2:0))/(.7+.58*m.rider)
       if(gap<1){
-        const edge=dx*c-dz*s-p.offset
+        const edge=dx*c-dz*s
         const side=abs(edge)>.224?Math.sign(edge):Math.sign(edge+m.side)||1
-        const room=(.619+.072*m.rider)*sqrt(1-gap*gap)-(edge+m.side)*side
-        if(room>0)m.side=limit(m.side+room*side,m.limit)
+        const space=(.58+.072*m.rider)*sqrt(1-gap*gap)
+        if(side>0)m.low=limit(space-edge,width)
+        else m.high=limit(-space-edge,width)
+        m.side=min(m.high,max(m.side,m.low))
       }
     }
   }
@@ -62,20 +84,23 @@ export function makeRoom(enemies,models,dt,hero){
       // or longer stride instead of pushing anyone through the rails.
       if(pass&&room>.054){
         const distance=(Math.sign(gap)||1)*min(.24,room*.63)
-        left.shift=limit(left.shift+distance*.5,.54)
-        right.shift=limit(right.shift-distance*.5,.54)
+        left.shift=limit(left.shift+distance*.5,.66)
+        right.shift=limit(right.shift-distance*.5,.66)
       }
-      const change=limit(left.side+room*direction*.5,left.limit)-left.side
+      const change=min(left.high,max(left.low,left.side+room*direction*.5))-left.side
       left.side+=change
-      right.side=limit(right.side-(room*direction-change),right.limit)
+      right.side=min(right.high,max(right.low,right.side-(room*direction-change)))
     }
   }
   for(const p of enemies){
     const m=models.get(p)
     if(!m)continue
-    const stretch=limit(m.shift-m.lead,dt*m.pace*.665)
+    const stretch=limit(m.shift-m.lead,dt*min(m.pace,m.previousPace??m.pace)*.665)
+    m.previousPace=m.pace
     m.lead+=stretch
-    m.step=dt>0?m.pace+stretch/dt:m.pace
+    // Two batches can enter the same lane together. Start in formation
+    // before applying the sideways speed limit on subsequent frames.
+    if(m.fresh)m.lane=m.side
     const move=limit(m.side-m.lane,min(.15,dt*(m.rider?1.56:1.04)))
     m.lane+=move
     const drift=m.drift??0
@@ -89,7 +114,31 @@ export function makeRoom(enemies,models,dt,hero){
 export function atTick(p,models){
   const m=models?.get(p)
   if(m?.lane==null)return p
-  const at=m.road.at(p.progress+m.lead,m.lane,m.pose)
+  const at=lanePoint(m.road,p.progress+m.lead,m.lane,m.pose)
   at.yaw+=m.turn
   return at
+}
+
+// Advance the gait by the distance the figure actually travelled. On
+// the inside of a bend the same progress takes fewer, shorter steps.
+export function march(model,person,extra,time){
+  const s=person.progress+(model.lead??0)+extra
+  const to=lanePoint(model.road,s,model.lane??person.offset,model.pose)
+  to.yaw+=model.turn??0
+  const dt=time-(model.lastStep??time)
+  if(dt>0){
+    const from=model.root.position
+    model.vx=(to.x-from.x)/dt
+    model.vz=(to.z-from.z)/dt
+    model.forward=(s-model.distance)/dt
+    const yaw=to.yaw-model.root.rotation.y
+    model.spin=atan2(sin(yaw),cos(yaw))/dt
+    if(model.fell===undefined)model.step=min(model.pace*1.9,Math.hypot(model.vx,model.vz))
+  }else if(model.step==null){
+    model.step=model.pace
+    model.vx=model.vz=model.forward=model.spin=0
+  }
+  model.lastStep=time
+  model.distance=s
+  return to
 }

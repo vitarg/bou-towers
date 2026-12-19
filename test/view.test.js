@@ -508,3 +508,34 @@ test('Между шагами боя герой останавливается �
   assert.ok(dist(view.position(b.hero),b.hero.goal)<1e-8)
   assert.equal(dist(view.position(e),e),0)
 })
+
+test('На повороте пыль и след у копыта совпадают с касанием склона',()=>{
+  const view=scene(0),{b}=view
+  const strikes=[]
+  Object.assign(view,{camera:new PerspectiveCamera(),painted:true,director:{active:false},
+    options:{hoof:surface=>strikes.push(surface)}})
+  view.land.groundY=(x,z)=>.16+.024*(x+8)-.01*z
+  view.land.bridges=[{from:6,to:9,material:'wood'}]
+  b.spawn({kind:'cavalry',path:0})
+  const [horse]=b.enemies,model=view.models.get(horse)
+  const feet=model.meshes.filter(m=>m.name==='hoof')
+  for(let n=0;n<360;n++){
+    b.time=n*step
+    horse.progress=4+b.time*units.cavalry.speed
+    model.road.at(horse.progress,horse.offset,horse)
+    const count=view.fx.length
+    view.animate(b.time)
+    for(const f of view.fx.slice(count)){
+      assert.equal(f.type,'hoof')
+      assert.ok(b.time-f.t>=0&&b.time-f.t<=step)
+      assert.equal(f.y,view.land.groundY(f.x,f.z))
+      const soles=feet.map(m=>m.localToWorld(new Vector3(0,-.0335,0)))
+      assert.ok(soles.some(p=>p.distanceTo(f)<.03))
+    }
+    const before=view.fx.length
+    view.animate(b.time)
+    assert.equal(view.fx.length,before)
+  }
+  assert.ok(strikes.includes('wood')&&strikes.includes('earth'))
+  assert.deepEqual(strikes,view.fx.map(f=>f.surface))
+})

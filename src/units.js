@@ -285,6 +285,45 @@ function infantry(parent, kind) {
   };
 }
 
+// The cloth is attached at the shoulders. The following folds respond
+// later than the collar and travel farther near the gold hem.
+function ridingCape(rider) {
+  const fall = .225;
+  const collar = part(rider,'commander-cape',[0,.269,-.095],p => {
+    p.link(red,[-.139,0,0],[.139,0,0],.053);
+    p.taper(red,[0,-fall/2,0],.248,.177,fall+.012,.14,12);
+  });
+  const fold = part(collar,'commander-fold',[0,-fall,0],p => {
+    p.taper(red,[0,-fall/2,0],.311,.242,fall+.014,.119,12);
+  });
+  const hem = part(fold,'commander-hem',[0,-fall,0],p => {
+    p.taper(red,[0,-fall/2,0],.369,.306,fall+.016,.098,12);
+    p.taper(gold,[0,-.209,0],.37,.362,.027,.105,12);
+    p.taper(gold,[0,-.169,0],.357,.354,.009,.105,12);
+  });
+  return (phase,wind) => {
+    collar.rotation.x = .99 + wind*(.1+.125*Math.sin(phase)) - .78*rider.rotation.x;
+    fold.rotation.set(.28+.26*wind*Math.sin(phase-1.1),.072*Math.sin(phase*.5),0);
+    hem.rotation.set(.05+.35*wind*Math.sin(phase-2.25),.112*Math.sin(phase*.5-.5),0);
+  };
+}
+
+function bridle(horse,neck,rider) {
+  const reins = [-1,1].map(side => {
+    const strap = part(horse,'rein',[0,0,0],p => p.link(boot,[0,0,0],[0,1,0],.011,.011,5));
+    return {strap,side};
+  });
+  const hand = new THREE.Vector3(), axis = new THREE.Vector3();
+  return () => {
+    hand.set(-.123,.133,.274).applyQuaternion(rider.quaternion).add(rider.position);
+    for (const {strap,side} of reins) {
+      strap.position.set(side*.16,.295,-.036).applyQuaternion(neck.quaternion).add(neck.position);
+      strap.scale.y = axis.subVectors(hand,strap.position).length();
+      strap.quaternion.setFromUnitVectors(up,axis.normalize());
+    }
+  };
+}
+
 function cavalry(parent, kind) {
   const officer = kind === 'officer';
   const coat = officer ? 0xede2c9 : 0x934626;
@@ -318,13 +357,18 @@ function cavalry(parent, kind) {
       p.link(coat,[s*.075,.558,.295],[s*.102,.726,.321],.057,.008,5);
       const strap=[s*.181,.254,.199];
       p.link(boot,[s*.137,.482,.149],strap,.017);
-      p.link(boot,strap,[s*.158,.395,-.191],.011);
+      p.link(boot,strap,[s*.16,.295,-.036],.011);
     }
   });
   const tail = part(horse,kind+'-tail',[0,.149,-.615],p => {
     p.link(mane,[0,0,0],[0,-.142,-.225],.043,.089);
-    p.link(mane,[0,-.142,-.225],[0,-.336,-.521],.089,.049);
-    p.link(mane,[0,-.336,-.521],[0,-.329,-.71],.054,.003);
+    p.link(mane,[0,-.142,-.225],[0,-.215,-.346],.089,.07);
+  });
+  const tuft = part(tail,kind+'-tail-end',[0,-.215,-.346],p => {
+    p.link(mane,[0,.012,.02],[0,-.11,-.183],.074,.055);
+    p.link(mane,[0,-.11,-.183],[0,-.12,-.391],.056,.002);
+    p.link(mane,[.026,-.074,-.105],[.044,-.19,-.307],.043,.003);
+    p.link(mane,[-.024,-.065,-.104],[-.046,-.131,-.34],.04,.002);
   });
   const legs = [];
   for (const front of [true,false]) {
@@ -336,10 +380,12 @@ function cavalry(parent, kind) {
       });
       const lower = part(upper,kind+'-shin',[0,-.332,0],p => {
         p.link(legsColor,[0,0,0],[0,-.243,0],.051,.034);
-        p.link(ivory,[0,-.221,0],[0,-.309,.019],.039,.044);
-        p.taper(boot,[0,-.321,.032],.064,.049,.067,1.3,7,[-.15,0,0]);
+        p.link(ivory,[0,-.221,0],[0,-.31,0],.039,.044);
       });
-      legs.push({front,side,upper,lower});
+      const hoof = part(lower,'hoof',[0,-.321,0],p => {
+        p.taper(boot,[0,0,0],.064,.049,.067,1.3,7);
+      });
+      legs.push({front,side,upper,lower,hoof});
     }
   }
   const rider = part(horse,kind+'-rider',[0,.321,-.044],p => {
@@ -352,6 +398,8 @@ function cavalry(parent, kind) {
       p.link(red,[s*.152,.017,.024],[s*.306,-.179,.166],.013);
       p.link(boot,[s*.261,-.172,.147],[s*.306,-.402,.051],.069,.046);
       p.box(ink,[s*.306,-.409,.093],[.103,.066,.162]);
+      p.link(leather,[s*.246,-.098,.023],[s*.346,-.347,.107],.013);
+      p.link(gold,[s*.346,-.347,.107],[s*.365,-.447,.12],.011);
       p.box(gold,[s*.306,-.447,.122],[.123,.019,.036]);
     }
   });
@@ -365,35 +413,49 @@ function cavalry(parent, kind) {
     p.link(steel,[.13,0,.32],[.144,.386,.464],.029,.02,4);
     p.link(steel,[.144,.386,.464],[.15,.571,.493],.02,.002,4);
   });
-  const cape = officer && part(rider,'commander-cape',[0,.269,-.095],p => {
-    p.taper(red,[0,-.304,0],.335,.181,.613,.183,8);
-    p.taper(gold,[0,-.592,0],.337,.331,.031,.189,8);
-    p.link(red,[-.124,0,0],[.124,0,0],.062);
-  });
-  return (phase, movement, hit, death, advance, contact) => {
-    const nod = Math.sin(phase), bounce = .041*nod*movement - .22*death;
+  const cape = officer && ridingCape(rider);
+  const reins = bridle(horse,neck,rider);
+  return (phase, movement, hit, death, advance, contact, strideDistance, floor) => {
+    const nod = -Math.sin(phase), bounce = .048*nod*movement - .22*death;
     horse.position.y = .72 + bounce;
+    horse.rotation.x = .064*Math.cos(phase)*movement;
     neck.rotation.x = .106*nod*movement - .26*hit + .57*death;
-    tail.rotation.set(-.35+.19*nod,.36*Math.cos(phase*.5),0);
+    tail.rotation.set(-.3+.16*nod,.24*Math.cos(phase*.5),0);
+    tuft.rotation.set(.08-.23*Math.sin(phase-1.08),.31*Math.cos(phase*.5-.83),0);
     rider.position.y = .328 + .031*Math.cos(phase)*movement + death*.094;
     rider.rotation.set(.16*movement-.127*nod-hit*.35+death*.74,.063*Math.cos(phase),0);
     cap.rotation.x = .046*nod;
     sword.rotation.x = .46 + .25*Math.sin(phase+.85) + .43*hit;
-    if (cape) cape.rotation.x = 1.17+.12*Math.sin(phase-.61);
+    if (cape) cape(phase,movement);
+    reins();
     let landing;
-    for (const {front,side,upper,lower} of legs) {
-      // Stagger the pairs so the hind legs push off before the forelegs land.
-      const t = (phase/tau + (front ? .48 : 0) + (side < 0 ? .127 : 0)) % 1;
-      // At wrap-around this foot has just come down. A slow frame can
-      // span two landings. Keep both and their sub-frame contact times.
+    // Hind pair, fore pair, suspension. During the planted quarter of
+    // a stride, move the hoof back exactly as far as the body advances.
+    // Ease the return at both ends and fold the legs early enough for
+    // the two hooves on the same side to clear each other in midair.
+    const stance = .25;
+    const distance = Math.min(2.39,strideDistance)*Math.min(1,movement*3);
+    for (const {front,side,upper,lower,hoof} of legs) {
+      const t = (phase/tau + (front ? .615 : 0) + (side < 0 ? .127 : 0)) % 1;
+      const swing = Math.max(0,(t-stance)/(1-stance));
+      const arc = swing*(1-swing);
+      const fold = swing*swing*(3-2*swing) + 2*arc*arc*(1-2*swing);
+      const reach = distance*(stance*.5-t+fold);
+      const curl = Math.sin(Math.PI*swing)**2*movement;
+      const lift = .224*curl;
+      const {x,z} = upper.position;
+      const sole = .0335 + (floor ? floor(z+reach,x) : 0);
+      // The shoulder and hip slide within the torso. Keep the two links
+      // within reach and the sole flat all the way through push-off.
+      const high = sole+lift+Math.sqrt(.65*.65-reach*reach);
+      upper.position.y = Math.min(high,.661+bounce);
+      stride(upper,lower,.332,.321,upper.position.y-sole-lift,reach,front ? 1 : -1);
+      hoof.rotation.x = .68*curl*Math.cos(Math.PI*swing) - upper.rotation.x - lower.rotation.x;
+      // A slow frame can span several contacts. Keep each timestamp.
       if ((t+1e-8)%1 < advance && !death) {
-        landing = (front ? .39 : -.39) + .381*movement;
-        contact?.(landing,side*.136,(t+1e-8)%1);
+        landing = z+distance*stance*.5;
+        contact?.(landing,x,(t+1e-8)%1);
       }
-      const reach = .381*movement*Math.cos(t*tau);
-      const lift = .224*movement*Math.max(0,-Math.sin(t*tau));
-      upper.position.y = .697 + bounce;
-      stride(upper,lower,.332,.321,upper.position.y-.039-lift,reach+(front ? .026 : -.023),front ? 1 : -1);
     }
     return landing;
   };
@@ -406,14 +468,17 @@ export function createUnit(kind, seed = 0) {
   const meshes = [];
   root.traverse(m => { if (m.isMesh) meshes.push(m); });
   let phase = (seed * 2.4) % tau, lastTime, lastColor = 0;
-  function animate(time, speed, hit = 0, death = 0, contact) {
+  function animate(time, speed, hit = 0, death = 0, contact, floor) {
     const dt = lastTime === undefined ? 0 : Math.max(0,time-lastTime);
     lastTime = time;
     const strideLength = mounted ? 2.39 : .782;
-    phase = (phase + dt * tau * speed / strideLength) % tau;
+    // Heads, tails and cloth sway over two strides. Wrapping after just
+    // one stride would snap them to the opposite side on every landing.
+    phase = (phase + dt * tau * speed / strideLength) % (2*tau);
     const amount = Math.min(1, speed / (mounted ? 1.25 : .69)) * (1 - death);
     const landing = move(phase, amount, hit, death, dt*speed/strideLength,
-      contact && ((along,across,t) => contact(along,across,t*strideLength/speed)));
+      contact && ((along,across,t) => contact(along,across,t*strideLength/speed)),
+      strideLength/root.scale.z,floor);
     body.rotation.z = (seed % 2 ? 1 : -1) * (death * 1.56 + hit * .087);
     body.position.y = death * (mounted ? .239 : .142);
     const color = Math.round(hit * 6);

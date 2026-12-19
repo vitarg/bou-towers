@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Vector3 } from 'three'
 import { Instances } from '../src/instances.js'
 import { createUnit } from '../src/units.js'
 
@@ -95,4 +96,54 @@ test('Стук копыт следует за четырьмя ногами и �
   const infantry=createUnit('infantry')
   infantry.animate(0,1.25)
   assert.equal(infantry.animate(.7,1.25),undefined)
+})
+
+test('На прямой копыто держит опору, сгибается в воздухе и не задевает вторую ногу',()=>{
+  for(const kind of ['cavalry','officer']){
+    const unit=createUnit(kind)
+    unit.root.scale.setScalar(1.09)
+    const feet=unit.meshes.filter(m=>m.name==='hoof')
+    assert.equal(feet.length,4)
+    const last=new Map(),rest=new Set()
+    let air=0
+    for(let i=0;i<=180;i++){
+      const time=i/180
+      unit.root.position.z=2.39*time
+      unit.animate(time,2.39)
+      const points=feet.map(m=>m.localToWorld(new Vector3(0,-.0335,0)))
+      if(points.every(p=>p.y>.01))air++
+      for(const [j,p] of points.entries()){
+        assert.ok(p.y>=-1e-6)
+        if(p.y>1e-6)last.delete(j)
+        else {
+          if(last.has(j)){
+            assert.ok(last.get(j).distanceTo(p)<1e-5)
+            rest.add(j)
+          }else last.set(j,p)
+        }
+      }
+      for(const side of [0,1])assert.ok(points[side].distanceTo(points[side+2])>.18)
+    }
+    assert.equal(rest.size,4)
+    assert.ok(air>0)
+  }
+})
+
+test('У командира поводья в руке, на смене шага хвост и плащ не перескакивают',()=>{
+  const {root,meshes,animate}=createUnit('officer')
+  const rider=root.getObjectByName('officer-rider')
+  const reins=meshes.filter(m=>m.name==='rein')
+  assert.equal(reins.length,2)
+  let previous
+  for(const time of [0,.5,.9999,1,1.0001,1.5,1.9999,2,2.0001]){
+    animate(time,2.39)
+    const hand=rider.localToWorld(new Vector3(-.123,.133,.274))
+    for(const rein of reins)assert.ok(rein.localToWorld(new Vector3(0,1,0)).distanceTo(hand)<1e-6)
+    const points=['officer-tail-end','commander-hem'].map(name=>
+      root.getObjectByName(name).localToWorld(new Vector3(0,-.16,-.18)))
+    if(previous&&time-previous.time<.001){
+      points.forEach((point,k)=>assert.ok(point.distanceTo(previous.points[k])<.002))
+    }
+    previous={time,points}
+  }
 })
