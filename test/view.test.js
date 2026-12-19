@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DirectionalLight, Group, PerspectiveCamera, Texture, Vector3, WebGLRenderTarget } from 'three'
+import { DirectionalLight, Group, InstancedMesh, PerspectiveCamera, Texture, Vector3, WebGLRenderTarget } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
 import { towers, units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
@@ -319,6 +319,34 @@ test('Поиск героя сохраняет масштаб, движение 
   }
   b.tick()
   assert.ok(b.hero.x>x && b.hero.cooldowns[0]<before.cooldowns[0])
+})
+
+test('Камни плавно светлеют и темнеют, после покупки и открытия меню подсветка сразу гаснет',()=>{
+  const view=scene(0), {pads}=view.b
+  view.sites=new InstancedMesh(undefined,undefined,pads.length)
+  view.siteLight=pads.map(()=>0)
+  const light=pad=>view.sites.instanceColor.getX(pad.id)
+  const [a,b]=pads
+  view.highlightSite(a,.09)
+  const half=light(a)
+  assert.ok(half>1)
+  assert.equal(light(b),1)
+  view.highlightSite(a,.1)
+  assert.ok(light(a)>half)
+  assert.equal(view.highlightSite(a,.1),false)
+  view.highlightSite(b,.12)
+  assert.equal(light(a),half)
+  assert.ok(light(b)>half)
+  view.highlightSite(null,.25)
+  assert.equal(light(a),1)
+  assert.equal(light(b),1)
+  view.highlightSite(a,.2)
+  view.highlightSite(null,null)
+  assert.equal(light(a),1)
+  view.highlightSite(b,.2)
+  assert.ok(view.b.build(b.id,'archer'))
+  view.highlightSite(b,.01)
+  assert.equal(light(b),1)
 })
 
 test('Пустую площадку можно выбрать за край каменного круга, но не за землю над ним',()=>{

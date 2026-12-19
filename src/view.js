@@ -20,6 +20,7 @@ const {min,max,sin,cos,PI}=Math
 const clamp=(n,a,b)=>min(b,max(a,n))
 const v=new T.Vector3()
 const ivory=new T.Color(0xffe6a5)
+const stoneTint=new T.Color()
 
 function light(scene) {
   const sun=new T.DirectionalLight(0xffedce,2.14)
@@ -35,28 +36,32 @@ function light(scene) {
 }
 
 function foundations(pads) {
-  const parts=[]
   function part(geometry,hex,y) {
     const g=geometry.index ? geometry.toNonIndexed() : geometry
     g.translate(0,y,0)
     const color=new T.Color(hex), colors=[]
     for(let i=0;i<g.attributes.position.count;i++) colors.push(color.r,color.g,color.b)
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    parts.push(g)
+    return g
   }
-  part(new T.CylinderGeometry(1.13,1.24,.15,18),0x6a563e,.065)
-  for(let i=0;i<16;i++){
+  function batch(parts){
+    const obj=new T.InstancedMesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true}),pads.length)
+    const matrix=new T.Matrix4()
+    for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,0,z))
+    obj.castShadow=obj.receiveShadow=true
+    return obj
+  }
+  // Only the masonry receives the hover tint. Keep the floor and base separate.
+  const rim=batch(Array.from({length:16},(_,i)=>{
     const section=new T.CylinderGeometry(1.14,1.2,.19,2,1,false,i*PI/8,.367)
-    part(section,[0xc8b48c,0xdbc69d,0xc1ab82,0xdfc79c,0xb7a381][i%5],.14)
-  }
-  part(new T.CylinderGeometry(.931,.98,.12,32),0x8c704d,.184)
-  part(new T.CylinderGeometry(.864,.89,.13,32),0xa5895d,.19)
-  const geo=mergeGeometries(parts)
-  const obj=new T.InstancedMesh(geo,new T.MeshStandardMaterial({vertexColors:true}),pads.length)
-  const matrix=new T.Matrix4()
-  for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,0,z))
-  obj.castShadow=obj.receiveShadow=true
-  return obj
+    return part(section,[0xc8b48c,0xdbc69d,0xc1ab82,0xdfc79c,0xb7a381][i%5],.14)
+  }))
+  rim.add(batch([
+    part(new T.CylinderGeometry(1.13,1.24,.15,18),0x6a563e,.065),
+    part(new T.CylinderGeometry(.931,.98,.12,32),0x8c704d,.184),
+    part(new T.CylinderGeometry(.864,.89,.13,32),0xa5895d,.19)
+  ]))
+  return rim
 }
 
 function flagstones(pads) {
@@ -196,6 +201,8 @@ export class View {
     this.land=landscape(this.b,!painted)
     this.land.scene.renderOrder=-2
     this.sites=painted?flagstones(this.b.pads):foundations(this.b.pads)
+    this.siteLight=this.b.pads.map(()=>0)
+    this.sites.setColorAt(0,stoneTint.setScalar(1))
     this.land.scene.add(this.sites)
     this.scene.add(this.land.scene)
     for(const ally of this.allies??[])this.dress(ally)
@@ -406,6 +413,22 @@ export class View {
       this.move(true)
     }
     return [u,v]
+  }
+
+  // Fade each rim independently. Cancel the tint immediately when a menu takes over.
+  highlightSite(hover,dt) {
+    let changed=false
+    for(const pad of this.b.pads){
+      const t=this.siteLight[pad.id]
+      const next=pad.tower || dt==null ? 0 : clamp(t+(pad===hover?dt/.18:-dt/.24),0,1)
+      if(next===t)continue
+      this.siteLight[pad.id]=next
+      const light=T.MathUtils.smoothstep(next,0,1)
+      this.sites.setColorAt(pad.id,stoneTint.setRGB(1+.48*light,1+.54*light,1+.62*light))
+      changed=true
+    }
+    if(changed)this.sites.instanceColor.needsUpdate=true
+    return changed
   }
 
   pick(x,y) {

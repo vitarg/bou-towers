@@ -280,10 +280,10 @@ export function draw(view,ui,elapsed) {
   }
   const preview=ui.aiming && ui.target && b.hero?.kind==='zelimkhan'
   view.render(coverage,elapsed,preview ? ui.target : undefined)
-  if(b.state==='ready' && !pad) signs(view)
+  if(b.state==='ready' && !selected && !coverage) signs(view)
   if(kind) {
     for(const p of b.pads) if(!p.tower) buildSite(view,p,p===pad,!valid && p===pad)
-  } else if(!selected && pad && !pad.tower) buildSite(view,pad,true,false)
+  }
   if(b.hero)heroMarkers(view,ui)
   for(const p of b.pads) {
     if(p.tower && (p.tower.level || p===pad)) {

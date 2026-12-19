@@ -649,6 +649,9 @@ function frame(now) {
   if(lost)return requestAnimationFrame(frame)
   let delta=Math.min(.5,(now-lastFrame)/1000)
   lastFrame=now
+  // Hover follows the pointer even while the simulation is paused.
+  const browsing=!ui.home && !ui.modal && !ui.selected && !ui.kind && !view.director?.active
+  if(view.highlightSite(gestures.active?null:ui.hover,browsing?Math.max(0,delta):null))dirty=true
   if(ui.home){
     const p=departure?Math.max(0,now-departure)/1350:0
     if(p>=1){
