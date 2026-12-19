@@ -4,6 +4,7 @@ import { dist } from './battle.js'
 import { createVillage } from './village.js'
 import { Layer,terrain,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
 import { valley } from './argun/valley.js'
+import { markerHeight } from './argun/meadow.js'
 
 const { sin, cos, abs, min, max, floor, PI } = Math
 const tau = PI * 2
@@ -231,7 +232,7 @@ export function landscape(battle,classic=false) {
   const settings={vertexColors:true,side:T.DoubleSide}
   const landMat=new T.MeshLambertMaterial({...settings,map:texture})
   const solid=new T.MeshLambertMaterial(settings)
-  ground.mesh(scene,landMat,false)
+  const terrainMesh=ground.mesh(scene,landMat,false)
   road.mesh(scene,landMat,false)
   trees.mesh(scene,solid)
   details.mesh(scene,solid)
@@ -257,5 +258,6 @@ export function landscape(battle,classic=false) {
     if (d<1.08) return groundY(x,z,b)
     return max(waterY+.08,height(x,z,b,d)+.04)
   }
-  return {scene, stream, chimneys, heroY, groundY, yard:village.yard}
+  const markerY=markerHeight(terrainMesh,land,groundY,waterY)
+  return {scene, stream, chimneys, heroY, groundY, markerY, yard:village.yard}
 }

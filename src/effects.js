@@ -140,18 +140,6 @@ function heroMarkers(view,ui) {
   c.lineJoin='round'
   const size=clampSize(view.scale/32,.72,1.36)
   const aim=ui.aiming && ui.target
-  const trail=aim && h.kind==='zelimkhan'
-  const dest=trail ? aim : h.goal
-  if(dist(h,dest)>.05) {
-    const end=point(dest)
-    c.setLineDash([5,4])
-    line(c,point(h),end,4,ink+'aa')
-    line(c,point(h),end,2,color)
-    c.setLineDash([])
-    c.beginPath()
-    c.arc(...end,8*size,0,TAU)
-    outline(color)
-  }
   if(h.chime) {
     field(view.position(h),skills[0].range)
     for(const pad of b.pads) {
@@ -409,7 +397,8 @@ export function draw(view,ui,elapsed) {
     pad,valid,range:levels[pad.tower?.level||0].range,
     upgrade:showUpgrade && !pad.tower?.level && levels[1],
   }
-  view.render(coverage,elapsed)
+  const preview=ui.aiming && ui.target && b.hero.kind==='zelimkhan'
+  view.render(coverage,elapsed,preview ? ui.target : b.hero.goal)
   if(b.state==='ready' && !pad) signs(view)
   if(coverage) reach(view,coverage)
   heroMarkers(view,ui)

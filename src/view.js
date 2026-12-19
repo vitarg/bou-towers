@@ -91,6 +91,73 @@ function heroRing(painted) {
   return ring
 }
 
+function destinationRing() {
+  const segments=48
+  const geometry=new T.RingGeometry(.68,1,segments,3).rotateX(-PI/2)
+  const points=geometry.attributes.position
+  const triangles=geometry.index.array.slice()
+  const colors=[]
+  for(const shade of [.025,1,1,.025]){
+    for(let i=0;i<=segments;i++)colors.push(shade,shade,shade)
+  }
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+  const ring=new T.Mesh(geometry,material)
+  let goal,start,scale
+  ring.update=(view,target)=>{
+    const hero=view.b.hero
+    const remaining=dist(view.position(hero),target)
+    if(view.director?.active || remaining<=.05){
+      ring.visible=false
+      return
+    }
+    if(goal!==hero.goal){
+      goal=hero.goal
+      start=view.time
+    }
+    const pulse=target===goal ? max(0,1-(view.time-start)/.26)**2 : 0
+    const radius=max(.3,10/view.scale)*(1+.24*pulse)
+    material.color.set(heroes[hero.kind].color).lerp(ivory,.23)
+    material.opacity=(.82+.18*pulse)*min(1,remaining/.55)
+    const {x,z}=target
+    if(ring.visible && scale===view.scale && ring.scale.x===radius && ring.position.x===x && ring.position.z===z)return
+    scale=view.scale
+    ring.visible=true
+    ring.position.set(x,0,z)
+    ring.scale.set(radius,1,radius)
+    // Keep the stroke thin at high zoom and both edges clear of water ripples.
+    const {markerY}=view.land
+    const width=min(.32,4/(scale*radius))
+    for(let j=0;j<=segments;j++){
+      const angle=2*PI*j/segments
+      const u=cos(angle),v=-sin(angle)
+      for(let k=0;k<=3;k++){
+        const r=1-width*(1-k/3)
+        const y=markerY(x+u*r*radius,z+v*r*radius)
+        points.setXYZ(k*(segments+1)+j,u*r,y+.035,v*r)
+      }
+    }
+    points.needsUpdate=true
+    // Don't stretch the ring down the side of a bridge to the river below.
+    const center=markerY(x,z)+.035
+    let count=0
+    for(let i=0;i<triangles.length;i+=3){
+      const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
+      const high=max(points.getY(a),points.getY(b),points.getY(c))
+      const low=min(points.getY(a),points.getY(b),points.getY(c))
+      if(high-low>.2 || high-center>.45 || center-low>.45)continue
+      geometry.index.array[count++]=a
+      geometry.index.array[count++]=b
+      geometry.index.array[count++]=c
+    }
+    geometry.setDrawRange(0,count)
+    geometry.index.needsUpdate=true
+    geometry.computeBoundingSphere()
+  }
+  ring.visible=false
+  return ring
+}
+
 // Shared geometry, materials and maps register their own GPU cleanup
 // listeners. Release each only once, without detaching any of the models.
 function releaseScene(scene) {
@@ -197,6 +264,7 @@ export class View {
     this.camera.far=painted?240:160
     if(this.heroRing) this.actors.remove(this.heroRing)
     this.heroRing=this.rings[+painted]??=heroRing(painted)
+    if(this.destination)this.destination.visible=false
     if(this.allies?.length) this.actors.add(this.heroRing)
     this.heroRing.visible=true
     for(const tower of this.buildings??[]) tower?.setPainted(painted)
@@ -475,6 +543,7 @@ export class View {
     this.land.stream(time)
     const yardMoved=this.land.yard?.(time)
     const bend=this.land.crossing?.update(b,time)
+    if(bend && this.destination)this.destination.visible=false
     if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
@@ -488,7 +557,7 @@ export class View {
         this.dress(model)
         model.root.scale.setScalar(1.34)
         this.actors.add(model.root)
-        if(i===0) this.actors.add(this.heroRing ??= heroRing(this.painted))
+        if(i===0) this.actors.add(this.heroRing ??= heroRing(this.painted),this.destination ??= destinationRing())
         this.renderer.shadowMap.needsUpdate=true
       }
       let {x,z}=person
@@ -540,7 +609,7 @@ export class View {
     this.time=time
   }
 
-  render(coverage,elapsed=0){
+  render(coverage,elapsed=0,destination=this.b.hero.goal){
     this.area.visible=!!coverage
     if(coverage){
       const {pad,range,valid}=coverage
@@ -559,6 +628,7 @@ export class View {
     this.heroRing.scale.setScalar(max(.56,13/this.scale))
     this.heroRing.material[1].color.set(hero.support?'#ffe19b':heroes[hero.kind].color)
     if(this.painted)this.heroRing.material[1].color.lerp(ivory,hero.speed ? .25 : .63)
+    this.destination.update(this,destination)
     this.volley?.update(this,time)
     this.director?.light(time)
     const active=this.director?.camera || this.camera

@@ -11,7 +11,7 @@ import { View } from '../src/view.js'
 function scene() {
   const view=Object.assign(Object.create(View.prototype),{
     renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, area:{}, scale:32,
-    land:{stream(){},groundY:()=>0,heroY:()=>0},
+    land:{stream(){},groundY:()=>0,heroY:()=>0,markerY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
     allies:[], heroes:{leyla:createHero('leyla')}, fx:[], buildings:[],
   })
@@ -99,6 +99,53 @@ test('Круг остаётся в плоскости земли под нога
       assert.ok(Math.abs(dist(edge,ring.position)-ring.scale.x)<1e-8)
     }
     assert.ok(ring.scale.x*scale>=12)
+  }
+})
+
+test('Метка движения повторяет склон, скрывается в фоторежиме и исчезает у цели',()=>{
+  const view=scene(), {b}=view
+  view.land.markerY=(x,z)=>.16*x-.24*z
+  view.render(null)
+  const ring=view.destination, {goal}=b.hero
+  assert.equal(ring.parent,view.actors)
+  assert.ok(ring.visible && ring.material.depthTest && !ring.material.depthWrite)
+  assert.equal(dist(goal,ring.position),0)
+  const initial=ring.scale.x
+  for(let i=0;i<20;i++)b.tick()
+  view.render(null)
+  assert.ok(ring.scale.x<initial)
+  ring.updateMatrixWorld()
+  const points=ring.geometry.attributes.position
+  for(let i=0;i<points.count;i++){
+    const p=new Vector3().fromBufferAttribute(points,i).applyMatrix4(ring.matrixWorld)
+    const gap=p.y-view.land.markerY(p.x,p.z)
+    assert.ok(gap>0 && gap<.05)
+  }
+  view.director={active:true,light(){}}
+  view.render(null)
+  assert.ok(!ring.visible)
+  view.director.active=false
+  b.moveHero({x:b.hero.x+.2,z:b.hero.z})
+  view.render(null)
+  assert.ok(ring.visible && dist(b.hero.goal,ring.position)===0)
+  for(let i=0;i<3;i++)b.tick()
+  view.render(null)
+  assert.ok(!ring.visible && view.heroRing.visible)
+})
+
+test('На краю моста кольцо не вытягивается от настила до воды',()=>{
+  const view=scene()
+  view.land.markerY=x=>x<0 ? -.69 : .15
+  for(const x of [-.1,.1,2]){
+    view.b.moveHero({x,z:0})
+    view.render(null)
+    const {index,drawRange,attributes}=view.destination.geometry
+    assert.ok(drawRange.count>0)
+    assert.equal(drawRange.count===index.count,x===2)
+    for(let i=0;i<drawRange.count;i++){
+      const y=attributes.position.getY(index.getX(i))
+      assert.ok(Math.abs(y-view.land.markerY(x))<.05)
+    }
   }
 })
 

@@ -32,6 +32,17 @@ export function footAt(ground,n,step) {
   return probe
 }
 
+// Sample the rendered facets, not the smoother hills used to generate them.
+// On the road follow the deck, including the moving suspension bridge.
+export function markerHeight(mesh,{columns,stride,roadDistance},groundY,waterY,ledge) {
+  const positions=mesh.geometry.attributes.position.array
+  const foot=footAt({positions,offset:positions.length},columns,stride)
+  return (x,z)=>{
+    if(roadDistance(x,z)<1.08)return groundY(x,z)
+    return max(waterY,foot(x,z)?.y??waterY,ledge?.height(x,z)??-Infinity)
+  }
+}
+
 // A tuft is two bent planes intersecting at an uneven angle. The underlying
 // slope determines their light and the tips lean into the prevailing breeze.
 function tuft(flower) {

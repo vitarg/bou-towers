@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { dist } from '../battle.js'
-import { meadow,footAt,thickets } from './meadow.js'
+import { meadow,footAt,markerHeight,thickets } from './meadow.js'
 import { sprays } from './botany.js'
 import { lanterns } from './lanterns.js'
 import { joinery } from './joinery.js'
@@ -299,7 +299,8 @@ export function valley(battle) {
   const soilMap={index,foot,roadDistance,padDist,vd,bank,surfaceY}
   meadow(plants,mapSprays,soilMap)
   thickets(plants,mapSprays,soilMap,ao,woodland)
-  ground.mesh(scene,landMat,false).name="ground"
+  const terrainMesh=ground.mesh(scene,landMat,false)
+  terrainMesh.name="ground"
   road.mesh(scene,landMat.clone(),false).name="track"
   const rocksLayer=stones.mesh(scene,solid.clone())
   rocksLayer.name='rocks'
@@ -360,7 +361,8 @@ export function valley(battle) {
     const y=max(waterY-.34,height(x,z,b,d)+.04)
     return ledge?max(y,ledge.height(x,z)+.02):y
   }
-  return {scene, lamps, signals, crossing, ledge, woodland, bridges, falls, riverX:rx, waterY, wake, setDetail, setPads:p=>{activePads=p}, setDusk:village.setDusk, stream, chimneys, heroY, groundY, yard:village.yard}
+  const markerY=markerHeight(terrainMesh,land,groundY,waterY,ledge)
+  return {scene, lamps, signals, crossing, ledge, woodland, bridges, falls, riverX:rx, waterY, wake, setDetail, setPads:p=>{activePads=p}, setDusk:village.setDusk, stream, chimneys, heroY, groundY, markerY, yard:village.yard}
 }
 
 function argunWoods(land,pads,surfaceY){
