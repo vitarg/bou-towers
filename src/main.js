@@ -251,7 +251,7 @@ function pick(x,y) {
   }
   const pad=view.pick(x,y)
   if(!pad) {
-    if(ui.kind) deny(t('Строить можно на круглой площадке с плюсом', 'Choose a round build site marked with a plus'))
+    if(ui.kind) deny(t('Нажмите на силуэт башни в каменном круге', 'Select a tower silhouette inside a stone circle'))
     else {
       if(!ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
       clear()

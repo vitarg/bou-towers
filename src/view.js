@@ -78,6 +78,26 @@ function flagstones(pads) {
   return obj
 }
 
+// Keep a little masonry detail inside a dark silhouette. The pale edge
+// separates it from the grass and from the shaded side of the valley.
+function silhouette(source) {
+  const image=source.cloneNode()
+  const {width:w,height:h}=image
+  const shadow=image.cloneNode().getContext('2d')
+  shadow.drawImage(source,0,0)
+  shadow.globalCompositeOperation='source-atop'
+  shadow.fillStyle='#101c25c9'
+  shadow.fillRect(0,0,w,h)
+  const c=image.getContext('2d')
+  for(let i=0;i<8;i++) c.drawImage(shadow.canvas,5*cos(i*PI/4),5*sin(i*PI/4))
+  c.globalCompositeOperation='source-in'
+  c.fillStyle='#ffe9b0'
+  c.fillRect(0,0,w,h)
+  c.globalCompositeOperation='source-over'
+  c.drawImage(shadow.canvas,0,0)
+  return image
+}
+
 // Shared geometry, materials and maps register their own GPU cleanup
 // listeners. Release each only once, without detaching any of the models.
 function releaseScene(scene) {
@@ -136,6 +156,7 @@ export class View {
     cam.lookAt(0,2.85,0)
     this.renderer.setSize(180,270,false)
     const images={}
+    this.silhouettes={}
     for(const kind of kinds) {
       const model=createTower(kind)
       model.animate(0,.1,0)
@@ -146,6 +167,11 @@ export class View {
       image.height=this.canvas.height
       image.getContext('2d').drawImage(this.canvas,0,0)
       images[kind]=image
+      for(const person of model.crew) person.root.visible=false
+      // Show the barrel in profile above the parapet.
+      if(kind==='cannon') model.platform.rotation.set(-.58,1.18,0,'YXZ')
+      this.renderer.render(scene,cam)
+      this.silhouettes[kind]=silhouette(this.canvas)
       scene.remove(model.root)
     }
     return images
@@ -374,15 +400,27 @@ export class View {
     return this.screen(pad.x+this.facing*offset,.3,pad.z+(this.vertical?0:offset))
   }
 
+  siteSize(pad) {
+    return clamp(this.unit(pad.x,.3,pad.z),14,72)
+  }
+
   pick(x,y) {
     let best=Infinity, hit=null
     for(const pad of this.b.pads) {
       const [cx,cy]=this.screen(pad.x,.3,pad.z)
       const r=max(this.compact?22:17,1.23*this.unit(pad.x,.3,pad.z))
-      const h=pad.tower ? {archer:4.15,rifle:5.25,cannon:3.4}[pad.tower.kind] : .35
-      const [tx,ty]=this.screen(pad.x,h,pad.z)
-      const a=clamp((cy-y)/max(cy-ty,1),0,1)
-      const d=Math.hypot((cx+(tx-cx)*a-x)/r,(y-cy-(ty-cy)*a)/(.86*r))
+      let d
+      if(pad.tower) {
+        const h={archer:4.15,rifle:5.25,cannon:3.4}[pad.tower.kind]
+        const [tx,ty]=this.screen(pad.x,h,pad.z)
+        const a=clamp((cy-y)/max(cy-ty,1),0,1)
+        d=Math.hypot((cx+(tx-cx)*a-x)/r,(y-cy-(ty-cy)*a)/(.86*r))
+      } else {
+        // Keep the full stone circle tappable, with a narrower target at the roof.
+        const size=this.siteSize(pad)
+        d=min(Math.hypot((cx-x)/r,(cy-y)/(.86*r)),
+          Math.hypot((cx-x)/(.8*size),(cy-y-.8*size)/(.55*size)))
+      }
       if(d<1.1 && d<best) { hit=pad; best=d }
     }
     return hit

@@ -266,6 +266,23 @@ test('Поиск героя сохраняет масштаб, движение 
   assert.ok(b.hero.x>x && b.hero.cooldowns[0]<before.cooldowns[0])
 })
 
+test('Выбрать площадку можно за каменный круг, флажок и крышу силуэта',()=>{
+  const view=scene(), {b}=view
+  for(const [w,h,zoom] of [[1440,900,1],[390,844,1],[844,390,1],[1440,900,2.4]]){
+    Object.assign(view,{
+      w,h,vertical:h>w,compact:w<900,zoom,distance:h>w?70:40,center:new Vector3(0,0,-.45),
+      scene:{fog:{}},hud:{classList:{toggle(){}}},camera:new PerspectiveCamera(34,w/h,.2,160),
+    })
+    view.move()
+    for(const pad of b.pads){
+      const [x,y]=view.screen(pad.x,.3,pad.z), size=view.siteSize(pad)
+      assert.equal(view.pick(x+size,y),pad)
+      assert.equal(view.pick(x-.56*size,y-size),pad)
+      assert.equal(view.pick(x,y-1.28*size),pad)
+    }
+  }
+})
+
 test('Быстрая продажа и повторная постройка убирают старую башню и её пыль',()=>{
   const view=scene(), {b}=view
   b.build(0,'archer')

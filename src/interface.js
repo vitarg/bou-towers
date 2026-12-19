@@ -124,8 +124,8 @@ function detail(b,s) {
     $('guide').classList.toggle('intro',!active)
     const hint=s.aiming?t('Укажите цель на карте','Tap a target on the map'):
       s.selected?t('Выберите башню','Choose a tower'):
-      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Нажмите + или удержите для обзора','Tap + to build or hold to preview')):
-      t('Выберите башню и коснитесь +','Choose a tower and tap +')
+      s.kind?(b.gold<towers[s.kind].price?t('Недостаточно монет','Not enough coins'):t('Коснитесь силуэта для постройки. Удержите, чтобы увидеть дальность','Tap a silhouette to build. Hold to see its range')):
+      t('Выберите башню и коснитесь силуэта','Choose a tower and tap a silhouette')
     write('guide','<span>'+hint+'</span>'+(active?button('deselect',t('Отменить выбор','Cancel selection'),'close'):''))
     return
   }
@@ -147,7 +147,7 @@ function detail(b,s) {
     const opening=b.index===0 && b.wave===0 && !placed
     if(s.modal || (!s.selected && !s.kind && (opening || b.state!=='ready'))) return
     $('guide').hidden=false
-    const site=placed?t('Нажмите + · Полоски показывают общий огонь','Click + · Stripes show shared range'):t('Нажмите на площадку с плюсом', 'Click a site marked with a plus')
+    const site=placed?t('Нажмите на силуэт · Полоски показывают общий огонь','Click a silhouette · Stripes show shared range'):t('Нажмите на силуэт башни', 'Click a tower silhouette')
     write('guide',key?i('mouse')+def.name+' · '+(b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Недостаточно монет', 'Not enough coins'):s.selected?t('Нажмите на карточку, чтобы построить', 'Click the card to build'):site):
       s.selected?`${i('mouse')}${t('Выберите башню для этой площадки', 'Choose a tower for this site')}`:b.wave===0?
       (placed?i('up')+t('Нажмите на башню для улучшения или начните волну', 'Click a tower to upgrade it or start the wave'):
@@ -173,7 +173,7 @@ function detail(b,s) {
     body=`<h2>${def.name} ${coins(def.price)} <kbd>${kinds.indexOf(key)+1}</kbd></h2>
       <p>${def.info}</p>${statLine(base)}
       <div class="footnote">${b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Не хватает монет · ', 'Coins needed · ')+(def.price-b.gold):
-        s.kind===key?t('Нажмите на площадку с плюсом', 'Click a site marked with a plus'):t('Выберите башню и нажмите на площадку', 'Choose a tower and click a build site')}</div>`
+        s.kind===key?t('Нажмите на силуэт башни', 'Click a tower silhouette'):t('Выберите башню и нажмите на силуэт', 'Choose a tower and click a silhouette')}</div>`
   }
   write('detail',body+(tower?button('cancel',t('Отменить выбор · Esc', 'Cancel selection · Esc'),'close'):''))
   // A kill must not replace the button between a pointer press and its release.
@@ -332,7 +332,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
       <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
-      <p>${t('Выберите башню. Наведите мышь на плюс или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на плюс для постройки, на башню — для улучшения или продажи.', 'Choose a tower. Hover over a plus or hold it to preview its range. Stripes show where two towers can fire. Select the plus to build or a tower to upgrade or sell it.')}</p>
+      <p>${t('Выберите башню. Наведите мышь на её силуэт в каменном круге или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на силуэт, чтобы построить башню. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Choose a tower. Hover over its silhouette in a stone circle or press and hold it to see its range. Stripes show where two towers can fire. Select the silhouette to build. Select a finished tower to upgrade or sell it.')}</p>
       <p class="desktop">${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
       <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
