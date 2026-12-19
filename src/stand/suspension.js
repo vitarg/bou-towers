@@ -34,6 +34,7 @@ export function suspension(timber,detail,deck,span,path){
   const ranges=[range(timber,deck.boards,deck.endBoards),range(detail,deck.ropes,deck.endRopes)]
   let drop=0,speed=0,game,last
   return {
+    influence:load,
     height(x,z){return .15-drop*load(x,z)},
     hoof(s){speed+=.47*bend((s-span.from)/(span.to-span.from))},
     update(b,time){

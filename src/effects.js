@@ -29,63 +29,6 @@ function ring(view,center,radius) {
   c.closePath()
 }
 
-function reach(view,{pad,range:r,valid,upgrade}) {
-  const c=view.ctx
-  const shade=valid?'#82ffcf':'#ff8b67'
-  c.save()
-  ring(view,pad,r)
-  c.strokeStyle=shade
-  c.lineWidth=2
-  c.stroke()
-  if(upgrade) {
-    c.setLineDash([6,5])
-    ring(view,pad,upgrade.range)
-    c.strokeStyle='#ffe194'
-    c.stroke()
-    c.setLineDash([])
-  }
-  const others=view.b.pads.filter(p=>p!==pad && p.tower).map(p=>({
-    pad:p, range:towers[p.tower.kind].levels[p.tower.level].range,
-  }))
-  const shared=new Path2D()
-  for(const path of view.b.roads) {
-    c.beginPath()
-    let drawing=false,paired=false
-    for(const p of path.samples) {
-      if(dist(p,pad)>r) { drawing=paired=false; continue }
-      const point=view.screen(p.x,.17,p.z)
-      if(!drawing) c.moveTo(...point)
-      else c.lineTo(...point)
-      drawing=true
-      const overlap=others.some(other=>dist(p,other.pad)<=other.range)
-      if(overlap) {
-        if(paired) shared.lineTo(...point)
-        else shared.moveTo(...point)
-      }
-      paired=overlap
-    }
-    c.lineWidth=9*view.zoom
-    c.strokeStyle=shade+'ba'
-    c.stroke()
-    c.lineWidth=2
-    c.strokeStyle='#fffdd9'
-    c.stroke()
-  }
-  if(others.length) {
-    const scale=view.zoom
-    c.lineWidth=12*scale
-    c.strokeStyle='#ffe29a'
-    c.stroke(shared)
-    c.lineWidth=9*scale
-    c.strokeStyle='#573e24'
-    c.stroke(shared)
-    c.setLineDash([6*scale,5*scale])
-    c.strokeStyle='#ffda76'
-    c.stroke(shared)
-  }
-  c.restore()
-}
-
 function heroMarkers(view,ui) {
   const {ctx:c,b}=view, h=b.hero, {color,cloth,skills}=heroes[h.kind]
   const ink='#102324', gold='#ffe19b'
@@ -400,7 +343,6 @@ export function draw(view,ui,elapsed) {
   const preview=ui.aiming && ui.target && b.hero.kind==='zelimkhan'
   view.render(coverage,elapsed,preview ? ui.target : b.hero.goal)
   if(b.state==='ready' && !pad) signs(view)
-  if(coverage) reach(view,coverage)
   heroMarkers(view,ui)
   for(const p of b.pads) {
     if(!p.tower) plus(view,p,p===pad,!!key&&!valid&&!pad?.tower&&p===pad,!!kind && !pad?.tower)

@@ -4,6 +4,7 @@ import { FrameBudget } from './argun/quality.js'
 import { Panorama } from './argun/panorama.js'
 import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
+import { groundRing, towerCoverage } from './markers.js'
 import { createTower } from './towers.js'
 import { createUnit, createHero, unitMaterials } from './units.js'
 import { dist } from './battle.js'
@@ -77,58 +78,6 @@ function flagstones(pads) {
   return obj
 }
 
-function groundRing() {
-  const segments=48
-  const geometry=new T.RingGeometry(.68,1,segments,3).rotateX(-PI/2)
-  const points=geometry.attributes.position
-  const triangles=geometry.index.array.slice()
-  const colors=[]
-  for(const shade of [.025,1,1,.025]){
-    for(let i=0;i<=segments;i++)colors.push(shade,shade,shade)
-  }
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
-  const ring=new T.Mesh(geometry,material)
-  let scale
-  ring.place=(view,{x,z},radius)=>{
-    if(ring.visible && scale===view.scale && ring.scale.x===radius && ring.position.x===x && ring.position.z===z)return
-    scale=view.scale
-    ring.visible=true
-    const {markerY}=view.land
-    const center=markerY(x,z)
-    ring.position.set(x,center+.035,z)
-    ring.scale.set(radius,1,radius)
-    // Keep the stroke thin at high zoom and both edges clear of water ripples.
-    const width=min(.32,4/(scale*radius))
-    for(let j=0;j<=segments;j++){
-      const angle=2*PI*j/segments
-      const u=cos(angle),v=-sin(angle)
-      for(let k=0;k<=3;k++){
-        const r=1-width*(1-k/3)
-        const y=markerY(x+u*r*radius,z+v*r*radius)
-        points.setXYZ(k*(segments+1)+j,u*r,y-center,v*r)
-      }
-    }
-    points.needsUpdate=true
-    // Don't stretch the ring down the side of a bridge to the river below.
-    let count=0
-    for(let i=0;i<triangles.length;i+=3){
-      const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
-      const high=max(points.getY(a),points.getY(b),points.getY(c))
-      const low=min(points.getY(a),points.getY(b),points.getY(c))
-      if(high-low>.2 || high>.45 || low<-.45)continue
-      geometry.index.array[count++]=a
-      geometry.index.array[count++]=b
-      geometry.index.array[count++]=c
-    }
-    geometry.setDrawRange(0,count)
-    geometry.index.needsUpdate=true
-    geometry.computeBoundingSphere()
-  }
-  ring.visible=false
-  return ring
-}
-
 // Shared geometry, materials and maps register their own GPU cleanup
 // listeners. Release each only once, without detaching any of the models.
 function releaseScene(scene) {
@@ -159,9 +108,6 @@ export class View {
     this.renderer.shadowMap.autoUpdate=false
     this.renderer.shadowMap.type=T.PCFShadowMap
     this.shadowSize=matchMedia('(pointer:coarse)').matches ? 1024 : 2048
-    this.area=new T.Mesh(new T.CircleGeometry(1,96),
-      new T.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}))
-    this.area.rotation.x=-PI/2
     this.camera=new T.PerspectiveCamera(34,1,.2,240)
     this.center=new T.Vector3()
     this.zoom=1
@@ -224,7 +170,8 @@ export class View {
     this.scene.background=new T.Color(0xc0e2e8)
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
-    this.scene.add(this.area,this.actors,this.instances)
+    this.area=null
+    this.scene.add(this.actors,this.instances)
     if(previous) releaseScene(previous)
 
     this.painted=painted
@@ -458,6 +405,7 @@ export class View {
       this.models.set(data,model)
     }
     if(['build','upgrade','sell'].includes(name)) {
+      if(this.area)this.area.visible=false
       this.time=null
       this.renderer.shadowMap.needsUpdate=true
       this.sites?.sync?.(b.pads)
@@ -509,6 +457,7 @@ export class View {
     this.land.stream(time)
     const yardMoved=this.land.yard?.(time)
     const bend=this.land.crossing?.update(b,time)
+    if(bend && this.area?.visible)this.area.bend(this.land)
     if(bend && this.heroRing)this.heroRing.visible=this.destination.visible=false
     if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
@@ -603,18 +552,15 @@ export class View {
   }
 
   render(coverage,elapsed=0,destination=this.b.hero.goal){
-    this.area.visible=!!coverage
-    if(coverage){
-      const {pad,range,valid}=coverage
-      this.area.position.set(pad.x,.2,pad.z)
-      this.area.scale.setScalar(range)
-      this.area.material.color.set(valid?0x82ffcf:0xff8b67)
-    }
     // After a win the simulation is complete. Let the last shot dissipate
     // and keep the river, flags and villagers moving during the flight.
     const extra=this.director?.onResults?this.director.victoryTime:0
     const time=this.b.time+elapsed+extra
     if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
+    if(coverage){
+      if(!this.area)this.scene.add(this.area=towerCoverage())
+      this.area.show(this,coverage)
+    }else if(this.area)this.area.visible=false
     this.markHero(destination)
     this.volley?.update(this,time)
     this.director?.light(time)

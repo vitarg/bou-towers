@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DirectionalLight, Group, PerspectiveCamera, Texture, Vector3, WebGLRenderTarget } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
-import { units } from '../src/campaign.js'
+import { towers, units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
 import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
@@ -10,7 +10,7 @@ import { View } from '../src/view.js'
 // Use the real animations and instance buffers without creating a WebGL context.
 function scene() {
   const view=Object.assign(Object.create(View.prototype),{
-    renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, area:{}, scale:32,
+    renderer:{shadowMap:{},render(){}}, ctx:{clearRect(){}}, scale:32,
     land:{stream(){},groundY:()=>0,heroY:()=>0,markerY:()=>0},
     actors:new Group(), instances:new Instances(), models:new Map(),
     allies:[], heroes:{leyla:createHero('leyla')}, fx:[], buildings:[],
@@ -167,6 +167,81 @@ test('Круг под стоящим героем следует за проги
   view.render(null)
   assert.ok(Math.abs(height-ring.position.y-.06)<1e-8)
   checkGroundRing(ring,view)
+})
+
+function coverageScene(t) {
+  const arcs=[]
+  const ctx={
+    save(){},restore(){},setTransform(){},setLineDash(){},beginPath(){},moveTo(){},lineTo(){},
+    clearRect(){arcs.length=0},arc(x,z,r){arcs.push([x,z,r])},clip(){},fill(){},stroke(){},
+  }
+  ctx.canvas={getContext:()=>ctx}
+  globalThis.document={createElement:()=>ctx.canvas}
+  t.after(()=>{delete globalThis.document})
+  const view=scene()
+  view.scene=new Group()
+  view.zoom=1
+  return {view,arcs}
+}
+
+test('Радиус башни повторяет рельеф и прогиб моста без растяжения до воды',t=>{
+  const {view}=coverageScene(t), {land,b}=view
+  const pad=b.pads[0], coverage={pad,valid:true,range:towers.rifle.levels[0].range}
+  let deck=.15
+  land.markerY=(x,z)=>x<pad.x-1 ? -.69 : x<pad.x ? deck : .06*(x-pad.x)
+  land.crossing={influence:x=>x>=pad.x-1 && x<pad.x,update:()=>false}
+  view.render(coverage)
+  const {area}=view, {attributes,index,drawRange}=area.geometry
+  assert.equal(area.parent,view.scene)
+  assert.ok(area.visible && area.material.depthTest && !area.material.depthWrite)
+  assert.equal(dist(area.position,pad),0)
+  const p=attributes.position
+  function checkSurface(){
+    for(let i=0;i<p.count;i++){
+      const gap=p.getY(i)+area.position.y-land.markerY(pad.x+p.getX(i),pad.z+p.getZ(i))
+      assert.ok(gap>0 && gap<.05)
+    }
+  }
+  checkSurface()
+  assert.ok(drawRange.count>0 && drawRange.count<index.count)
+  for(let i=0;i<drawRange.count;i+=3){
+    const y=p.getY(index.getX(i))
+    assert.ok(Math.abs(y-p.getY(index.getX(i+1)))<.35 && Math.abs(y-p.getY(index.getX(i+2)))<.35)
+  }
+  const version=p.version
+  view.render({...coverage})
+  assert.equal(p.version,version)
+  land.crossing.update=()=>{deck-=.06;return true}
+  b.tick()
+  view.render(coverage)
+  checkSurface()
+  view.render(null)
+  assert.ok(!area.visible)
+})
+
+test('Предпросмотр дальности учитывает улучшение, постройку и продажу соседней башни',t=>{
+  const {view,arcs}=coverageScene(t), {b}=view
+  const [pad,other]=b.pads
+  const [base,upgrade]=towers.rifle.levels
+  const coverage={pad,range:base.range,valid:true}
+  view.render(coverage)
+  const {map}=view.area.material, version=map.version
+  assert.deepEqual(arcs,[[pad.x,pad.z,base.range]])
+  view.render({...coverage})
+  assert.equal(map.version,version)
+  view.render({...coverage,valid:false})
+  assert.ok(map.version>version)
+  view.render({...coverage,upgrade})
+  assert.ok(arcs.some(([,,r])=>r===upgrade.range))
+  for(const level of towers.archer.levels){
+    if(other.tower)b.upgrade(other.id)
+    else b.build(other.id,'archer')
+    view.render(coverage)
+    assert.deepEqual(arcs,[[pad.x,pad.z,base.range],[other.x,other.z,level.range]])
+  }
+  b.sell(other.id)
+  view.render(coverage)
+  assert.deepEqual(arcs,[[pad.x,pad.z,base.range]])
 })
 
 test('Поиск героя сохраняет масштаб, движение и время умений при обеих ориентациях камеры',()=>{
