@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera, Vector3} from 'three'
+import {Box3, PerspectiveCamera, Vector3} from 'three'
 import {Battle} from '../src/battle.js'
 import {View} from '../src/view.js'
+import {createTower} from '../src/towers.js'
 import {frameValley,lenses} from '../src/argun/framing.js'
 
 function setup(w,h,index=0){
@@ -112,6 +113,27 @@ test('При взлёте от Брода камера проходит выше
         const camera=`${shot} ${w}×${h}, t=${i/240}`
         if(z>13.3 && x> -11.5 && x< -10.12)assert.ok(y>3,`rock: ${camera}`)
         if(z>14.48 && x> -11.93 && x< -9.2)assert.ok(y>4.8,`trees: ${camera}`)
+      }
+    }
+  }
+})
+
+test('При возвращении в аул камера проходит над крышами и флагами построенных башен',()=>{
+  let top=0
+  for(const kind of ['archer','rifle','cannon'])for(const upgraded of [false,true]){
+    const {root}=createTower(kind,upgraded)
+    root.position.y=.259
+    top=Math.max(top,new Box3().setFromObject(root,true).max.y)
+  }
+  const lens=new PerspectiveCamera(38,1,.12,240)
+  const shot=lenses(1).indexOf('tower')
+  for(const [w,h] of [[1440,900],[390,844],[768,1024],[844,390]]){
+    const v=setup(w,h,1)
+    assert.ok(v.b.build(5,'rifle') && v.b.build(7,'rifle'))
+    for(const won of [false,true])for(const q of [0,1.57,3.14,4.71]){
+      for(let i=0;i<=(won?80:0);i++){
+        frameValley(v,lens,shot,won,i/80,q)
+        assert.ok(lens.position.y-lens.near>top,`${w}×${h}, t=${i/80}`)
       }
     }
   }
