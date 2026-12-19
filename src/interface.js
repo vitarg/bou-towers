@@ -29,7 +29,7 @@ export function mount(portraits,hero) {
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
-      ${button('panorama',t('Фоторежим · C','Photo mode · C'),'camera','class="plate"')}
+      ${button('panorama',t('Фоторежим · C / Повтор · V','Photo mode · C / Replay · V'),'camera','class="plate"')}
       <button id="graphics" class="plate" title="${t('Настройки графики','Graphics settings')}" aria-label="${t('Настройки графики','Graphics settings')}" aria-describedby="fps" aria-haspopup="dialog">
         ${i('tune')}<span id="fps">– FPS</span>
       </button>
@@ -361,10 +361,10 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
       ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. Use the download arrow for a clean still, then Return to resume.')} ${b.hero?t('В портрете героя потяните за фон, чтобы обойти героя.','In Hero portrait, drag to orbit.'):''}</p>`:''}
-      ${s.painted&&b.index===2?`<p>${i('bridge')} ${t('В третьей главе откройте фоторежим во время боя. Выберите «Игровое поле» и нажмите на солдата или всадника, чтобы рассмотреть его вблизи.', 'In Chapter III, enter photo mode during a wave. Choose Battlefield, then tap a soldier or rider for a close-up.')}</p>`:''}
+      ${s.painted?`<p>${i('redo')} ${t('Сразу после залпа нажмите на фотоаппарат и выберите «Повтор». Ползунок поможет поймать момент удара. Чтобы рассмотреть бойца вблизи, вернитесь к виду «Игровое поле» и нажмите на него.', 'Right after a volley, tap the camera and choose Replay. Drag the slider to find the instant of impact. For a close-up, return to Battlefield and tap a soldier or rider.')}</p>`:''}
       <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>
       <div class="keys">
-      ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
+      ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Замедленный повтор','Slow-motion replay')} <b>V</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
       ${b.hero?`<div>${t('Найти героя', 'Find hero')} <b>G</b></div>`:''}
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>

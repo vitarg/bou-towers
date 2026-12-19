@@ -9,7 +9,10 @@ import { groundRing, towerCoverage } from './markers.js'
 import { createTower } from './towers.js'
 import { createUnit, createHero, unitMaterials } from './units.js'
 import { dist } from './battle.js'
+import { footing, standard, strike, train } from './argun/ballistics.js'
 import { Volley } from './argun/volley.js'
+import { Reel } from './argun/replay.js'
+import { atTick, makeRoom } from './argun/columns.js'
 import { Instances } from './instances.js'
 import { units, heroes, heroKinds } from './campaign.js'
 
@@ -192,7 +195,7 @@ export class View {
   scenery(painted) {
     const previous=this.scene
     this.director?.dispose()
-    this.director=this.film=this.volley=null
+    this.reel=this.director=this.film=this.volley=null
     this.scene=new T.Scene()
     this.scene.background=new T.Color(0xc0e2e8)
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
@@ -216,7 +219,8 @@ export class View {
     this.scene.add(this.land.scene)
     for(const ally of this.allies??[])this.dress(ally)
     if(painted) {
-      for(const cloth of unitMaterials)this.land.lamps.tint(cloth)
+      for(const [i,cloth] of unitMaterials.entries())this.land.lamps.tint(cloth,i/(unitMaterials.length-1))
+      this.reel=new Reel()
       this.volley=new Volley()
       this.scene.add(this.volley)
       this.director=new Panorama(this,this.options)
@@ -254,6 +258,8 @@ export class View {
     this.heroes.zelimkhan.reset()
     this.allies=[]
     this.fx=[]
+    this.reel?.clear()
+    this.volley?.scorches.clear()
     if(!changed)this.resize()
     this.reset()
   }
@@ -454,27 +460,41 @@ export class View {
 
   event(name,data) {
     const b=this.b
+    if(name==='wave'||name==='lose')this.reel?.clear()
+    if(name==='clear'||name==='win')this.reel?.finish(b.time)
     if(name==='skill') this.time=null
     if(name==='assist') {
       const {origin,target}=data
+      const at=this.painted?atTick(target,this.models):target
+      const height=this.targetY(target,at)
       if(origin.kind!=='zelimkhan' || !origin.speed) {
         // Combat turns the hero before the next animation frame.
         const model=this.placeHero()
         const {x,y,z,weapon}=model.fire
-          ? model.fire(b.time,new T.Vector3(target.x,this.targetY(target),target.z),origin.speed)
+          ? model.fire(b.time,new T.Vector3(at.x,height,at.z),origin.speed)
           : model.attack(b.time,dist(origin,target),b.hero.support>0)
         data.weapon=weapon
-        this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time})
+        const yaw=Math.atan2(at.x-x,at.z-z)
+        const pitch=Math.atan2(height-y,Math.hypot(at.x-x,at.z-z))
+        this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time,yaw,pitch,weapon,sound:data})
       }
+      // Damage is immediate. Remember this bearing even if the hero
+      // starts moving before the replay is opened.
+      const shooter={x:origin.x,z:origin.z}
+      this.fx.push({type:'impact',kind:'hero',x:at.x,y:height,z:at.z,t:b.time,
+        target,yaw:at.yaw,shooter,sound:data})
+      return
     }
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
+      model.road=b.roads[data.path]
       model.pose={}
       model.root.scale.setScalar(1.09)
       this.models.set(data,model)
     }
     if(['build','upgrade','sell'].includes(name)) {
       if(this.area)this.area.visible=false
+      this.reel?.clear()
       this.time=null
       this.renderer.shadowMap.needsUpdate=true
       this.sites?.sync?.(b.pads)
@@ -483,7 +503,7 @@ export class View {
       const dust={type:'dust',id:data.id,x:data.x,z:data.z,y:.3,t:b.time,action:name}
       this.fx=this.fx.filter(fx=>fx.type!=='dust'||fx.id!==data.id)
       if(data.tower){
-        const model=createTower(data.tower.kind,data.tower.level===1,data.id)
+        const model=createTower(data.tower.kind,data.tower.level===1,data.id,standard(b,data))
         if(this.painted)model.setPainted(true)
         model.root.position.set(data.x,.259,data.z)
         model.startConstruction(b.time,data.tower.shots)
@@ -499,26 +519,46 @@ export class View {
         text:name==='leak'?'−'+units[data.kind].damage:'+'+units[data.kind].gold, bad:name==='leak'})
     }
     if(name==='fire'){
-      const {pad,tower,target}=data, model=this.buildings[pad.id]
+      const {pad,tower,target}=data,model=this.buildings[pad.id]
+      const {pitch=0,yaw}=this.painted?train(model,b,pad,b.time,target,this.models):tower
       const rifle=tower.kind==='rifle'
-      const aim=rifle ? new T.Vector3(target.x,this.targetY(target),target.z) : null
-      model.animate(b.time,tower.yaw,1,tower.shots,aim)
-      // Both riflemen fire one volley. Arrows and cannonballs have a single launch point.
-      for(const {muzzle} of rifle ? model.crew : [model]){
+      const at=rifle&&this.painted?atTick(target,this.models):target
+      const aim=rifle?new T.Vector3(at.x,this.targetY(target,at),at.z):null
+      model.animate(b.time,yaw,1,tower.shots,aim,pitch)
+      data.pitch=pitch
+      if(this.painted&&!rifle)data.flag=model.banner.getWorldPosition(new T.Vector3())
+      // Each rifle makes smoke in its own direction. Only one flash
+      // carries the actual shot so a replay cannot double the salvo.
+      for(const {muzzle} of rifle?model.crew:[model]){
         const p=muzzle.getWorldPosition(new T.Vector3())
-        data.from??=p
-        this.fx.push({type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind})
+        const f={type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind,yaw}
+        if(rifle){
+          const axis=muzzle.getWorldDirection(v)
+          f.yaw=Math.atan2(axis.x,axis.z)
+          f.pitch=Math.asin(clamp(axis.y,-1,1))
+        }
+        if(!data.from){
+          data.from=p
+          f.shot=data
+        }
+        this.fx.push(f)
       }
     }
-    if(name==='impact'||name==='assist'){
+    if(name==='impact'&&this.painted){
+      const hit=strike(this,data)
+      this.fx.push(hit)
+      if(data.splash)this.volley.scorches.add(hit)
+      return hit
+    }
+    if(name==='impact'){
       const {x,z}=data.target
       const kind=data.tower?.kind??'hero'
       this.fx.push({type:data.splash?'blast':'impact',kind,range:data.splash,x,y:this.targetY(data.target),z,t:b.time})
     }
   }
 
-  targetY({x,z,kind}) {
-    return this.land.groundY(x,z)+(units[kind].horse?1.18:.63)
+  targetY(person,{x,z}=person) {
+    return this.land.groundY(x,z)+(units[person.kind].horse?1.18:.63)
   }
 
   position(person) {
@@ -526,9 +566,31 @@ export class View {
     return this.models.get(person)?.root.position ?? person
   }
 
+  hoof(person,scale,speed,time,along,across,age){
+    const t=time-age
+    const {lane,turn,drift,lead}=this.models.get(person)
+    const forward=along*cos(turn)-across*sin(turn)
+    const side=along*sin(turn)+across*cos(turn)
+    const s=person.progress+lead+speed*(t-this.b.time)+forward*scale
+    const {path}=person
+    const surface=footing(this.land,path,s)
+    const {x,z,yaw}=this.b.roads[path].at(s,lane-age*drift+side*scale)
+    const y=this.land.groundY(x,z)
+    this.fx.push({type:'hoof',x,y,z,t,yaw,surface,speed})
+    if(surface==='wood')this.land.crossing?.hoof(s)
+    const pan=v.set(x,y,z).project(this.camera).x
+    this.options.hoof?.(surface,clamp(pan,-1,1))
+  }
+
   animate(time){
     const {b}=this
     const dt=time-b.time
+    if(this.painted&&this.time!=null&&!b.paused&&!this.director.active){
+      for(const f of this.fx)if(f.arrow){
+        const {end,air,flat}=f.arrow
+        if(this.time<f.t+air&&time>=f.t+air)this.options.landing?.(flat?'skitter':'land',end.x/21)
+      }
+    }
     this.land.stream(time)
     const yardMoved=this.land.yard?.(time)
     const bend=this.land.crossing?.update(b,time)
@@ -540,12 +602,17 @@ export class View {
       const model=this.placeHero(dt)
       model.animate(time,person.speed,max(0,1-(time-person.lastAction)/.3))
     }
+    if(this.painted)makeRoom(b.enemies,this.models,this.time==null?0:max(0,time-this.time),b.hero)
+    let constructing=false
     for(const pad of b.pads) {
       const t=pad.tower
       if(!t) continue
       const model=this.buildings[pad.id]
-      if(model.animate(time,t.yaw,max(0,1-(time-t.lastShot)/.45),t.shots)) this.renderer.shadowMap.needsUpdate=true
-      else if(!model.meshes && t.kind!=='archer') {
+      const aim=this.painted?train(model,b,pad,time,null,this.models):t
+      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,null,aim.pitch)){
+        constructing=true
+        this.renderer.shadowMap.needsUpdate=true
+      }else if(!model.meshes && t.kind!=='archer') {
         // Only batch the finished geometry. Archers keep their mirrored bowstrings.
         this.actors.remove(model.root)
         model.meshes=[]
@@ -560,23 +627,25 @@ export class View {
         continue
       }
       const speed=units[e.kind].speed*e.pace
-      const {x,z,yaw}=dt>0 && m.fell===undefined
-        ? b.roads[e.path].at(e.progress+speed*dt,e.offset,m.pose) : e
+      const advance=dt>0&&m.fell===undefined?speed*dt:0
+      const lane=this.painted?m.lane??e.offset:e.offset
+      const lead=this.painted?m.lead??0:0
+      const {x,z,yaw}=advance||lane!==e.offset||lead
+        ? m.road.at(e.progress+advance+lead,lane,m.pose) : e
       m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
-      m.root.rotation.y=yaw
-      const hoof=m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
-      if(hoof!==undefined && this.painted && b.index>0 && !this.director.active && !b.paused){
-        const span=this.land.bridges[e.path]
-        const s=e.progress+speed*dt+hoof*m.root.scale.x
-        const sound=s>=span.from&&s<=span.to?span.material:'earth'
-        if(sound==='wood')this.land.crossing?.hoof(s)
-        const pan=v.set(x,.16,z).project(this.camera).x
-        this.options.hoof?.(sound,clamp(pan,-1,1))
-      }
+      m.root.rotation.y=yaw+(this.painted?m.turn??0:0)
+      const mounted=units[e.kind].horse&&m.fell===undefined
+      const pace=this.painted?m.step??speed:speed
+      const contact=mounted&&this.painted&&!this.director.active&&!b.paused
+        ? (along,across,age)=>this.hoof(e,m.root.scale.x,pace,time,along,across,age)
+        : null
+      m.animate(time,pace,max(0,1-(time-e.hit)/.19),min(1,death*1.52),contact)
       this.instances.collect(m)
     }
     this.instances.flush(this.land.lamps?.palette)
     this.time=time
+    this.constructing=constructing
+    if(!constructing)this.reel?.record(this,time)
   }
 
   markHero(target){
@@ -639,11 +708,13 @@ export class View {
       this.area.show(this,coverage)
     }else if(this.area)this.area.visible=false
     if(this.b.hero)this.markHero(destination)
-    this.volley?.update(this,time)
-    this.director?.light(time)
+    const stage=this.director?.replay??this
+    const clock=stage===this?time:stage.clock
+    this.volley?.update(stage,clock)
+    this.director?.light(clock)
     const active=this.director?.camera || this.camera
     const close=this.painted&&((this.director.active&&this.director.closeup)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
-    if(this.allies[0]?.equipment?.(close))this.renderer.shadowMap.needsUpdate=true
+    if(stage===this&&this.allies[0]?.equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)
     if(this.film)this.film.render(active)
     else this.renderer.render(this.scene,active)

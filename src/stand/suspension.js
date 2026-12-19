@@ -32,10 +32,17 @@ export function suspension(timber,detail,deck,span,path){
     }
   }
   const ranges=[range(timber,deck.boards,deck.endBoards),range(detail,deck.ropes,deck.endRopes)]
-  let drop=0,speed=0,game,last
+  let drop=0,speed=0,game,last,shown=0
+  function display(value=drop){
+    if(value===shown)return
+    shown=value
+    for(const deform of ranges)deform(value)
+  }
   return {
     influence:load,
-    height(x,z){return .15-drop*load(x,z)},
+    get drop(){return drop},
+    display,
+    height(x,z){return .15-shown*load(x,z)},
     hoof(s){speed+=.47*bend((s-span.from)/(span.to-span.from))},
     update(b,time){
       if(game===b&&time===last)return false
@@ -61,7 +68,7 @@ export function suspension(timber,detail,deck,span,path){
       last=time
       if(next===drop)return false
       drop=next
-      for(const deform of ranges)deform(drop)
+      display()
       return true
     },
   }

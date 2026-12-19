@@ -199,6 +199,37 @@ export function createVillager() {
   return { root, animate };
 }
 
+// The left forearm carries the shield. The musket stays in the right hand.
+// The raised boss at local +Z is also the arrow's contact point.
+function guardArm(body) {
+  part(body,'guard-arm',[-.17,.239,0],p => {
+    p.link(0x194336,[0,.018,0],[-.059,-.141,-.014],.063,.052);
+    p.link(0x194336,[-.059,-.141,-.014],[-.054,-.109,.112],.053,.046);
+    p.link(red,[-.054,-.109,.104],[-.049,-.088,.143],.052);
+    p.oval(skin,[-.049,-.079,.163],[.041,.051,.041]);
+  });
+  const shield = part(body,'buckler',[-.268,.181,.216],p => {
+    const disk = (c,a,b,r,s) => p.link(c,[0,0,a],[0,0,b],r,s,16);
+    p.link(boot,[0,-.114,-.065],[0,.114,-.065],.018);
+    for(const s of [-1,1]) p.link(boot,[0,s*.105,-.069],[0,s*.105,0],.024);
+    disk(leather,-.027,-.004,.243,.254);
+    disk(0xb68947,-.004,.016,.255,.249);
+    disk(0xf8cf79,.016,.025,.249,.229);
+    disk(0x234046,.025,.038,.227,.157);
+    disk(0x305559,.038,.042,.157,.112);
+    disk(0xc69b54,.042,.052,.09,.078);
+    disk(0x596573,.052,.082,.073,.055);
+    disk(steel,.082,.093,.055,.03);
+    for(let i=0;i<8;i++){
+      const a=i*tau/8, x=Math.sin(a), y=Math.cos(a);
+      if(i%2===0) p.link(0xefbd65,[x*.077,y*.077,.046],[x*.187,y*.187,.04],.029,.001,4);
+      p.oval(0xf7cb7f,[x*.211,y*.211,.03],[.012,.012,.008]);
+    }
+  });
+  shield.rotation.order = 'YXZ';
+  return shield;
+}
+
 function infantry(parent, kind) {
   const guard = kind === 'guard';
   if (guard) parent.scale.set(1.13,1.055,1.13);
@@ -213,7 +244,8 @@ function infantry(parent, kind) {
     p.link(steel,[.196,.723,-.029],[.196,.917,-.083],.018,.001,4);
   });
   const cap = part(body,kind+'-head',[0,.311,.007], p => head(p,kind));
-  const arm = part(body,'infantry-arm',[-.17,.239,0],p => {
+  const shield = guard && guardArm(body);
+  const arm = !guard && part(body,'infantry-arm',[-.17,.239,0],p => {
     p.link(0x194336,[0,.018,0],[-.036,-.151,0],.062,.056);
     p.link(0x194336,[-.036,-.151,0],[-.03,-.264,.062],.054,.045);
     p.link(red,[-.03,-.247,.054],[-.03,-.281,.073],.049);
@@ -238,7 +270,10 @@ function infantry(parent, kind) {
     body.position.y = y;
     body.rotation.set(.115*movement - hit*.28, wave*.12, wave*.042 + death*.35);
     cap.rotation.y = Math.sin(phase*.5)*.11;
-    arm.rotation.x = wave*.68*movement + death*1.4;
+    if (shield) {
+      shield.rotation.set(-.46-.042*wave+.15*hit,-.87+.09*wave,-.14*wave);
+      shield.position.z = .216-.052*hit;
+    } else arm.rotation.x = wave*.68*movement + death*1.4;
     for (const {s, thigh, calf, foot} of legs) {
       thigh.position.y = y;
       const swing = Math.max(0,s*Math.cos(phase))*movement;
@@ -334,7 +369,7 @@ function cavalry(parent, kind) {
     p.taper(gold,[0,-.592,0],.337,.331,.031,.189,8);
     p.link(red,[-.124,0,0],[.124,0,0],.062);
   });
-  return (phase, movement, hit, death, advance) => {
+  return (phase, movement, hit, death, advance, contact) => {
     const nod = Math.sin(phase), bounce = .041*nod*movement - .22*death;
     horse.position.y = .72 + bounce;
     neck.rotation.x = .106*nod*movement - .26*hit + .57*death;
@@ -348,9 +383,12 @@ function cavalry(parent, kind) {
     for (const {front,side,upper,lower} of legs) {
       // Stagger the pairs so the hind legs push off before the forelegs land.
       const t = (phase/tau + (front ? .48 : 0) + (side < 0 ? .127 : 0)) % 1;
-      // At wrap-around this foot has just come down. Return its position
-      // along the road so the sound changes on the first plank or stone.
-      if ((t+1e-8)%1 < advance && !death) landing = (front ? .39 : -.39) + .381*movement;
+      // At wrap-around this foot has just come down. A slow frame can
+      // span two landings. Keep both and their sub-frame contact times.
+      if ((t+1e-8)%1 < advance && !death) {
+        landing = (front ? .39 : -.39) + .381*movement;
+        contact?.(landing,side*.136,(t+1e-8)%1);
+      }
       const reach = .381*movement*Math.cos(t*tau);
       const lift = .224*movement*Math.max(0,-Math.sin(t*tau));
       upper.position.y = .697 + bounce;
@@ -367,13 +405,14 @@ export function createUnit(kind, seed = 0) {
   const meshes = [];
   root.traverse(m => { if (m.isMesh) meshes.push(m); });
   let phase = (seed * 2.4) % tau, lastTime, lastColor = 0;
-  function animate(time, speed, hit = 0, death = 0) {
+  function animate(time, speed, hit = 0, death = 0, contact) {
     const dt = lastTime === undefined ? 0 : Math.max(0,time-lastTime);
     lastTime = time;
     const strideLength = mounted ? 2.39 : .782;
     phase = (phase + dt * tau * speed / strideLength) % tau;
     const amount = Math.min(1, speed / (mounted ? 1.25 : .69)) * (1 - death);
-    const landing = move(phase, amount, hit, death, dt*speed/strideLength);
+    const landing = move(phase, amount, hit, death, dt*speed/strideLength,
+      contact && ((along,across,t) => contact(along,across,t*strideLength/speed)));
     body.rotation.z = (seed % 2 ? 1 : -1) * (death * 1.56 + hit * .087);
     body.position.y = death * (mounted ? .239 : .142);
     const color = Math.round(hit * 6);
@@ -385,7 +424,8 @@ export function createUnit(kind, seed = 0) {
   }
   animate(0,0);
   lastTime = undefined;
-  return {root, meshes, animate};
+  const shield = kind === 'guard' ? meshes.find(m=>m.name==='buckler') : null;
+  return {root, meshes, animate, shield};
 }
 
 // The pistol and hand share a pivot through recoil.
@@ -578,7 +618,7 @@ export function createDefender(kind, seed = 0) {
   });
   const muzzle = group(arms,archer ? .075 : .105,.122,archer ? .49 : .91);
   let pitch = 0, heading;
-  function animate(time, recoil = 0, target) {
+  function animate(time, recoil = 0, target, elevation = 0) {
     const breath = Math.sin(time*2.7 + seed*4);
     if (kind === 'rifle') {
       // Aim from this defender's spot on the deck. Recoil starts after the muzzle flash.
@@ -599,7 +639,7 @@ export function createDefender(kind, seed = 0) {
     }
     soldier.rotation.x = .015*breath - recoil*(gunner ? .28 : .13);
     cap.rotation.y = .036*breath + (archer ? .151 : 0);
-    arms.rotation.x = recoil*(gunner ? -1.11 : -.06);
+    arms.rotation.x = recoil*(gunner ? -1.11 : -.06) - (archer ? elevation : 0);
     if (archer) {
       string.scale.z = 1 - 1.86*recoil**3;
       draw.rotation.y = .59*recoil;

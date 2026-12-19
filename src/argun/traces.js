@@ -18,6 +18,7 @@ export class Snowprints {
   }
   clear(){
     this.game=null
+    this.reviewAt=undefined
     this.walkers=new WeakMap()
     this.marks.length=0
     this.pixels.fill(0)
@@ -64,6 +65,18 @@ export class Snowprints {
       this.pixels[index]=max(this.pixels[index],255*depth*weight)
     }
   }
+  paint(now){
+    this.pixels.fill(0)
+    for(const mark of this.marks)if(mark.time<=now)this.stamp(mark,now)
+    this.map.needsUpdate=true
+  }
+  // Seeking must never reset the live stride accumulators, or draw
+  // footprints before a soldier has walked over that patch of snow.
+  review(now){
+    if(!this.game||now===this.reviewAt)return
+    this.reviewAt=now
+    this.paint(now)
+  }
   update(view,now){
     if(this.game!==view.b||now<this.last) {
       this.clear()
@@ -71,20 +84,28 @@ export class Snowprints {
       this.lastPaint=-1
       this.last=undefined
     }
-    if(this.last===now)return
+    if(this.reviewAt!==undefined){
+      this.reviewAt=undefined
+      this.paint(this.lastPaint)
+    }
+    const previous=this.last
+    if(previous===now)return
     this.last=now
     const old=this.marks.length
     if(view.b.hero)this.track(view.b.hero,view.allies[0].root.position,now,true)
     for(const [person,model] of view.models){
-      if(model.fell===undefined)this.track(person,model.root.position,now)
+      if(model.fell!==undefined||view.fx&&units[person.kind]?.horse)continue
+      this.track(person,model.root.position,now)
+    }
+    // One hoof contact drives the sound, snow spray and the print.
+    if(view.fx)for(const f of view.fx)if(f.type==='hoof'&&f.t>previous&&f.t<=now){
+      this.marks.push({x:f.x,z:f.z,time:f.t,dx:Math.sin(f.yaw),dz:Math.cos(f.yaw),hoof:true,size:.86})
     }
     if(!this.marks.length || now-this.lastPaint<.08 || (now-this.lastPaint<.2 && this.marks.length===old))return
     const remove=max(0,this.marks.length-384)
     if(remove)this.marks.splice(0,remove)
     while(this.marks.length&&now-this.marks[0].time>lifetime)this.marks.shift()
-    this.pixels.fill(0)
-    for(const mark of this.marks)this.stamp(mark,now)
-    this.map.needsUpdate=true
+    this.paint(now)
     this.lastPaint=now
   }
 }
@@ -100,3 +121,51 @@ export const printMask=/*glsl*/`
     return light*(vec3(1.)-depth*vec3(.62,.54,.39))*(1.+.281*rim);
   }
 `
+
+// Soot belongs to the road material. It follows the sag of a rope bridge
+// without hovering above the boards, covering boots or crossing the river.
+const burnTime=5.8
+export class Scorches {
+  marks={value:Array.from({length:8},()=>new T.Vector4())}
+  count={value:0}
+  history=[]
+  add({x,z,range,t}){
+    const slot=this.history.length<24?new T.Vector4():this.history.pop()
+    this.history.unshift(slot.set(x,z,1/(.61*range),t))
+  }
+  clear(){
+    this.count.value=this.history.length=0
+  }
+  update(time){
+    // Retain a little extra history for a rewind through a full battery.
+    const marks=this.marks.value
+    let n=0
+    for(const mark of this.history){
+      if(mark.w>time)continue
+      if(time-mark.w>=burnTime||n===marks.length)break
+      marks[n++].copy(mark)
+    }
+    this.count.value=n
+  }
+  shade(shader,name){
+    if(name!=='track'&&name!=='timber'&&name!=='arch')return
+    shader.uniforms.burns=this.marks
+    shader.uniforms.burnCount=this.count
+    shader.fragmentShader=`uniform int burnCount;uniform vec4 burns[${this.marks.value.length}];\n`+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        if(burnCount>0){
+          float imprintStrength=0.;
+          vec3 grain0=texture2D(flecks,place.xz*.37).rgb-.5;
+          for(int i=0;i<burnCount;i++){
+            float age=seconds-burns[i].w;
+            vec2 d=(place.xz-burns[i].xy)*burns[i].z;
+            float radius=dot(d,d)+.47*grain0.r+.283*grain0.g+.113*grain0.b;
+            float edge=1.-smoothstep(.064,.75,radius);
+            float strength=smoothstep(.0,.13,age)*(1.-smoothstep(1.42,${burnTime},age));
+            imprintStrength=max(imprintStrength,edge*strength);
+          }
+          if(place.y<.24&&place.y>-.025)outgoingLight*=vec3(1.)-vec3(.69,.748,.746)*imprintStrength;
+        }
+        #include <opaque_fragment>`)
+  }
+}

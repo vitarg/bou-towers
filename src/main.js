@@ -24,6 +24,11 @@ const audio=new GameAudio()
 const graphics={
   weather:0,
   hoof(material,pan){ audio.play('hoof-'+material,pan) },
+  landing(name,pan){ audio.play(name,pan) },
+  replaySound(f,pan,level){
+    if(f)audio.action(f,pan,f.shot,level)
+    else audio.stopReplay()
+  },
   classic:loadNumber('classic')===1,
   look:loadNumber('look'),
   saveLook(index,low){
@@ -208,8 +213,9 @@ function load(index,opening,menu=false) {
 }
 
 function onBattle(event,data) {
-  view.event(event,data)
+  const effect=view.event(event,data)
   if(event==='fire') audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
+  else if(event==='impact'&&effect) audio.action(effect,data.target.x/21,data)
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21,data)
   else if(event==='assist') {
     if(data.weapon) audio.play(data.weapon,data.origin.x/21,data)
@@ -328,10 +334,14 @@ function clickAction(id) {
   switch(id) {
     case 'home': home(true);break
     case 'panorama':
+    case 'replay':
       if(!view.director || battle.ended)return
+      if(!view.director.open(false,null,id==='replay')){
+        notify(t('Дождитесь отряда на дороге', 'Wait for troops to reach the road'))
+        return
+      }
       resetInput()
       clear()
-      view.director.open()
       syncPause()
       break
     case 'heroes': modal('heroes');return
@@ -469,6 +479,7 @@ function controls() {
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
     lost=true
+    if(view.director?.replay)view.director.gallery.cruise(view.director.replay.time)
     resetInput()
     if(battle.state==='active')battle.paused=true
     audio.setPaused(true)
@@ -584,7 +595,7 @@ function controls() {
       e.preventDefault()
       return
     }
-    const key={KeyC:'panorama',Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
+    const key={KeyC:'panorama',KeyV:'replay',Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
     if(key && (battle.hero || !['skill','aim','findHero'].includes(key))) {
       e.preventDefault()
       if(!e.repeat) clickAction(key)
@@ -639,8 +650,8 @@ function frame(now) {
     if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length
-      // On the two-lane maps the horses trigger individual strikes as their feet land.
-      audio.setBattle(battle.enemies.length-n,view.painted&&battle.index>0?0:n)
+      // In the painted landscapes the same hoof contact produces dust and sound.
+      audio.setBattle(battle.enemies.length-n,view.painted?0:n)
       nextAudio=battle.time+.25
     }
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.

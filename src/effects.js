@@ -204,7 +204,7 @@ function battleFx(view) {
   for(const fx of view.fx) {
     const age=(t-fx.t)*(fx.action==='sell'?2:1)
     // Argun has already drawn the smoke and projectiles in 3D and culled expired events.
-    if(view.painted && fx.type!=='text') continue
+    if(fx.type==='hoof'||(view.painted && fx.type!=='text')) continue
     // Drop effects as soon as the last visible layer fades.
     if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
     if(fx.type==='impact' && age>=.22) continue

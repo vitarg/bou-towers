@@ -197,8 +197,8 @@ const printing=common+/*glsl*/`
     return acc/total;
   }
 
+  ${afterglow}
   #ifdef LAST_STAND
-    ${afterglow}
     ${etching}
   #endif
   ${illustration}
@@ -254,7 +254,6 @@ const printing=common+/*glsl*/`
       ${clearing}
     #elif defined(LAST_STAND)
       ${snowline}
-      color=reflectedFire(world,color,dusk);
     #else
     float lightwell=smoothstep(1.43,8.35,-world.z)*smoothstep(6.6,14.4,-world.x);
     float amber=dawn*clearing*lightwell*(1.-smoothstep(12.,18.,-world.z))*(.5+.5*fringe);
@@ -264,6 +263,7 @@ const printing=common+/*glsl*/`
     float blue=(1.-smoothstep(2.2,7.3,abs(world.x+9.)))*hollow;
     color=mix(color,vec3(.17,.359,.458),clearing*blue*(1.-dusk)*.214);
     #endif
+    if(shotCount>0)color=reflectedFire(world,color,dusk);
     vec2 q=uv0-.5;
     float v=smoothstep(.123,.512,dot(q,q));
     color*=1.-.47*v;
@@ -316,10 +316,9 @@ export class Film {
       axis:{value:new T.Vector2()},planes:{value:new T.Vector2()},
       economy:{value:0},pigment:{value:0},portrait:{value:0},focus:{value:40},
       pixels:{value:1},phase:{value:0},airPulse:{value:0},
+      shots:{value:Array.from({length:lamps},()=>new T.Vector4())},shotCount:{value:0},
     }
     if(view.land.signals){
-      uniforms.shots={value:Array.from({length:lamps},()=>new T.Vector4())}
-      uniforms.shotCount={value:0}
       this.outline=new Silhouettes(uniforms,view.b.pads)
     }
     const defines=view.b.index===1?{TWIN_PASSES:1}:view.b.index===2?{LAST_STAND:1}:{}

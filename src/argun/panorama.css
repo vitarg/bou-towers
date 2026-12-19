@@ -83,8 +83,10 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #vista.celebrate .title {font-size:min(8vw,14vh)}
 #vista.celebrate .wordmark {animation:welcome 1.8s ease-out both}
 #vista.celebrate.stand .wordmark{animation-duration:3.26s}
-#vista.celebrate :is(.shots,.timeofday,.select){display:none}
-#vista.celebrate.stand.landed .wordmark{animation:none}
+#vista.celebrate:not(.review) :is(.shots,.timeofday,.select){display:none}
+#vista.celebrate.landed .wordmark{animation:none}
+#vista.celebrate:not(.photo) :is(#enter,#replay){display:inline-flex;vertical-align:middle}
+#vista.celebrate:not(.photo) #replay{margin-left:7px}
 #vista .controls #tour{width:auto;padding:0 1.12em;color:#ffefcf}
 #vista .controls #tour .i{width:1em}
 #vista .timeline{
@@ -119,11 +121,11 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   #vista .wordmark{top:auto;bottom:max(22%,calc(var(--base-safe) + var(--control) + 70px));transform:none}
   #vista .title{font-size:min(17vw,12vh);margin:2vh 0 3.5vh}
   #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
-  #vista .shots{bottom:calc(var(--base-safe) + 56px)}
+  #vista .shots{bottom:calc(var(--base-safe) + max(56px,var(--control) + 12px))}
   #vista .timeofday button{padding:0 2.5vw}
   #vista.opening.stand .title{font-size:min(14.55vw,10vh)}
   #vista.celebrate .title {font-size:min(16vw,11vh)}
-  #vista.celebrate .wordmark {bottom:12%}
+  #vista.celebrate:not(.photo) .wordmark {bottom:12%}
 }
 @media (max-width:680px){
   #vista{--type:clamp(11px,3.16vw,13px);--s:clamp(12px,4.6vw,22px)}
@@ -186,4 +188,33 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 @media(prefers-reduced-motion:reduce){
   #arrival{transition:none}
   #arrival:not(.ready) .rising{animation:none}
+}
+
+/* Replay uses the same transport as the victory flight. Leave the light
+   controls available while studying a single frame of an attack. */
+#vista.photo .wordmark{display:flex;gap:8px;align-items:flex-start}
+#vista #replay{
+  background:var(--shade);border:1px solid var(--key);height:var(--control);
+  font-size:var(--type);font-weight:750;color:#ffe4ae;border-radius:26px;padding:0 1.15em;
+}
+#vista #replay:hover{border-color:#ffe0a0;background-color:#102d32}
+#vista #replay .i{width:1.26em}
+#vista.review .shots{display:none}
+#vista.review .timeline{left:auto}
+#vista.review .timeline span{font-size:var(--type);font-weight:750}
+#vista.review .timeline time{min-width:3.64em;white-space:nowrap}
+@media (max-width:980px),(max-aspect-ratio:1/1){
+  #vista.review .timeline{left:var(--start-safe)}
+  #vista.review .timeofday{
+    left:50%;right:auto;transform:translateX(-50%);
+    bottom:calc(var(--base-safe) + var(--control) + 10px)
+  }
+}
+@media (max-width:490px),(min-width:681px) and (max-width:780px){
+  #vista.photo .wordmark{flex-direction:column}
+  #vista #replay{padding:0 .88em}
+}
+@media (max-height:430px) and (min-width:520px){
+  #vista.review .timeline{left:auto;width:47%;gap:5px}
+  #vista.review .timeofday{bottom:var(--base-safe);left:var(--start-safe);transform:none}
 }

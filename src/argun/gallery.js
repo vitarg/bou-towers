@@ -61,7 +61,11 @@ export class Gallery {
       this.dismiss()
       if(id==='enter')director.play()
       if(id==='tour')director.tour(true)
-      if(id==='returnHome')director.tour(false)
+      if(id==='replay')director.review(true)
+      if(id==='returnPhoto'||id==='returnHome'){
+        if(director.replay)director.review(false)
+        else director.tour(false)
+      }
       if(id==='cruise')this.cruise()
       if(id==='snap')director.requestStill()
       if(id==='clean')this.toggleMenu()
@@ -123,6 +127,7 @@ export class Gallery {
         <div class="province"><span></span>${province} &nbsp;·&nbsp; ${d.view.b.map.year}</div>
         <div class="title">${title}</div>
         <button id="enter">${icon(first||won?'start':'close')}${enter}</button>
+        ${d.clip?`<button id="replay" title="${t('Посмотреть атаку в замедлении · V','Watch the attack in slow motion · V')}">${icon('redo')}${t('Повтор','Replay')}</button>`:''}
       </div>
       <div class="controls">
         ${selector('look',t('Стиль','Style'),looks())}
@@ -138,11 +143,12 @@ export class Gallery {
         <button data-zoom="0" aria-label="${t('Вся карта','Fit map')}">${icon('home')}</button>
         <button data-zoom="-1" aria-label="${t('Отдалить','Zoom out')}">${icon('less')}</button>
       </div>
-      ${won&&stand?`<div class="timeline" hidden>
+      ${d.clip||won&&stand?`<div class="timeline" hidden>
         <button id="cruise"></button>
-        <input type="range" min="0" max="${tourLength}" step="0.1" value="0" aria-label="${t('Момент полёта','Flight position')}">
+        <span hidden>¼×</span>
+        <input type="range" min="0" value="0">
         <time></time>
-        ${button('returnHome','close',t('Вернуться к аулу','Return to the village'))}
+        ${won?button('returnHome','close',t('Вернуться к аулу','Return to the village')):button('returnPhoto','close',t('Вернуться к фото','Return to photo'))}
       </div>`:''}
       <output hidden role="status"></output>`
     this.timeline=el.querySelector('.timeline')
@@ -165,42 +171,66 @@ export class Gallery {
     }
     el.querySelector('.shots div').textContent=shotNames()[d.composition]
     el.classList.toggle('field',d.adjustable)
-    this.gestures.view=d.closeup?d.portrait:d.view
+    el.querySelector('[data-zoom="0"]').setAttribute('aria-label',d.closeup?t('Вернуть ракурс','Reset camera'):t('Вся карта','Fit map'))
+    this.gestures.view=d.action??(d.closeup?d.portrait:d.view)
     this.gestures.reset()
   }
+  review(open){
+    this.el.classList.toggle('review',open)
+    this.refresh()
+    this.transport(open,'#replay')
+  }
   tour(open){
-    this.el.classList.toggle('photo',open)
-    this.el.classList.add('landed')
-    this.timeline.hidden=!open
-    this.el.querySelector('#tour').hidden=open
-    if(open)this.showTime(0)
-    if(!this.el.classList.contains('clean')){
-      this.el.querySelector(open?'#cruise':'#tour').focus({preventScroll:true})
+    this.transport(open,'#tour')
+  }
+  transport(open,back){
+    const {el,timeline,scrub,d}=this
+    if(d.onResults){
+      el.classList.toggle('photo',open)
+      el.classList.add('landed')
     }
+    timeline.hidden=!open
+    for(const button of el.querySelectorAll('#tour,#replay'))button.hidden=open
+    if(open){
+      const r=d.replay
+      timeline.querySelector('span').hidden=!r
+      scrub.max=r?r.duration:tourLength
+      scrub.step=r?.01:.1
+      scrub.setAttribute('aria-label',r?t('Момент боя','Battle position'):t('Момент полёта','Flight position'))
+      this.clock.textContent=''
+      this.showTime(0)
+    }
+    if(!el.classList.contains('clean'))el.querySelector(open?'#cruise':back).focus({preventScroll:true})
   }
   cruise(time){
-    const flight=this.d.flight
-    if(!flight)return
+    const clip=this.d.replay??this.d.flight
+    if(!clip)return
+    const end=clip.duration??tourLength
     if(time!==undefined){
-      flight.time=Math.max(0,Math.min(time,tourLength))
-      flight.paused=true
+      clip.time=Math.max(0,Math.min(time,end))
+      clip.paused=true
     }else{
-      flight.paused=!flight.paused
-      if(!flight.paused&&flight.time>=tourLength)flight.time=0
+      clip.paused=!clip.paused
+      if(!clip.paused&&clip.time>=end)clip.time=0
     }
-    this.showTime(flight.time)
+    if(this.d.replay&&clip.paused)this.d.view.options.replaySound?.()
+    this.showTime(clip.time)
     this.d.repaint=true
   }
   showTime(seconds){
-    const value=String(Math.round(seconds*10)/10)
-    if(this.scrub.value!==value)this.scrub.value=value
-    const stamp='0:'+String(Math.floor(seconds)).padStart(2,'0')
+    const replay=this.d.replay
+    const value=replay?seconds.toFixed(2):String(Math.round(seconds*10)/10)
+    if(this.scrub.valueAsNumber!==Number(value))this.scrub.value=value
+    const stamp=replay?value.replace('.',t(',','.'))+t(' с',' s'):'0:'+String(Math.floor(seconds)).padStart(2,'0')
     if(this.clock.textContent!==stamp){
       this.clock.textContent=stamp
-      this.scrub.setAttribute('aria-valuetext',stamp+' / 0:'+tourLength)
+      const end=replay?replay.duration.toFixed(2).replace('.',t(',','.'))+t(' с',' s'):'0:'+tourLength
+      this.scrub.setAttribute('aria-valuetext',stamp+t(' из ',' of ')+end)
     }
-    const paused=this.d.flight.paused, button=this.timeline.querySelector('#cruise')
-    const label=paused?t('Продолжить полёт','Continue flight'):t('Остановить камеру','Pause flight')
+    const paused=(replay??this.d.flight).paused, button=this.timeline.querySelector('#cruise')
+    const label=replay
+      ?paused?t('Смотреть повтор','Play replay'):t('Остановить повтор','Pause replay')
+      :paused?t('Продолжить полёт','Continue flight'):t('Остановить камеру','Pause flight')
     if(button.title!==label){
       button.innerHTML=icon(paused?'start':'pause')
       button.setAttribute('aria-label',label)
@@ -251,14 +281,17 @@ export class Gallery {
     if(code==='Escape'){
       if(this.dismiss())return
       if(this.el.classList.contains('clean'))this.toggleMenu()
+      else if(this.d.replay)this.d.review(false)
       else if(this.d.flight)this.d.tour(false)
       else this.d.play()
-    }else if(this.d.flight&&code==='Space'&&target.tagName!=='BUTTON')this.cruise()
-    else if(this.d.flight&&['ArrowLeft','ArrowRight'].includes(code)){
+    }else if((this.d.replay||this.d.flight)&&code==='Space'&&target.tagName!=='BUTTON')this.cruise()
+    else if((this.d.replay||this.d.flight)&&['ArrowLeft','ArrowRight'].includes(code)){
       if(target===this.scrub)return
-      this.cruise(this.d.flight.time+(code==='ArrowRight'?1:-1))
+      const step=this.d.replay?.04:1
+      this.cruise((this.d.replay??this.d.flight).time+(code==='ArrowRight'?step:-step))
     }else if((code==='Space'||code==='Enter')&&target===document.body)this.d.play()
     else if(code==='ArrowLeft'||code==='ArrowRight')this.d.turn(code==='ArrowRight'?1:-1)
+    else if(code==='KeyV'&&this.d.clip)this.d.review(!this.d.replay)
     else if(code==='KeyC')this.toggleMenu()
     else if(code==='KeyK')this.d.requestStill()
     else if(this.d.adjustable&&['Equal','Minus','KeyR'].includes(code))this.zoom(code==='Equal'?1:code==='Minus'?-1:0)

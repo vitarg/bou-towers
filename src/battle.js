@@ -231,15 +231,14 @@ export class Battle {
     this.emit('spawn',e)
   }
 
-  attack(pad, dt) {
+  targetFor(pad, margin = 0) {
     const t = pad.tower
-    t.cd -= this.hero?.chime && dist(this.hero,pad)<=heroes.idris.skills[0].range ? dt*1.5 : dt
-    if (t.cd > 0) return
-    const {range, damage, delay, splash, slow} = towers[t.kind].levels[t.level]
+    const {range, splash, slow} = towers[t.kind].levels[t.level]
+    const reach = range + margin
     let best = -Infinity, target
     for (const e of this.enemies) {
-      if (e.hp <= e.reserved || Math.abs(pad.x-e.x) > range || Math.abs(pad.z-e.z) > range) continue
-      if (dist(pad,e) > range) continue
+      if (e.hp <= e.reserved || Math.abs(pad.x-e.x) > reach || Math.abs(pad.z-e.z) > reach) continue
+      if (dist(pad,e) > reach) continue
       // Самый близкий к воротам по времени, с приоритетом по типу цели.
       let score = -(this.roads[e.path].length - e.progress) / units[e.kind].speed
       if (t.kind === 'rifle') score += units[e.kind].horse ? 150 : e.kind === 'guard' ? 70 : 0
@@ -251,6 +250,15 @@ export class Battle {
       }
       if (score > best) { best=score; target=e }
     }
+    return target
+  }
+
+  attack(pad, dt) {
+    const t = pad.tower
+    t.cd -= this.hero?.chime && dist(this.hero,pad)<=heroes.idris.skills[0].range ? dt*1.5 : dt
+    if (t.cd > 0) return
+    const {damage, delay, splash, slow} = towers[t.kind].levels[t.level]
+    const target = this.targetFor(pad)
     if (!target) return
     t.yaw = Math.atan2(target.x-pad.x,target.z-pad.z)
     t.cd = delay

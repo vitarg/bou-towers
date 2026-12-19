@@ -275,3 +275,31 @@ test('Треск очага перемещается вместе с камер�
   sound.ambient()
   assert.equal(count,pops.length)
 })
+
+test('На паузе слышен только повтор, при перемотке его эхо гаснет отдельно от боя',()=>{
+  const audio=new GameAudio()
+  const changes=[],heard=[]
+  audio.ctx={currentTime:1}
+  audio.gain=()=>({gain:{setTargetAtTime:value=>changes.push(value)}})
+  audio.echoes=()=>({})
+  audio.pan=out=>heard.push(out)
+  audio.layer=()=>{}
+  const hit={type:'impact',arrow:{glance:true}}
+  audio.field={}
+  audio.paused=true
+  audio.action(hit,.4)
+  assert.equal(heard.length,0)
+  audio.action(hit,.4,null,.9)
+  assert.equal(heard.length,1)
+  assert.equal(heard[0],audio.replay.field)
+  assert.ok(audio.replay.last.shield&&!audio.last.shield)
+  audio.stopReplay()
+  assert.deepEqual(changes,[0])
+  audio.paused=false
+  audio.action(hit,.4)
+  assert.equal(heard[1],audio.field)
+  audio.muted=true
+  audio.action(hit,.4,null,.9)
+  assert.equal(heard.length,2)
+  assert.ok(!audio.replay)
+})

@@ -31,7 +31,7 @@ const passKeys=[
 ]
 
 // The same slow sweep of light crosses the road, cedar crowns and stone walls.
-function weather(group,clock,footsteps,prints,lamps,passes,signals){
+function weather(group,clock,footsteps,prints,lamps,passes,signals,scorches){
   const done=new Set()
   group.traverse(o=>{
     const m=o.material
@@ -116,6 +116,7 @@ function weather(group,clock,footsteps,prints,lamps,passes,signals){
       }
       terrainSurface(shader,o.name,!!signals)
       climateSurface(shader,o.name,prints)
+      scorches.shade(shader,o.name)
       if(passes)passSurface(shader,o.name)
       if(signals)frostSurface(shader,o.name,paint.mountainKey)
       if(!['boughs','crags'].includes(o.name))lamps.illuminate(shader)
@@ -181,14 +182,17 @@ export function daylight(view) {
     paint.climate.value.set(rain,snow)
     if(view.land!==last) {
       last=view.land
-      weather(last.scene,clock,footsteps,prints,last.lamps,passes,last.signals)
+      weather(last.scene,clock,footsteps,prints,last.lamps,passes,last.signals,view.volley.scorches)
     }
     last.signals?.update(view.b.wave,time)
-    const allies=menu?[]:view.allies
-    last.wake.update(allies,view.b.hero)
+    const replay=view.director.replay,stage=replay??view
+    const allies=menu?[]:stage.allies
+    last.wake.update(allies,stage.b.hero)
     if(!menu){
-      if(snow)prints.update(view,time)
-      else if(!view.director.active && prints.game)prints.clear()
+      if(snow){
+        if(replay)prints.review(time)
+        else prints.update(view,time)
+      }else if(!view.director.active&&prints.game)prints.clear()
     }
     for(let i=0;i<footsteps.value.length;i++){
       const point=allies[i]?.root.position

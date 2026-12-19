@@ -249,9 +249,18 @@ function summit({ box, turn }, kind, upgraded, rows = 11, painted = false) {
   if (rows === 11) box(upgraded ? brass : stone[3], 0, y + 1.058, 0, 0.2, 0.184, 0.2, 0.095, 0.095)
 }
 
+// The artillery and bow crews turn on an open platform. Carry the standard
+// behind them so the line of fire is clear in every direction.
+const rotating = kind => kind === 'archer' || kind === 'cannon'
+const staff = 1.81
+
 function flag(kind, upgraded, painted) {
   const tint = profiles[kind][3]
-  return geometry('flag-' + kind + upgraded + painted, ({ quad }) => {
+  return geometry('flag-' + kind + upgraded + painted, ({ quad, rod }) => {
+    if (rotating(kind)) {
+      rod(timber, [0, -staff - .04, 0], [0, .08, 0], .034)
+      rod(brass, [0, .05, 0], [0, .19, 0], .062, 6, .007)
+    }
     const at = (u, v) => [
       -(u - (v === 0.45 ? Math.max(0, u - 0.75) : 0)) * (upgraded ? 1.24 : 1.04),
       (v - 1) * (upgraded ? 0.67 : 0.56) * (1 - 0.22 * u) - 0.11 * Math.sin(3 * u),
@@ -272,13 +281,14 @@ function towerBody(kind, upgraded, painted = false) {
   const [width, neck, h] = profiles[kind]
   const root = new THREE.Group()
   const x = kind === 'watch' ? -0.61 : kind === 'archer' ? -0.77 : -1.03
-  const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 1.45 : 1.28)
+  const y = h + (kind === 'watch' ? 0.63 : kind === 'rifle' ? 1.45 : staff)
   const z = kind === 'watch' ? -0.39 : kind === 'archer' ? -0.69 : -1.01
   function shell(p, rows) {
     const radius = masonry(p, width, neck, h - 0.09)
     facade(p, kind, upgraded, radius)
     if (kind !== 'watch') gallery(p, kind, upgraded, radius)
     if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded, rows, painted)
+    if (rotating(kind)) return
     p.rod(timber, [x, h - 0.28, z], [x, y + 0.08, z], 0.036)
     p.rod(brass, [x, y + 0.05, z], [x, y + 0.19, z], 0.067, 6, 0.007)
   }
@@ -325,9 +335,6 @@ function clipAtHatch(defender, height) {
 
 function cannonModel(upgraded) {
   const gun = mesh('gun-' + upgraded, ({ box, rod }) => {
-    const trim = upgraded ? brass : 0x6a7473
-    const body = upgraded ? 0x996028 : iron
-    const radius = upgraded ? 0.205 : 0.164
     for (const sign of [-1, 1]) {
       const x = 0.34 * sign
       box(cedar, x * 0.65, 0.29, -0.04, 0.114, 0.31, 1.04)
@@ -338,17 +345,26 @@ function cannonModel(upgraded) {
       }
     }
     rod(timber, [-0.42, 0.296, 0.16], [0.42, 0.296, 0.16], 0.084)
-    rod(body, [0, 0.55, -0.46], [0, 0.55, 1.17], radius + 0.067, 12, radius)
+    rod(iron, [-0.235, 0.55, 0], [0.235, 0.55, 0], 0.071)
+  })
+  // Elevate around the trunnions. Leave both wheels on the gallery.
+  const tube = mesh('barrel-' + upgraded, ({ rod }) => {
+    const trim = upgraded ? brass : 0x6a7473
+    const body = upgraded ? 0x996028 : iron
+    const radius = upgraded ? 0.205 : 0.164
+    rod(body, [0, 0, -0.46], [0, 0, 1.17], radius + 0.067, 12, radius)
     for (const z of [-0.39, -0.14, 0.22, 1.12]) {
       const r = radius + 0.099 - 0.042 * (z + 0.4)
-      rod(trim, [0, 0.55, z - 0.046], [0, 0.55, z + 0.056], r, 12)
+      rod(trim, [0, 0, z - 0.046], [0, 0, z + 0.056], r, 12)
     }
-    rod(0x100e0e, [0, 0.55, 1.174], [0, 0.55, 1.18], radius * 0.76, 12)
+    rod(0x100e0e, [0, 0, 1.174], [0, 0, 1.18], radius * 0.76, 12)
   })
   const muzzle = new THREE.Object3D()
-  muzzle.position.set(0, 0.55, 1.18)
-  gun.add(muzzle)
-  return { gun, muzzle }
+  muzzle.position.z = 1.18
+  tube.position.y = 0.55
+  tube.add(muzzle)
+  gun.add(tube)
+  return { gun, tube, muzzle }
 }
 
 export function createWatchtower(seed = 0, painted = false) {
@@ -357,8 +373,9 @@ export function createWatchtower(seed = 0, painted = false) {
   return root
 }
 
-export function createTower(kind, upgraded = false, seed = 0) {
+export function createTower(kind, upgraded = false, seed = 0, socket) {
   const { root, body, banner, shell } = towerBody(kind, upgraded)
+  if (socket) banner.position.set(socket.x, banner.position.y, socket.z)
   const platform = new THREE.Group()
   platform.position.y = profiles[kind][2]
   root.add(platform)
@@ -427,15 +444,25 @@ export function createTower(kind, upgraded = false, seed = 0) {
     }
     construction(start, initialShots)
   }
-  function animate(time, yaw, recoil, shots = 0, target) {
+  function animate(time, yaw, recoil, shots = 0, target, pitch = 0) {
     // At rear targets the marksmen fire from a side balcony, clear of the roof.
     const split = kind === 'rifle' && upgraded && Math.abs(yaw) > 2.35
     const angle = split ? 0 : kind === 'rifle' ? THREE.MathUtils.clamp(yaw, -Math.PI / 2, Math.PI / 2) : yaw
     platform.rotation.y = angle
     if (target) platform.worldToLocal(target)
     banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
-    banner.rotation.x = 0.09 * Math.sin(time * 2.7 + seed)
-    if (cannon) cannon.gun.position.z = -0.18 * recoil
+    if (rotating(kind) && !socket) {
+      const setback = cannon ? .953 : .835
+      const rear = cannon ? angle : angle + 1.06
+      banner.position.x = -setback * Math.sin(rear)
+      banner.position.z = -setback * Math.cos(rear)
+    } else if (!socket) banner.rotation.x = 0.09 * Math.sin(time * 2.7 + seed)
+    if (cannon) {
+      // The breech kicks back after the ball clears the mouth, then settles.
+      const kick = Math.min(1, (1 - recoil) * 9) * recoil * recoil
+      cannon.tube.rotation.x = -pitch - 0.052 * kick
+      cannon.gun.position.z = -0.244 * kick
+    }
     for (const [i, defender] of crew.entries()) {
       if (kind === 'rifle') {
         defender.root.rotation.y = yaw - angle
@@ -445,7 +472,7 @@ export function createTower(kind, upgraded = false, seed = 0) {
       }
       const active = !alternate || i === shots % 2
       if (alternate && active && muzzle.parent !== defender.muzzle) defender.muzzle.add(muzzle)
-      defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56), target)
+      defender.animate(time, active ? recoil : Math.max(0, recoil - 0.56), target, pitch)
     }
     if (!construction) return false
     construction(time, shots)
@@ -454,9 +481,9 @@ export function createTower(kind, upgraded = false, seed = 0) {
   // Swap finishes without replacing a crew, construction animation or live muzzle.
   function setPainted(enabled) {
     body.material = enabled ? paintedStone : material
-    if(cannon) cannon.gun.material = body.material
+    if(cannon) cannon.gun.material = cannon.tube.material = body.material
     banner.material = enabled ? paintedCloth : fabric
     banner.geometry = flag(kind, upgraded, enabled)
   }
-  return { root, animate, muzzle, platform, crew, startConstruction, setPainted }
+  return { root, animate, muzzle, banner, platform, crew, startConstruction, setPainted }
 }

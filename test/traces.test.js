@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {Snowprints} from '../src/argun/traces.js'
+import {Scorches,Snowprints} from '../src/argun/traces.js'
 
 function scene(){
   const boots={x:0,z:0}, view={b:{hero:{}},allies:[{root:{position:boots}}],models:new Map()}
@@ -73,4 +73,38 @@ test('После смены погоды на снегу нет следов с 
   boots.z=3.6
   tracks.update(view,1.6)
   assert.equal(tracks.marks.length,1)
+})
+
+test('На паузе и при перемотке копыта оставляют ровно по одному следу',()=>{
+  const {view,tracks}=scene()
+  const hoof={type:'hoof',x:1,y:.14,z:-1,t:.2,yaw:1.55}
+  view.fx=[hoof,{...hoof,x:4,t:.62}]
+  tracks.update(view,.25)
+  const first=tracks.pixels.slice()
+  tracks.update(view,.66)
+  const last=tracks.pixels.slice()
+  assert.equal(tracks.marks.length,2)
+  assert.ok(last.some((v,i)=>v!==first[i]))
+  tracks.review(.15)
+  assert.ok(!tracks.pixels.some(Boolean))
+  tracks.review(.25)
+  assert.deepEqual(tracks.pixels,first)
+  tracks.update(view,.66)
+  assert.deepEqual(tracks.pixels,last)
+  assert.equal(tracks.marks.length,2)
+})
+
+test('След копоти от ядра появляется после попадания и исчезает спустя несколько секунд',()=>{
+  const burns=new Scorches()
+  for(let i=0;i<41;i++)burns.add({x:i,z:0,range:1.65,t:i*.25})
+  function mostRecent(t){
+    burns.update(t)
+    return burns.marks.value.slice(0,burns.count.value).map(p=>p.x)
+  }
+  assert.ok(burns.history.length<41)
+  assert.deepEqual(mostRecent(10),[40,39,38,37,36,35,34,33])
+  assert.deepEqual(mostRecent(8).slice(0,2),[32,31])
+  assert.deepEqual(mostRecent(16),[])
+  burns.clear()
+  assert.deepEqual(mostRecent(10),[])
 })

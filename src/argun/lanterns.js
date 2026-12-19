@@ -25,14 +25,23 @@ function lightmap(lamps) {
 
 // Use the very small projected area of the figures for these lights.
 // Adding scene lights would also shade every tree and every mountain face.
-function litCostume(base,positions,power){
+function litCostume(base,positions,power,hit){
   const copy=base.clone()
+  if(hit)copy.emissiveIntensity=0
   copy.customProgramCacheKey=()=>'roadside-'+positions.length
   copy.onBeforeCompile=shader=>{
+    shader.uniforms.strike={value:hit}
     shader.uniforms.lampPower=power
     shader.uniforms.lampPositions={value:positions}
-    shader.fragmentShader=`uniform vec3 lampPositions[${positions.length}];uniform float lampPower;\n`+shader.fragmentShader
+    shader.fragmentShader=`uniform vec3 lampPositions[${positions.length}];uniform float lampPower,strike;\n`+shader.fragmentShader
       .replace('#include <opaque_fragment>',`
+        // A brief grazing highlight leaves dark cloth, brass and leather
+        // distinguishable even with the camera right next to a rider.
+        if(strike>0.){
+          float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+          vec3 warmth=vec3(.85,.265,.058)*strike;
+          outgoingLight+=warmth*(.082+.41*rim*rim+.58*diffuseColor.rgb+.42*outgoingLight);
+        }
         if(lampPower>0.){
           vec3 here=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
           vec3 facing=(vec4(normal,0.)*viewMatrix).xyz;
@@ -79,8 +88,8 @@ export function lanterns(scene,wood,posts,spanLights) {
   return {
     bridge:positions.slice(0,spanLights),
     palette,pools,
-    tint(base){
-      if(!palette.has(base))palette.set(base,litCostume(base,positions,amount))
+    tint(base,hit=0){
+      if(!palette.has(base))palette.set(base,litCostume(base,positions,amount,hit))
       return palette.get(base)
     },
     amount,
@@ -91,7 +100,7 @@ export function lanterns(scene,wood,posts,spanLights) {
     illuminate(shader) {
       shader.uniforms.lampField={value:pools}
       shader.uniforms.lampPower=amount
-      shader.fragmentShader='uniform sampler2D lampField;uniform float lampPower;\n'+shader.fragmentShader
+      shader.fragmentShader='uniform sampler2D lampField;uniform float lampPower,strike;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>',`
           if(lampPower>0. && place.y<1.6){
             float light=texture2D(lampField,place.xz/40.+.5).r*lampPower;

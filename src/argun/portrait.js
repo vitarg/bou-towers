@@ -1,3 +1,4 @@
+import {MathUtils} from 'three'
 import {units} from '../campaign.js'
 import {clearance,marchAngle} from '../stand/march.js'
 
@@ -45,7 +46,7 @@ export class Portrait {
     const base=soldier?v.land.groundY(h.x,h.z):v.land.heroY(h.x,h.z)
     this.mounted=soldier&&units[h.kind].horse
     this.height=soldier?(this.mounted?1.13:.64):1
-    this.sweep=v.b.index===2&&v.land.scene?clearance(v,this.subject,base+this.height,radius):null
+    this.sweep=(soldier||v.b.index===2)&&v.land.scene?clearance(v,this.subject,base+this.height,radius):null
     if(soldier&&this.sweep){
       this.yaw=marchAngle(h.yaw,this.mounted,this.sweep)
     }else{
@@ -90,6 +91,190 @@ export class Portrait {
     camera.updateProjectionMatrix()
     v.scene.fog.near=7
     v.scene.fog.far=72
+    return reach
+  }
+}
+
+// The closest obstruction can be the gun's own pennant. Test the line
+// of sight to the first metre of travel against the moving cloth.
+function behindFlag(flag,from,x,z,angle,pitch){
+  const s=sin(angle),c=cos(angle)
+  for(const u of [0,.11,.21]){
+    const px=from.x+(x-from.x)*u,pz=from.z+(z-from.z)*u
+    for(let i=0;i<=4;i++){
+      const dx=flag.x-i*.27-px,dz=flag.z+.073-pz
+      const d=dx*s+dz*c
+      if(d<.02||abs(dx*c-dz*s)>.28)continue
+      if(from.y+d*Math.tan(pitch)<flag.y+.17)return true
+    }
+  }
+  return false
+}
+
+// Choose a low three-quarter view across the incoming fire. Compute the
+// clearance once, with the column where it was at the moment of impact.
+export class ActionLens extends Portrait {
+  constructor(view,replay,still){
+    super(view)
+    this.replay=replay
+    this.still=still
+    const {subject,frames}=replay.scene
+    this.subject=subject
+    this.mounted=units[(subject.person??subject.target).kind].horse
+    this.height=this.mounted?1.06:subject.type==='blast'?.824:.674
+    const {x,z,t}=subject
+    const base=view.land.groundY(x,z)+this.height
+    const frame=frames.find(f=>f.time>=t)??frames.at(-1)
+    const b={pads:view.b.pads,enemies:[]}
+    const stage={b,land:view.land,position:p=>p}
+    // Place each obstruction where it was at this instant. Otherwise a
+    // following horse blocks the leader's own path a second in the past.
+    const arrange=f=>{
+      b.enemies.length=0
+      const {buffer:a}=f
+      for(const [rig,i] of f.rigs){
+        const p=rig.person
+        if(!p){
+          if(rig.ally&&!subject.shooter)
+            b.hero={x:a[i],z:a[i+2]}
+        }else if(p!==subject.person&&p!==subject.target){
+          b.enemies.push({x:a[i],z:a[i+2],kind:p.kind})
+        }
+      }
+    }
+    arrange(frame)
+    const sweeps=[clearance(stage,subject,base,radius+.42)]
+    const shooter=subject.shooter
+    if(shooter){
+      const mid={x:(shooter.x+x)/2,z:(shooter.z+z)/2}
+      sweeps.push(clearance(stage,mid,base,radius+.42))
+    }
+    if(subject.person){
+      // A charge can cover the width of a bridge. Allow for the entire
+      // run, keeping one steady camera angle as it passes the railings.
+      let X=x,Z=z
+      const rig=[...frame.rigs.keys()].find(q=>q.person===subject.person)
+      for(let j=frames.length-2;j>=0;j--){
+        const f=frames[j]
+        if(f.time>t)continue
+        if(f.time<replay.scene.start)break
+        const i=f.rigs.get(rig)
+        const x=f.buffer[i],z=f.buffer[i+2]
+        if(Math.hypot(x-X,z-Z)<.68&&f.time>replay.scene.start)continue
+        X=x
+        Z=z
+        arrange(f)
+        sweeps.push(clearance(stage,{x,z},f.buffer[i+1]+this.height,radius+.42))
+      }
+    }
+    this.sweep=a=>{
+      let angle=-.155
+      for(const check of sweeps)angle=max(angle,check(a))
+      return angle
+    }
+    this.offsetX=this.offsetZ=0
+    this.launch=this.middle=null
+    if(!still&&subject.from&&subject.kind!=='rifle'){
+      const m=subject.from
+      // The muzzle is on the parapet itself. Keep every other obstacle
+      // in the sweep from the gun, including the rest of the battery.
+      b.pads=b.pads.filter(p=>p.id!==subject.site)
+      this.launch=clearance(stage,m,m.y,radius+.52)
+      this.middle=clearance(stage,{x:(m.x+x)/2,z:(m.z+z)/2},(m.y+base)/2+subject.rise*.72,radius+.47)
+    }else if(subject.target&&!subject.shooter){
+      // A fixed camera needs room for both the approach and the impact.
+      const first=frames.find(f=>f.time>=replay.scene.start)
+      for(const [rig,i] of first.rigs)if(rig.person===subject.target){
+        this.offsetX=(first.buffer[i]-x)*.47
+        this.offsetZ=(first.buffer[i+2]-z)*.47
+      }
+    }
+    this.reset()
+  }
+  reset(){
+    const hit=this.subject
+    const from=hit.shooter??hit.from
+    const heading=hit.yaw??hit.person?.yaw??0
+    const firing=from?atan2(from.x-hit.x,from.z-hit.z):heading
+    let best=Infinity
+    for(let i=-16;i<=16;i++){
+      const a=i*.078
+      const approach=abs(cos(a-heading)-(this.mounted?.48:.69))
+      const narrow=clamp((1.29-this.view.w/this.view.h)*1.13,0,.91)
+      const shot=hit.shooter?abs(abs(cos(a-firing))-narrow):abs(cos(a-firing)-(hit.arrow?.glance?.69:0))
+      const pitch=max(.13,this.sweep(a),this.sweep(a-.09),this.sweep(a+.09))
+      let cost=pitch+max(0,pitch-1.09)*3+.24*approach+(hit.shooter?.94:from?.34:0)*shot+.041*abs(a)
+      if(this.launch){
+        const rear=max(0,cos(a-firing))
+        const high=max(this.middle(a),this.middle(a-.09),this.middle(a+.09),
+          this.launch(a),this.launch(a-.09),this.launch(a+.09),.244+.42*rear)
+        cost+=high*.59+rear*.56+abs(high-pitch)*.29
+        if(hit.flag&&behindFlag(hit.flag,from,hit.x,hit.z,a-.05,max(high,pitch)))cost+=.93
+      }
+      if(cost<best){
+        this.yaw=a
+        best=cost
+      }
+    }
+    this.pitch=this.mounted?.148:.167
+    this.zoom=1
+  }
+  compose(camera){
+    const {replay:r,subject:hit,view:v}=this
+    const aspect=v.w/v.h
+    const t=r.time/r.duration
+    const arc=this.still?0:(t-.5)*.23
+    const a=clamp(this.yaw+arc,-1.34,1.34)
+    const clearanceAt=check=>max(check(this.yaw),check(this.yaw-.09),check(this.yaw+.09))
+    const {x,z}=hit.person?r.position(hit.person):hit
+    const y=v.land.groundY(x,z)+this.height
+    const pull=this.still?0:1-t*t*(3-2*t)
+    const reach=radius+.41*pull
+    let px=x,py=y,pz=z,pitch=max(this.pitch,clearanceAt(this.sweep)),wide=0
+    if(this.launch){
+      // Follow the muzzle, the apex, then the contact point in one move.
+      // Ease into the dive before the shot and come to rest on its smoke.
+      const cannon=hit.type==='blast'
+      const flight=hit.t-hit.launch
+      const u=MathUtils.smoothstep((hit.t-r.clock)/flight,-.19,1.19)
+      px+=(hit.from.x-x)*u
+      pz+=(hit.from.z-z)*u
+      py+=(hit.from.y-y)*u+(4*hit.rise-(cannon?1.87:.25))*u*(1-u)
+      const rear=cos(this.yaw-atan2(hit.from.x-x,hit.from.z-z))
+      const high=max(clearanceAt(this.launch),clearanceAt(this.middle),.244+.42*max(0,rear))
+      pitch=MathUtils.lerp(pitch,max(high,pitch),MathUtils.smoothstep(u,-.28,1))
+      wide=7*u+min(18,max(0,hit.rise-1)*7)*Math.sin(PI*u)
+    }
+    let fit=0
+    if(hit.shooter){
+      // A close exchange reads best as a two-shot. On a tall screen,
+      // favour the line over the shoulder and allow room for both bodies.
+      const dx=hit.shooter.x-x,dz=hit.shooter.z-z
+      px+=dx*.5
+      pz+=dz*.5
+      py=(py+v.land.heroY(hit.shooter.x,hit.shooter.z)+.94)*.5
+      const near=reach-.5*abs(dx*sin(a)+dz*cos(a))
+      const half=.5*abs(dx*cos(a)-dz*sin(a))+.59
+      fit=min(82,360/PI*atan2(half,near*aspect))
+    }
+    camera.position.set(px+sin(a)*cos(pitch)*reach,py+sin(pitch)*reach,pz+cos(a)*cos(pitch)*reach)
+    camera.lookAt(px+this.offsetX/this.zoom,py+.084*pull,pz+this.offsetZ/this.zoom)
+    wide+=Math.hypot(this.offsetX,this.offsetZ)*13
+    camera.aspect=aspect
+    camera.near=.12
+    const fov=hit.type==='blast'?41:this.mounted?38:29
+    camera.fov=max(fit,fov+wide+21*clamp((1.-aspect)*1.78,0,1))/this.zoom
+    const age=r.clock-hit.t
+    if(!this.still&&hit.type==='blast'&&age>0&&age<.34){
+      // One short impulse in the tracking lens. Absolute time makes
+      // pausing or seeking land on the exact same horizon.
+      const pulse=sin(age*42)*(1-age/.34)**4
+      camera.rotateX(.013*pulse)
+      camera.rotateZ(.005*pulse*sin(a))
+    }
+    camera.updateProjectionMatrix()
+    v.scene.fog.near=7
+    v.scene.fog.far=79
     return reach
   }
 }

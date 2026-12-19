@@ -116,7 +116,7 @@ export function clearance(view,subject,base,radius){
     const r=horse?.59:.31
     box(grid,x-r,z-r,x+r,z+r,land.groundY(x,z)+(p===b.hero?1.81:horse?2.16:1.18))
   }
-  if(subject)avoid(b.hero)
+  if(subject&&b.hero)avoid(b.hero)
   for(const p of b.enemies)if(p!==subject)avoid(p)
   const {x,z}=subject?view.position(subject):b.hero
   const arc=1.48,steps=176,step=2*arc/steps
