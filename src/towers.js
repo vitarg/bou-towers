@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { craft,finish } from './argun/craft.js'
 import { createDefender } from './units.js'
 
 const profiles = {
@@ -15,6 +16,14 @@ const timber = 0x583623, cedar = 0x955f38, brass = 0xd69940, ivory = 0xffe6ae
 const iron = 0x282e33, shade = 0x28211d, mortar = 0x75664f
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
 const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })
+const paintedStone = craft(material.clone())
+const paintedCloth = craft(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading:true }), 'flag')
+const patina=new Map([
+  ...[...stone,mortar].map(color=>[color,finish.stone]),
+  ...[...slate,...redSlate].map(color=>[color,finish.slate]),
+  ...[...Object.values(profiles).map(p=>p[3]),ivory].map(color=>[color,finish.cloth]),
+  ...[timber,cedar,0xb47c48].map(color=>[color,finish.wood]),
+])
 const cache = new Map()
 const hatchMaterials = new Map()
 
@@ -22,7 +31,7 @@ const hatchMaterials = new Map()
 // turning the frame by a quarter turn to lay out the next wall.
 function geometry(key, draw) {
   if (!cache.has(key)) {
-    const positions = [], colors = [], color = new THREE.Color()
+    const positions = [], colors = [], finishes=[], color = new THREE.Color()
     let c = 1, s = 0
     function turn(side) {
       c = Math.cos(side * Math.PI / 2)
@@ -30,9 +39,11 @@ function geometry(key, draw) {
     }
     function tri(tint, ...points) {
       color.setHex(tint)
+      const dye=patina.get(tint)??finish.plain
       for (const [x, y, z] of points) {
         positions.push(x * c + z * s, y, z * c - x * s)
         colors.push(color.r, color.g, color.b)
+        finishes.push(dye)
       }
     }
     function quad(tint, a, b, d, e) {
@@ -70,6 +81,7 @@ function geometry(key, draw) {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    geo.setAttribute('finishType',new THREE.Float32BufferAttribute(finishes,1))
     geo.computeVertexNormals()
     cache.set(key, geo)
   }
@@ -207,7 +219,7 @@ function gallery(p, kind, upgraded, radius) {
   turn(0)
 }
 
-function summit({ box, turn }, kind, upgraded, rows = 11) {
+function summit({ box, turn }, kind, upgraded, rows = 11, painted = false) {
   const [, neck, h, cloth] = profiles[kind]
   const watch = kind === 'watch'
   const y = watch ? h : h + 1.04
@@ -227,7 +239,7 @@ function summit({ box, turn }, kind, upgraded, rows = 11) {
     box(stone[3], 0, y - 0.16, z + 0.132, 0.68, 0.11, 0.31)
   }
   turn(0)
-  const edge = watch ? 1.66 : 1.36
+  const edge = watch ? (painted ? 1.63 : 1.66) : 1.36
   box(cloth, 0, y - 0.064, 0, edge - 0.045, 0.105, edge - 0.045)
   for (let i = 0; i < rows; i++) {
     const width = edge - i * (edge - 0.29) / 10
@@ -237,25 +249,26 @@ function summit({ box, turn }, kind, upgraded, rows = 11) {
   if (rows === 11) box(upgraded ? brass : stone[3], 0, y + 1.058, 0, 0.2, 0.184, 0.2, 0.095, 0.095)
 }
 
-function flag(kind, upgraded) {
+function flag(kind, upgraded, painted) {
   const tint = profiles[kind][3]
-  return mesh('flag-' + kind + upgraded, ({ quad }) => {
+  return geometry('flag-' + kind + upgraded + painted, ({ quad }) => {
     const at = (u, v) => [
       -(u - (v === 0.45 ? Math.max(0, u - 0.75) : 0)) * (upgraded ? 1.24 : 1.04),
       (v - 1) * (upgraded ? 0.67 : 0.56) * (1 - 0.22 * u) - 0.11 * Math.sin(3 * u),
       0.095 * Math.sin(u * 7) + 0.21 * u * (1 - v),
     ]
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10, b = a + 0.1
+    const steps = painted ? 20 : 10
+    for (let i = 0; i < steps; i++) {
+      const a = i / steps, b = a + 1 / steps
       for (const [lo, hi] of [[0, 0.08], [0.08, 0.45], [0.45, 0.92], [0.92, 1]]) {
-        const edge = lo === 0 || hi === 1
+        const edge = lo === 0 || hi === 1 || (painted && i===1)
         quad(edge ? (upgraded ? brass : ivory) : tint, at(a, lo), at(b, lo), at(b, hi), at(a, hi))
       }
     }
-  }, fabric)
+  })
 }
 
-function towerBody(kind, upgraded) {
+function towerBody(kind, upgraded, painted = false) {
   const [width, neck, h] = profiles[kind]
   const root = new THREE.Group()
   const x = kind === 'watch' ? -0.61 : kind === 'archer' ? -0.77 : -1.03
@@ -265,12 +278,14 @@ function towerBody(kind, upgraded) {
     const radius = masonry(p, width, neck, h - 0.09)
     facade(p, kind, upgraded, radius)
     if (kind !== 'watch') gallery(p, kind, upgraded, radius)
-    if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded, rows)
+    if (kind === 'watch' || kind === 'rifle') summit(p, kind, upgraded, rows, painted)
     p.rod(timber, [x, h - 0.28, z], [x, y + 0.08, z], 0.036)
     p.rod(brass, [x, y + 0.05, z], [x, y + 0.19, z], 0.067, 6, 0.007)
   }
-  const body = mesh(kind + upgraded, shell)
-  const banner = flag(kind, upgraded)
+  const key = kind + upgraded + (kind==='watch' && painted ? '-painted' : '')
+  const body = mesh(key, shell, painted ? paintedStone : material)
+  const banner = new THREE.Mesh(flag(kind, upgraded, painted), painted ? paintedCloth : fabric)
+  banner.castShadow = banner.receiveShadow = true
   banner.position.set(x, y, z)
   root.add(body, banner)
   return { root, body, banner, shell }
@@ -336,8 +351,8 @@ function cannonModel(upgraded) {
   return { gun, muzzle }
 }
 
-export function createWatchtower(seed = 0) {
-  const { root, banner } = towerBody('watch', false)
+export function createWatchtower(seed = 0, painted = false) {
+  const { root, banner } = towerBody('watch', false, painted)
   banner.rotation.y = Math.sin(seed) * 0.21
   return root
 }
@@ -435,5 +450,12 @@ export function createTower(kind, upgraded = false, seed = 0) {
     construction(time, shots)
     return true
   }
-  return { root, animate, muzzle, platform, crew, startConstruction }
+  // Swap finishes without replacing a crew, construction animation or live muzzle.
+  function setPainted(enabled) {
+    body.material = enabled ? paintedStone : material
+    if(cannon) cannon.gun.material = body.material
+    banner.material = enabled ? paintedCloth : fabric
+    banner.geometry = flag(kind, upgraded, enabled)
+  }
+  return { root, animate, muzzle, platform, crew, startConstruction, setPainted }
 }

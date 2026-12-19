@@ -1,0 +1,200 @@
+/* Scenic cameras and the field share the same light and post-processing. */
+body.panoramic #effects,body.panoramic #hud {opacity:0;visibility:hidden}
+#hud.argun {transition:opacity .32s}
+body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
+#vista {
+  position:fixed;inset:0;z-index:10;
+  --s:clamp(18px,4.35vmin,76px);
+  --control:clamp(42px,5.08vmin,62px);
+  --type:clamp(13px,1vw,18px);
+  --key:#f5d39975;
+  --shade:#091e25c9;
+  --top-safe:max(var(--s),env(safe-area-inset-top));
+  --end-safe:max(var(--s),env(safe-area-inset-right));
+  --base-safe:max(var(--s),env(safe-area-inset-bottom));
+  --start-safe:max(var(--s),env(safe-area-inset-left));
+  background:radial-gradient(ellipse 52% 59% at 0% 50%,rgba(5,20,25,.86),transparent),
+    linear-gradient(0deg,#07141ecc,transparent 23%),
+    radial-gradient(ellipse at center,transparent 61%,#05131c46);
+  color:#fff6e3;transition:opacity .48s;touch-action:manipulation;
+}
+#vista .wordmark{position:absolute;top:48%;left:max(7%,var(--start-safe));transform:translateY(-46%)}
+#vista .title{font:700 min(9.4vw,16vh)/.94 var(--serif);letter-spacing:-.055em;margin:3.3vh 0 6vh;text-shadow:0 6px 35px #06131f65}
+.province{display:flex;align-items:center;gap:15px;font-size:clamp(11px,1vw,20px);color:#ffe0a2;text-transform:uppercase;letter-spacing:.23em;font-weight:800;text-shadow:0 2px 6px #0008}
+.province span{display:inline-block;width:3.5em;height:1px;background:currentColor;position:relative}
+.province span:after{content:'';position:absolute;right:2px;top:-3px;width:7px;height:7px;transform:rotate(45deg);background:currentColor}
+#enter{background:linear-gradient(120deg,#ffdfa0,#f1b859);color:#222318;border:1px solid #fff4bebf;border-radius:4px;padding:.9em 2em;font-size:clamp(16px,1.34vw,23px);box-shadow:0 6px 24px #13221d54,inset 0 0 0 3px #f4c679,inset 0 0 0 4px #b07e3c;font-weight:800;min-width:11em}
+#enter:hover{filter:brightness(1.11)}#enter .i{width:.9em;height:1.2em}
+#vista .shots,#vista .timeofday{position:absolute;bottom:var(--base-safe);display:flex;align-items:center;gap:.12rem}
+#vista .shots{right:var(--end-safe);gap:10px;font-size:var(--type);font-weight:700;text-shadow:0 1px 5px #0009}
+#vista .shots div{min-width:10em;text-align:center}
+#vista .shots button{font:30px/1 Georgia;padding-bottom:4px}
+#vista .timeofday{left:max(7%,var(--start-safe));padding:4px;background:var(--shade);border:1px solid var(--key);border-radius:36px}
+#vista .timeofday button{padding:0 1.15em;height:calc(var(--control) - 8px);font-size:var(--type);font-weight:700;border-radius:32px}
+#vista .timeofday button[aria-pressed=true]{color:#2c2d27;background:#f8deb0}
+#vista .controls{
+  position:absolute;display:flex;align-items:center;top:var(--top-safe);
+  right:var(--end-safe);gap:9px;font-size:var(--type);font-weight:750;
+  z-index:2;
+}
+#vista .select {position:relative}
+#vista [data-select],#vista .controls>button,#vista .shots button,#vista .lenses{
+  height:var(--control);border-radius:40px;border:1px solid var(--key);
+  background:var(--shade);box-shadow:0 4px 14px #06151d2e;
+}
+#vista .shots button,#vista .controls>button{width:var(--control)}
+#vista .controls .i:not(.i-down){width:1.36em;color:#ffe1a5}
+#vista [data-select]{padding:0 1em;gap:.62em}
+#vista .controls .i-down{width:.98em;margin:0}
+#vista .controls :is(button:hover,[aria-expanded=true]),#vista .shots button:hover{border-color:#ffe0a0;background-color:#102d32}
+#vista .choices{
+  position:absolute;right:0;top:calc(100% + 9px);display:grid;min-width:12.4em;
+  gap:3px;padding:5px;border:1px solid var(--key);border-radius:16px;
+  background:linear-gradient(139deg,#183439fa,#0a1921fb);box-shadow:0 8px 26px #05131b52;
+  max-height:calc(100vh - var(--top-safe) - var(--control) - 24px);overflow-y:auto
+}
+#vista .choices button{padding:0 .9em;min-height:var(--control);justify-content:flex-start;border-radius:11px;gap:.85em}
+#vista .choices [aria-pressed=true]{background:#f8deb01f;color:#ffd583}
+#vista .choices .i-check {margin-left:auto;width:1em}
+#vista .choices [aria-pressed=false] .i-check {visibility:hidden}
+#vista output{
+  position:absolute;left:50%;top:calc(var(--top-safe) + var(--control) + 10px);
+  transform:translateX(-50%);padding:10px 18px;font-size:var(--type);font-weight:700;
+  border:1px solid var(--key);border-radius:24px;background:#0b1e23e8;white-space:nowrap;pointer-events:none
+}
+#vista:is(.photo,.field){
+  background:linear-gradient(180deg,#07141e36,transparent 14%,transparent 84%,#07141e99);
+}
+#vista:is(.photo,.field) .wordmark{
+  top:var(--top-safe);left:var(--start-safe);bottom:auto;transform:none;
+}
+#vista:is(.photo,.field) .wordmark :is(.title,.province){display:none}
+#vista:is(.photo,.field) #enter{height:var(--control);min-width:0;font-size:var(--type);border-radius:25px;padding:0 1.45em;box-shadow:0 5px 16px #0113}
+#vista:is(.photo,.field) #enter .i {width:1.1em}
+#vista.field{touch-action:none;cursor:grab}
+#vista.field:active{cursor:grabbing}
+#vista .lenses{display:none;position:absolute;right:var(--end-safe);top:50%;transform:translateY(-50%);height:auto;overflow:hidden}
+#vista.field .lenses{display:grid}
+#vista .lenses button{width:var(--control);height:var(--control);font-size:var(--type)}
+#vista .lenses .i{width:1.2em}
+#vista .lenses [data-zoom="0"] .i{width:1.42em}
+#vista.flying{opacity:0;cursor:pointer}
+#vista.flying>*{pointer-events:none}
+#vista.celebrate .title {font-size:min(8vw,14vh)}
+#vista.celebrate .wordmark {animation:welcome 1.8s ease-out both}
+#vista.celebrate :is(.shots,.timeofday,.select){display:none}
+@keyframes welcome{0%,30%{opacity:0}100%{opacity:1}}
+/* Keep the camera with the zoom tools, clear of the village marker. */
+#panorama{
+  position:fixed;right:var(--inset);top:calc(51% + 5rem);width:calc(3.04rem + 2px);aspect-ratio:1;
+  pointer-events:auto;background:#0d2021e8;border:1px solid #e7ca8a94;border-radius:10px
+}
+#panorama .i{color:var(--gold);width:1.42rem}
+#panorama:hover{border-color:var(--gold);background:#193735}
+#hud.argun .plate:not(#modal){--bg:linear-gradient(150deg,#142c2ce8,#0d1e23ee);border-color:#e7ca8a94;box-shadow:0 4px 14px #06151d4d}
+@media (max-aspect-ratio:1/1){
+  #vista{background:linear-gradient(0deg,#091724d9,transparent 76%),linear-gradient(90deg,#00121e6e,transparent)}
+  #vista.opening:not(.field){
+    background:linear-gradient(0deg,#07141ecc,transparent 58%),
+      radial-gradient(ellipse 96% 33% at 0% 64%,rgba(4,22,25,.75),transparent)
+  }
+  #vista .wordmark{top:auto;bottom:max(22%,calc(var(--base-safe) + var(--control) + 70px));transform:none}
+  #vista .title{font-size:min(17vw,12vh);margin:2vh 0 3.5vh}
+  #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
+  #vista .shots{bottom:calc(var(--base-safe) + 56px)}
+  #vista .timeofday button{padding:0 2.5vw}
+  #vista.celebrate .title {font-size:min(16vw,11vh)}
+  #vista.celebrate .wordmark {bottom:12%}
+}
+@media (max-width:680px){
+  #vista{--type:clamp(11px,3.16vw,13px);--s:clamp(12px,4.6vw,22px)}
+  #vista .controls{gap:6px}
+  #vista:is(.photo,.field) [data-select] {width:var(--control);padding:0}
+  #vista:is(.photo,.field) [data-select] :is(span,.i-down){display:none}
+  #vista:is(.photo,.field) #enter{padding:0 .95em}
+  #vista .select:first-child .choices {left:0;right:auto}
+  #vista:is(.photo,.field) .select:first-child .choices {left:auto;right:-40px}
+  #vista .choices{min-width:12.6em}
+  #vista .select:nth-child(2) .choices {right:0;left:auto}
+  #vista:is(.photo,.field) .select:nth-child(2) .choices {right:-28px}
+}
+@media (max-height:520px), (max-width:760px) and (orientation:landscape) {
+  #vista{--s:clamp(10px,4vmin,18px);--control:36px;--type:11px}
+  #vista .shots{gap:2px}
+  #vista .timeofday{left:var(--start-safe);transform:none}
+  #vista .timeofday button{padding:0 .6em;height:31px}
+  #vista .wordmark{top:42%}
+  #vista .title{margin:2vh 0 4vh}
+  #enter{padding:.6em 1.7em;font-size:14px}
+}
+@media (max-height:520px) and (max-aspect-ratio:1/1), (max-width:472px) and (max-height:520px){
+  #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
+  #vista.opening .wordmark{top:auto;bottom:max(28%,calc(var(--base-safe) + 96px));transform:none}
+  #vista .title{font-size:min(15vw,11vh);margin:1.55vh 0 2.15vh}
+  #vista .shots{bottom:calc(var(--base-safe) + 46px)}
+}
+@media(max-width:365px) {
+  #vista{--control:38px;--s:12px}
+  #vista .controls{gap:4px}
+  #vista [data-select]{padding:0 .72em;gap:.45em}
+  #vista .timeofday button{padding:0 2.2vw}
+  #vista .province{font-size:10px}
+}
+@media(max-width:960px),(max-height:540px),(pointer:coarse){
+  #hud.argun #graphics #fps{display:none}
+  #panorama,#hud.argun #graphics {width:40px;height:40px}
+  #panorama {position:absolute;right:46px;top:calc(100% + 8px)}
+  #hud.moved #panorama {top:calc(100% + 60px)}
+}
+/* The first infantry enter just below the compact header on portrait phones.
+   Dock the camera and settings beside the counters so both lanes stay clear. */
+@media(max-width:519px), (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:960px){
+  #hud.argun #panorama {top:auto;bottom:0;left:0;right:auto}
+  #hud.argun #graphics {top:auto;bottom:0}
+  #hud.argun #stats {width:min(calc(100% - 92px),354px);padding:0 2px}
+  #hud.argun .stat {flex:1;justify-content:center;gap:4px;padding:0 3px}
+}
+@media(max-width:356px){
+  #hud.argun .stat strong {font-size:14px}
+  #hud.argun .stat svg.i {width:17px;height:17px}
+}
+#vista.clean{background:none}
+#vista.clean>*:not(.controls),#vista.clean .controls>*:not(#clean){visibility:hidden}
+#vista.clean #clean{opacity:0;transition:opacity 1s .75s}
+#vista.clean #clean:focus-visible {opacity:1;transition:none}
+@media(prefers-reduced-motion:reduce){
+  #vista.celebrate .wordmark{animation:none}
+  #vista,#vista.clean #clean{transition:none}
+}
+
+#arrival{
+  position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;isolation:isolate;
+  background:radial-gradient(ellipse at 50% 35%,#2d4d47,transparent 58%),#0b2028;
+  color:#fff1cf;transition:opacity .42s ease-in,visibility 0s linear .42s
+}
+#arrival::before{
+  content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,#07171d);z-index:-1
+}
+#arrival.ready{opacity:0;visibility:hidden;pointer-events:none}
+#arrival svg{width:min(450px,82vw,103vh);height:auto;mask-image:linear-gradient(0deg,transparent 2%,black 18%)}
+#arrival strong{font:700 min(42px,8.5vw,10vh)/1.15 var(--serif);letter-spacing:-.043em}
+#arrival span{margin-top:1.55em;max-width:min(86vw,32em);font-size:clamp(12px,1vw,17px);color:var(--gold);letter-spacing:.063em}
+#arrival:not(.ready) .rising{animation:rise 2.5s ease-out both}
+@keyframes rise{from{transform:translateY(60px)}to{transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){
+  #arrival{transition:none}
+  #arrival:not(.ready) .rising{animation:none}
+}
+
+#modal .weather {
+  display:flex;gap:.45rem;margin-top:.7rem;
+}
+#modal .weather button {
+  flex:1;display:flex;align-items:center;justify-content:center;gap:.4em;
+  min-height:max(40px,3rem);padding:0 .25em;border-radius:8px;
+  font-size:.94rem;border:1px solid #d6bd8363;background:#0a1e1e63;
+}
+#modal .weather button .i {width:1.15em;color:var(--gold)}
+#modal .weather button[aria-pressed=true] {border-color:var(--gold);background:#edc78012}
+#modal .weather button:is(:hover,:focus-visible) {background:#edc78028}

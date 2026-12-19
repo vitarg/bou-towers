@@ -5,6 +5,7 @@ export class GameAudio {
   constructor() {
     this.muted = this.paused = false
     this.last = {}
+    this.weather = 0
     this.setBattle(0, 0)
   }
 
@@ -81,12 +82,25 @@ export class GameAudio {
     for (let i = 0; i < samples.length; i++) samples[i] = random(-1, 1)
 
     this.wind = this.gain(this.nature, .07)
+    this.stream = this.gain(this.nature, .025)
+    this.rain = this.gain(this.nature, 0)
+    this.banks = []
+    this.levels = []
+    this.water = []
     for (const side of [-.65, .65]) {
       const air = this.filter(this.pan(this.wind, side), 'bandpass', random(230, 380), .68)
-      const water = this.filter(this.pan(this.nature, side), 'bandpass', random(1200, 2200), .45)
+      const bank = this.pan(this.stream, side)
+      this.banks.push(bank)
+      const water = this.filter(bank, 'bandpass', random(1200, 2200), .45)
       this.noise(air).start(0, random(0, 4))
-      this.noise(this.gain(water, side < 0 ? .032 : .018)).start(0, random(0, 4))
+      this.water.push({node:water, hz:water.frequency.value})
+      const level = this.gain(water, side < 0 ? 1.28 : .72)
+      this.levels.push(level)
+      this.noise(level).start(0, random(0, 4))
+      const patter = this.filter(this.pan(this.rain, side), 'bandpass', random(3500, 5300), .8)
+      this.noise(patter).start(0, random(0, 4))
     }
+    this.nextDrop = this.nextRipple = 0
     this.nextBird = c.currentTime + 1.5
     this.nextGust = this.nextBoot = this.nextHoof = 0
     this.update()
@@ -112,6 +126,45 @@ export class GameAudio {
     this.battle.gain.setTargetAtTime(this.paused ? 0 : 1, t, .009)
     clearInterval(this.timer)
     if (!this.paused && !this.muted) this.timer = setInterval(() => this.ambient(), 100)
+  }
+
+  classic() {
+    if (!this.stream || this.bank === undefined) return
+    this.bank = this.close = undefined
+    this.weather = 0
+    const now = this.ctx.currentTime
+    this.rain.gain.setTargetAtTime(0, now, .2)
+    this.stream.gain.setTargetAtTime(.025, now, .15)
+    for (let i = 0; i < 2; i++) {
+      this.banks[i].pan.setTargetAtTime(i ? .65 : -.65, now, .15)
+      this.levels[i].gain.setTargetAtTime(i ? .72 : 1.28, now, .15)
+      this.water[i].node.frequency.setTargetAtTime(this.water[i].hz, now, .15)
+    }
+  }
+
+  // Keep the banks in stereo at the bridge and shift the whole stream
+  // towards its visible side in a wide shot. Quantize slow camera drift so
+  // that tiny changes don't schedule a new audio ramp every display frame.
+  setLandscape(weather, distance, pan) {
+    if (!this.stream) return
+    const bank = Math.round(Math.max(-1, Math.min(1, pan)) * 16)
+    const close = Math.round(Math.max(0, 1 - distance / 19) * 32)
+    if (this.bank === bank && this.close === close && this.weather === weather) return
+    this.bank = bank
+    this.close = close
+    this.weather = weather
+    const t = this.ctx.currentTime
+    const snow = weather === 2
+    const volume = (.007 + .037 * (close / 32) ** 2) * (snow ? .59 : 1)
+    this.stream.gain.setTargetAtTime(volume, t, .19)
+    this.rain.gain.setTargetAtTime(weather === 1 ? .022 : 0, t, .27)
+    for (let i = 0; i < 2; i++) {
+      this.levels[i].gain.setTargetAtTime(1, t, .19)
+      this.water[i].node.frequency.setTargetAtTime(280 + (i ? 9 : 18)*close, t, .31)
+      const centre = bank / 24
+      const spread = Math.min(1 - Math.abs(centre), .3 + .27 * close / 32)
+      this.banks[i].pan.setTargetAtTime(centre + (i ? spread : -spread), t, .24)
+    }
   }
 
   setBattle(infantryCount, horseCount) {
@@ -143,10 +196,34 @@ export class GameAudio {
     if (this.ctx.state !== 'running') return
     const now = this.ctx.currentTime
     if (now >= this.nextGust) {
-      this.wind.gain.setTargetAtTime(random(.04, .16), now, 1.1)
+      this.wind.gain.setTargetAtTime(this.bank===undefined?random(.04, .16):random(.025, .097), now, 1.1)
       this.nextGust = now + random(2, 6)
     }
-    if (now >= this.nextBird) {
+    // A passing crest breaks up into a broad splash and short, irregular
+    // bubbles. Their pitch rises as the trapped pockets of air collapse.
+    if (this.close > 6 && now >= this.nextRipple) {
+      const out = this.banks[Math.random()<.5 ? 0 : 1]
+      const near = this.close/32
+      this.layer(out, now, 'bandpass', random(1700,3600), random(540,1120),
+        near*random(.43,.88), random(.27,.58), .046)
+      const count = Math.floor(random(6,15))
+      for (let i=0; i<count; i++) {
+        const hz = 270 + Math.random() ** 2 * 1650
+        this.layer(out, now+random(0,.22), 'sine', hz, hz*random(1.03,1.46),
+          near*random(.084,.34), random(.046,.133))
+      }
+      this.nextRipple=now+random(.11,.33)
+    }
+    if (this.weather === 1 && now >= this.nextDrop) {
+      // Sparse, close drops stand out against the continuous distant rain.
+      const surface = this.pan(this.rain, random(-.92, .92))
+      for (let i = 0; i < 3; i++) {
+        const when = now + random(0, .32)
+        this.layer(surface, when, 'bandpass', random(2600, 4300), 1380, random(.63, 1.08), .085)
+      }
+      this.nextDrop = now + random(.19, .45)
+    }
+    if (!this.weather && now >= this.nextBird) {
       const out = this.pan(this.nature, random(-.9, .9))
       const pitch = random(2150, 3100)
       const count = Math.floor(random(2, 5))

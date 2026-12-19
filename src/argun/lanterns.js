@@ -1,0 +1,110 @@
+import * as T from 'three'
+
+// Light grazing the planks and the road is static in world space. A single
+// channel holds all seven pools, independent of screen size and shadow maps.
+function lightmap(lamps) {
+  const size=256
+  const pixels=new Uint8Array(size*size)
+  for(const [x,,z] of lamps) {
+    const u=(x/40+.5)*size-.5,v=(z/40+.5)*size-.5
+    const radius=Math.sqrt(8.4)*size/40
+    const left=Math.max(0,Math.ceil(u-radius)),right=Math.min(size-1,u+radius)
+    const top=Math.max(0,Math.ceil(v-radius)),bottom=Math.min(size-1,v+radius)
+    for(let i=top;i<=bottom;i++)for(let j=left;j<=right;j++){
+      const d2=((j-u)**2+(i-v)**2)*(40/size)**2
+      const power=Math.max(0,1-d2/8.4)**2/(1+d2*1.35)
+      const n=i*size+j
+      pixels[n]=Math.min(255,pixels[n]+255*power)
+    }
+  }
+  const tex=new T.DataTexture(pixels,size,size,T.RedFormat)
+  tex.magFilter=tex.minFilter=T.LinearFilter
+  tex.needsUpdate=true
+  return tex
+}
+
+// Use the very small projected area of the figures for these seven lights.
+// Adding scene lights would also shade every tree and every mountain face.
+function litCostume(base,positions,power){
+  const copy=base.clone()
+  copy.customProgramCacheKey=()=>'roadside-'+positions.length
+  copy.onBeforeCompile=shader=>{
+    shader.uniforms.lampPower=power
+    shader.uniforms.lampPositions={value:positions}
+    shader.fragmentShader=`uniform vec3 lampPositions[${positions.length}];uniform float lampPower;\n`+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        if(lampPower>0.){
+          vec3 here=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+          vec3 facing=(vec4(normal,0.)*viewMatrix).xyz;
+          float glow=0.;
+          for(int i=0;i<${positions.length};i++){
+            vec3 ray=lampPositions[i]-here;
+            float d=dot(ray,ray);
+            float reach=max(0.,1.-d/9.);
+            float surface=max(.0,dot(facing,ray)*inversesqrt(d+.003));
+            glow+=reach*reach*(.15+.85*surface)/(1.+d*1.35);
+          }
+          vec3 reflectance=diffuseColor.rgb+vec3(.041);
+          outgoingLight+=glow*lampPower*reflectance*vec3(2.85,1.26,.372);
+        }
+        #include <opaque_fragment>`)
+  }
+  return copy
+}
+
+export function lanterns(scene,wood,posts) {
+  const places=[]
+  // The posts at the ends of the bridge take precedence over the next fence.
+  for(const site of posts) {
+    if(!places.some(([x,,z])=>Math.hypot(site[0]-x,site[2]-z)<2.6))places.push(site)
+  }
+  const frame=new T.Color(0x51321e),brass=new T.Color(0xac7336)
+  const glass=new T.MeshStandardMaterial({color:0xc9a165,roughness:.36,emissive:0xff9a32,emissiveIntensity:0})
+  const lights=new T.InstancedMesh(new T.BoxGeometry(.152,.212,.152),glass,places.length)
+  const matrix=new T.Matrix4()
+  lights.name='road-lanterns'
+  for(const [i,[x,y,z]] of places.entries()) {
+    const center=y+.143
+    for(const dy of [-.126,.126])wood.box(x,center+dy,z,.222,.04,.222,0,frame)
+    for(const a of [-1,1])for(const b of [-1,1])
+      wood.box(x+a*.079,center,z+b*.079,.023,.215,.023,0,frame)
+    wood.box(x,center+.164,z,.169,.04,.169,0,brass)
+    wood.box(x,center+.20,z,.079,.042,.079,0,frame)
+    lights.setMatrixAt(i,matrix.makeTranslation(x,center,z))
+  }
+  scene.add(lights)
+  const pools=lightmap(places),amount={value:0}
+  const positions=places.map(([x,y,z])=>new T.Vector3(x,y+.143,z))
+  const palette=new Map()
+  return {
+    bridge:positions.slice(0,2),
+    palette,
+    tint(base){
+      if(!palette.has(base))palette.set(base,litCostume(base,positions,amount))
+      return palette.get(base)
+    },
+    amount,
+    setDusk(level,seconds) {
+      amount.value=level*(1+.024*Math.sin(6.7*seconds)+.019*Math.sin(11.25*seconds))
+      glass.emissiveIntensity=amount.value*4.9
+    },
+    illuminate(shader) {
+      shader.uniforms.lampField={value:pools}
+      shader.uniforms.lampPower=amount
+      shader.fragmentShader='uniform sampler2D lampField;uniform float lampPower;\n'+shader.fragmentShader
+        .replace('#include <opaque_fragment>',`
+          if(lampPower>0. && place.y<1.6){
+            float light=texture2D(lampField,place.xz/40.+.5).r*lampPower;
+            float facing=1.-.91*smoothstep(.22,.62,place.y);
+            light*=1.-.55*climate.y;
+            outgoingLight+=(diffuseColor.rgb+vec3(.132))*vec3(1.63,.67,.193)*light*facing;
+          }
+          #include <opaque_fragment>`)
+    },
+    dispose(){
+      for(const copy of palette.values())copy.dispose()
+      palette.clear()
+      pools.dispose()
+    },
+  }
+}

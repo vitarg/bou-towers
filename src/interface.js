@@ -1,5 +1,6 @@
 import { t, language } from './language.js'
 import {icon as i} from './icons.js'
+import { looks, weatherNames } from './argun/gallery.js'
 import { showIdeas } from './ideas.js'
 import {towers, units, maps, heroes, heroKinds} from './campaign.js'
 import {preview, kinds, cooldowns} from './battle.js'
@@ -13,6 +14,7 @@ export function mount(portraits) {
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
+      ${button('panorama',t('Фоторежим · C','Photo mode · C'),'camera')}
       <button id="graphics" title="${t('Настройки графики','Graphics settings')}" aria-label="${t('Настройки графики','Graphics settings')}" aria-describedby="fps" aria-haspopup="dialog">
         ${i('tune')}<span id="fps">– FPS</span>
       </button>
@@ -149,7 +151,7 @@ function detail(b,s) {
       <p>${high?t('Максимальный уровень. ', 'Max level. '):''}${def.bonus}</p>
       ${statLine(high?next:base,high?null:next)}
       <div class="row">
-        ${high?`<span>${t('Побеждено', 'Defeated')} · ${tower.kills}</span>`:`<button class="primary small" id="upgrade" ${b.paused||price>b.gold?'disabled':''}>${i('up')} ${t('Улучшить', 'Upgrade')} ${coins(price)}</button>`}
+        ${high?`<span>${t('Побеждено', 'Defeated')} · <b id="defeated"></b></span>`:`<button class="primary small" id="upgrade" ${b.paused||price>b.gold?'disabled':''}>${i('up')} ${t('Улучшить', 'Upgrade')} ${coins(price)}</button>`}
         <button class="minor" id="sell" ${b.paused?'disabled':''}>${t('Продать', 'Sell')} ${coins(b.refund(s.selected.id))}</button>
       </div>
       ${b.paused?`<p class="note">${t('Снимите паузу для изменений','Resume to make changes')}</p>`:!high && price>b.gold?'<p class="note">'+t('Не хватает монет · ','Coins needed · ')+(price-b.gold)+'</p>':''}`
@@ -160,6 +162,8 @@ function detail(b,s) {
         s.kind===key?t('Нажмите на площадку с плюсом', 'Click a site marked with a plus'):t('Выберите башню и нажмите на площадку', 'Choose a tower and click a build site')}</div>`
   }
   write('detail',body+(tower?button('cancel',t('Отменить выбор · Esc', 'Cancel selection · Esc'),'close'):''))
+  // A kill must not replace the button between a pointer press and its release.
+  if(tower?.level) $('defeated').textContent=tower.kills
 }
 
 function party(b,s) {
@@ -202,6 +206,7 @@ export function skillTimers(b) {
 }
 
 export function stats(b,s){
+  $('panorama').hidden=!s.painted||b.ended
   const {map}=b
   write('hp',b.hp+' <em>/ '+map.hp+'</em>')
   $('hp').classList.toggle('low',b.hp<map.hp*.32)
@@ -238,7 +243,7 @@ export function stats(b,s){
   detail(b,s)
 }
 
-export function dialog(b,s,done,lowDetail) {
+export function dialog(b,s,done,lowDetail,graphics) {
   const {map}=b
   const title=(kicker,head)=>`<small>${kicker}</small><h2>${head}</h2>`
   const action=(act,label,cls='primary')=>`<button class="${cls}" data-act="${act}">${label}</button>`
@@ -286,9 +291,22 @@ export function dialog(b,s,done,lowDetail) {
   if(s.modal==='graphics') {
     const option=(value,selected,icon,name,hint)=>`<button class="mission" data-graphics="${value}" aria-pressed="${selected}">
       ${i(icon)}<div><h3>${name}</h3><span>${hint}</span></div>${selected?i('check'):''}</button>`
-    content=title(t('Настройки','Settings'),t('Графика','Graphics'))+
-      option('auto',!lowDetail,'sketch',t('Авто','Auto'),t('Игра подбирает чёткость под размер экрана.','Detail matches your screen size.'))+
-      option('light',lowDetail,'double',t('Лёгкая','Low'),t('Карта и тени менее чёткие. Помогает, если бой тормозит.','Reduce map and shadow detail if battles feel slow.'))
+    content=title(t('Настройки','Settings'),t('Графика','Graphics'))
+    if(!b.index && !graphics.unavailable){
+      const modes=['auto','gouache','etching','light']
+      const selected=graphics.classic?'classic':lowDetail?'light':modes[graphics.look]||'auto'
+      const styles=looks()
+      styles[0]=['sketch',t('Авто · Кино','Auto · Cinema'),t('Мягкий свет и чёткие детали. Игра подбирает разрешение под экран.','Soft light and crisp details. Resolution matches your display.')]
+      content+=styles.map(([icon,name,hint],j)=>option(modes[j],modes[j]===selected,icon,name,hint)).join('')+
+        option('classic',selected==='classic','home',t('Классика','Classic'),t('Прежняя Долина Аргуна без пролётов камеры и фоторежима.','The original valley without camera flights or photo mode.'))
+      if(!graphics.classic) content+=`<div class="weather" role="group" aria-label="${t('Погода в долине','Valley weather')}">
+        ${weatherNames().map(([icon,name],j)=>`<button data-climate="${j}" aria-pressed="${j===graphics.weather}">${i(icon)}${name}</button>`).join('')}
+      </div>`
+    } else {
+      content+=
+        option('auto',!lowDetail,'sketch',t('Авто','Auto'),t('Игра подбирает чёткость под размер экрана.','Detail matches your screen size.'))+
+        option('light',lowDetail,'double',t('Лёгкая','Low'),t('Карта и тени менее чёткие. Помогает, если бой тормозит.','Reduce map and shadow detail if battles feel slow.'))
+    }
   }
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
@@ -299,8 +317,10 @@ export function dialog(b,s,done,lowDetail) {
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
       <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
       <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>
-      <p>${i('tune')} ${t('Если бой тормозит, нажмите на счётчик FPS и выберите «Лёгкая».','If battles feel slow, select the FPS counter and choose Low.')}</p>
+      ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. В портрете героя потяните за фон, чтобы обойти героя. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. In Hero portrait, drag to orbit. Use the download arrow for a clean still, then Return to resume.')}</p>`:''}
+      <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>
       <div class="keys">
+      ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
       <div>${t('Найти героя', 'Find hero')} <b>G</b></div>
       <div>${t('Выбор постройки', 'Choose tower')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>

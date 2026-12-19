@@ -1,0 +1,217 @@
+import * as T from 'three'
+import {Film} from './film.js'
+import {Snowprints} from './traces.js'
+import {climateSurface,precipitation} from './seasons.js'
+import {paint,terrainSurface} from './surfaces.js'
+import {clipScenery} from './visibility.js'
+import {peaks} from './peaks.js'
+import {sky,swifts,smoke} from './air.js'
+
+const {min,max,sin,cos,PI}=Math
+const mix=T.MathUtils.lerp
+const keys=[
+  // sun, intensity, sky bounce, earth bounce, diffuse, fog, sky at horizon / zenith, direction
+  [0xffd99e,5.23,0xa3ceff,0xd3bdac,1.19,0x6a93aa,0xffbf7c,0x428db8,-23,14,-18],
+  [0xfff0cc,2.52,0xc5eaff,0xf5c9a2,1.22,0x8fb2c9,0xfef1cc,0x3373b0,-11,32,8],
+  [0xffab5b,4.35,0xa9c8fc,0xab7a66,1.15,0xab8985,0xffb365,0x545e95,27,12,3],
+  [0xffa05f,2.14,0x89b6ff,0xa18296,1.61,0x887d9b,0xff9a70,0x142954,30,7,-11],
+].map(row=>row.map((v,i)=>[0,2,3,5,6,7].includes(i)?new T.Color(v):v))
+
+// The same slow sweep of light crosses the road, cedar crowns and stone walls.
+function weather(group,clock,footsteps,prints,lamps){
+  const done=new Set()
+  group.traverse(o=>{
+    const m=o.material
+    if(!o.isMesh || !m?.isMeshLambertMaterial || done.has(m)) return
+    done.add(m)
+    const grass=o.name==='grass'||o.name==='flowers'
+    const wind=grass||o.name==='boughs'
+    m.customProgramCacheKey=()=>o.name||'slopes'
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.seconds=clock
+      shader.uniforms.footsteps=footsteps
+      shader.vertexShader='uniform float seconds; uniform vec3 footsteps[4]; varying vec3 place;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        ${wind?`
+        vec2 root=instanceMatrix[3].xz;
+        float gust=sin(seconds*1.42+.7*root.y-.68*root.x);
+        float twitch=sin(3.43*seconds+position.x*11.+position.y*12.+root.x);
+        transformed.x+=(gust*.012+.006*twitch)*smoothstep(.2,1.04,position.y);
+        vec2 bend=vec2(1.,.51)*(.09*gust+.043*twitch);
+        ${grass?`
+        float brushDown=0.;
+        for(int i=0;i<4;i++){
+          vec2 offset=root-footsteps[i].xy;
+          float press=(1.-smoothstep(.08,.569,length(offset)))*footsteps[i].z;
+          bend+=offset*press*2.16;
+          brushDown=max(brushDown,press);
+        }
+        transformed.y*=1.-.53*brushDown;
+        transformed.x+=dot(bend,normalize(instanceMatrix[0].xz))*max(position.y,0.);
+        transformed.z+=dot(bend,normalize(instanceMatrix[2].xz))*max(position.y,0.);`:''}
+        transformed.z+=.006*twitch*position.y;
+        place=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;`:
+        'place=(modelMatrix*vec4(transformed,1.)).xyz;'}
+        `)
+      shader.fragmentShader='uniform float seconds; varying vec3 place;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float u=place.x*.41-place.z*.28-seconds*.15;
+        float cloud=smoothstep(.03,1.18,.78*sin(u)+.42*cos(u*1.83+place.z*.49)+.23*sin(place.x*.96+place.z*1.23-seconds*.23));
+        outgoingLight*=mix(vec3(1.09,1.05,1.03),vec3(.49,.65,.82),cloud);
+        #include <opaque_fragment>`)
+      if(wind){
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <normal_fragment_begin>',`
+            #include <normal_fragment_begin>
+            // Both sides of a spray share the canopy normal.
+            normal*=faceDirection;`)
+          .replace('#include <opaque_fragment>',`
+            // A little light travels through the leaves even on the cool side.
+            outgoingLight+=diffuseColor.rgb*vec3(.144,.169,.185);
+            #include <opaque_fragment>`)
+      }
+      if(o.name==='boughs'){
+        shader.uniforms.mountainKey=paint.mountainKey
+        shader.uniforms.sunHeight=paint.sunHeight
+        shader.fragmentShader='uniform vec3 mountainKey;uniform float sunHeight;\n'+shader.fragmentShader
+          .replace('#include <opaque_fragment>',`
+            vec3 leafNormal=inverseTransformDirection(normal,viewMatrix);
+            float light=smoothstep(.19,.89,dot(leafNormal,mountainKey));
+            float fringe=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+            float tips=smoothstep(.16,.485,vMapUv.y);
+            float transmitted=(.12+fringe*.88)*tips*(.2+.8*light);
+            outgoingLight+=vec3(.32,.213,.041)*transmitted*(1.-sunHeight);
+            float sunward=smoothstep(.412,.849,-mountainKey.x);
+            float slope=smoothstep(9.2,17.4,-place.x)*smoothstep(5.2,8.4,-place.z);
+            float canopy=smoothstep(.19,.62,place.y)*smoothstep(.07,.387,vMapUv.y);
+            float rim=canopy*sunward*slope*(1.-climate.x*.82-climate.y*.65);
+            outgoingLight+=rim*diffuseColor.rgb*vec3(1.57,1.22,.39)*(.45+light);
+            outgoingLight+=rim*vec3(.119,.069,.021)*transmitted;
+            outgoingLight*=mix(vec3(1.),vec3(.66,.66,.84),sunHeight);
+            #include <opaque_fragment>`)
+      }
+      if(grass){
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <color_fragment>',`
+            #include <color_fragment>
+            ${o.name==='flowers'?'if(sampledDiffuseColor.g>sampledDiffuseColor.r*1.22)diffuseColor.rgb=sampledDiffuseColor.rgb*.61;':''}
+            diffuseColor.rgb*=mix(.59,1.05,smoothstep(.55,.877,vMapUv.y));
+            diffuseColor.a*=mix(.36,1.,smoothstep(.55,.726,vMapUv.y));
+          `)
+      }
+      terrainSurface(shader,o.name)
+      climateSurface(shader,o.name,prints)
+      if(!['boughs','crags'].includes(o.name))lamps.illuminate(shader)
+    }
+    m.needsUpdate=true
+  })
+}
+
+function leaves(scene) {
+  const g=new T.OctahedronGeometry(1)
+  g.scale(.035,.008,.075)
+  const mesh=new T.InstancedMesh(g,new T.MeshLambertMaterial(),106)
+  const o=new T.Object3D()
+  let n=2391
+  const rand=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)
+  const trajectories=Array.from({length:mesh.count},(_,i)=>{
+    mesh.setColorAt(i,new T.Color([0xffc553,0xd68130,0xed9b20,0xffed96][i%4]))
+    return [rand()*40-20,rand()*17-11,rand()*10,rand()*.45+.45,rand()*.62+.6]
+  })
+  mesh.frustumCulled=false
+  scene.add(mesh)
+  return (time,snow)=>{
+    mesh.visible=!snow
+    if(snow)return
+    for(let i=0;i<mesh.count;i++){
+      const [x,z,start,rate,k]=trajectories[i]
+      const s=(time*rate+start)%10
+      const a=s*2.7+x
+      o.position.set(x+s*.75+sin(a)*.58,6-s*.64+.22*cos(a),z+.53*sin(s+x))
+      o.rotation.set(.7*cos(a),s*3,s)
+      o.scale.setScalar(k*max(0,min(s,9-s,1)))
+      o.updateMatrix()
+      mesh.setMatrixAt(i,o.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate=true
+  }
+}
+
+export function daylight(view) {
+  const {scene,sun}=view, hemisphere=scene.children.find(o=>o.isHemisphereLight)
+  const skyUniforms=sky(scene),range=peaks(scene),fall=leaves(scene),wisps=smoke(scene)
+  const flock=swifts(scene),showers=precipitation(scene)
+  const overcast=new T.Color(0xacc6df),ice=new T.Color(0xa6cfff),silver=new T.Color(0xb6cadd)
+  clipScenery(scene)
+  view.film=new Film(view)
+  const clock={value:0},prints=new Snowprints()
+  const footsteps={value:Array.from({length:4},()=>new T.Vector3())}
+  sun.shadow.radius=2.18
+  sun.shadow.bias=-.000165
+  sun.shadow.normalBias=.026
+  const bounce=new T.DirectionalLight(0xffdfac,.58)
+  bounce.position.set(-11,6,16)
+  scene.add(bounce)
+  let last,previous,season
+  const illuminate=(time,phase)=>{
+    const choice=view.options.weather
+    const rain=Number(choice===1),snow=Number(choice===2)
+    paint.climate.value.set(rain,snow)
+    if(view.land!==last) {
+      last=view.land
+      weather(last.scene,clock,footsteps,prints,last.lamps)
+    }
+    last.wake.update(view.allies,view.b.hero)
+    if(snow)prints.update(view,time)
+    else if(!view.director.active && prints.game)prints.clear()
+    for(let i=0;i<footsteps.value.length;i++){
+      const point=view.allies[i]?.root.position
+      footsteps.value[i].set(point?.x??0,point?.z??0,point?1:0)
+    }
+    const p=max(0,min(3,phase*3)),i=min(2,Math.floor(p)),k=p-i
+    const a=keys[i],b=keys[i+1]
+    const dye=(target,j)=>target.copy(a[j]).lerp(b[j],k)
+    const value=j=>mix(a[j],b[j],k)
+    if(previous!==p || season!==choice) {
+      dye(sun.color,0)
+      sun.intensity=value(1)
+      sun.position.set(value(8),value(9),value(10))
+      paint.mountainKey.value.copy(sun.position).normalize()
+      paint.sunHeight.value=T.MathUtils.smoothstep(p,1.98,3.)
+      dye(hemisphere.color,2)
+      dye(hemisphere.groundColor,3)
+      hemisphere.intensity=value(4)
+      dye(scene.fog.color,5)
+      dye(skyUniforms.low.value,6)
+      dye(skyUniforms.high.value,7)
+      skyUniforms.phase.value=phase
+      bounce.intensity=mix(.54,.18,phase)
+      view.renderer.shadowMap.needsUpdate=true
+      if(rain||snow){
+        sun.intensity*=rain ? .64 : .74
+        sun.color.lerp(overcast,rain ? .38 : .13)
+        hemisphere.color.lerp(ice,rain ? .41 : .61)
+        hemisphere.groundColor.lerp(silver,rain ? .26 : .47)
+        scene.fog.color.lerp(overcast,rain ? .43 : .24)
+        bounce.intensity*=rain ? .56 : .78
+      }
+      season=choice
+      previous=p
+    }
+    const dusk=T.MathUtils.smoothstep(phase,.56,.99)
+    clock.value=paint.breeze.value=time
+    range(time,dusk,phase)
+    fall(time,snow)
+    const firstWave=view.b.wave===0 && view.b.state==='active'
+    flock(rain,firstWave?time-view.b.started-2.67:0)
+    showers(view,rain,snow)
+    wisps(last)
+    const level=max(rain*.51,snow*.31,dusk)
+    last.setDusk(level,time)
+    last.lamps.setDusk(level,time)
+  }
+  illuminate.dispose=()=>{
+    prints.map.dispose()
+    view.land.lamps.dispose()
+  }
+  return illuminate
+}

@@ -8,6 +8,39 @@
   <title>Горные башни · Защита аула</title>
 </head>
 <body style="margin:0;background:#1a2828">
+  <div id="arrival" role="status">
+    <svg viewBox="0 0 480 186" width="480" height="186" aria-hidden="true">
+      <defs>
+        <linearGradient id="stone-ink" x1="0" x2="0" y1="0" y2="1">
+          <stop stop-color="#f8d08b" stop-opacity=".63"/><stop offset="1" stop-color="#64a69a" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="sunrise" x1="0" x2="0" y1="0" y2="1">
+          <stop stop-color="#ffebbb"/><stop offset="1" stop-color="#d59452"/>
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="#f8ce81">
+        <circle cx="240" cy="106" r="95" opacity=".27" stroke-dasharray="1 5"/>
+        <circle cx="240" cy="106" r="84" opacity=".31"/>
+      </g>
+      <circle class="rising" cx="240" cy="106" r="66" fill="url(#sunrise)"/>
+      <path d="M4 165 49 136 64 140 118 89 138 110 169 68 206 103 236 77 259 87 310 41 326 67 334 65 375 123 403 99 476 165Z" fill="#16383c"/>
+      <g fill="url(#stone-ink)">
+        <path d="M49 136 64 140 118 89 98 133 102 118 82 137 74 138 55 153ZM138 110 169 68 159 99 146 117 148 105 141 111Z"/>
+        <path d="M254 94 310 41 295 91 298 69 272 101 280 76ZM319 87 331 69 334 65 336 119 332 99 325 124 324 89ZM366 135 403 99 390 127 392 116Z"/>
+      </g>
+      <path d="M0 166 75 150 98 153 118 139 142 144 168 120 186 126 222 94 255 121 267 110 287 128 301 121 354 145 379 132 401 147 432 146 480 166V186H0Z" fill="#122d34"/>
+      <g fill="none" stroke="#f1c587" stroke-width="1.25" stroke-linejoin="round">
+        <path d="M63 163 102 154 131 159 166 146 194 155 223 149 258 149 281 143 315 156 341 152 366 159 388 156 431 163" opacity=".52"/>
+        <path d="M179 140 204 128 216 132 240 120 273 132 285 129 304 142" opacity=".26"/>
+        <path d="M233 87V62L253 66 233 70M221 101 240 79 259 101ZM224 101 220 149H260L256 101Z" fill="#112d32"/>
+        <path d="M225 106H255M223 112H257M226 97H254M232 91H248"/>
+        <path d="M239 117H241V123H239ZM237 149V138L240 136 243 138V149Z" fill="#f3c881"/>
+      </g>
+      <path d="M162 59q5-2 9 2 3-6 10-6-4 1-9 10ZM140 74q4-2 6 1 4-5 8-4l-7 7Z" fill="#ffda94"/>
+    </svg>
+    <strong>Горные башни</strong>
+    <span>Загружаем игру…</span>
+  </div>
   <canvas id="world"></canvas>
   <canvas id="effects" style="position:fixed;inset:0;pointer-events:none"></canvas>
   <main id="hud"></main>

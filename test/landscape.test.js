@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Raycaster, Vector3 } from 'three'
-import { Battle } from '../src/battle.js'
+import { Matrix4, Raycaster, Vector3 } from 'three'
+import { Battle, route } from '../src/battle.js'
 import { maps } from '../src/campaign.js'
 import { landscape } from '../src/landscape.js'
 
@@ -186,4 +186,145 @@ test('На изгибе реки пена плавно обходит камни
     }
     previous.set(m)
   }
+})
+
+test('В Долине Аргуна ноги идут по настилу и обоим съездам с моста', t => {
+  mockCanvas(t)
+  const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
+  const battle = new Battle(0)
+  const {scene, groundY} = landscape(battle)
+  const surfaces = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
+  const path = battle.roads[0]
+  for(const side of [-.61,-.24,-.08,.31,.48,.61]){
+    for(let s=4.83;s<9.01;s+=.064){
+      const {x,z} = path.at(s,side)
+      const target = groundY(x,z)
+      ray.ray.origin.set(x,1,z)
+      const [hit] = ray.intersectObjects(surfaces,false)
+      assert.ok(Math.abs(hit.point.y-target)<.03,
+        `s=${s}, side=${side}, walk=${target}, surface=${hit.point.y}`)
+    }
+  }
+})
+
+test('Уступы скал в долине не перекрывают течение Аргуна', t=>{
+  mockCanvas(t)
+  const ray=new Raycaster(new Vector3(0,20,0),new Vector3(0,-1,0),0,20.67)
+  const b=new Battle(0)
+  const crags=landscape(b).scene.getObjectByName('crags')
+  const river=route(b.map.river)
+  for(let s=0;s<river.length;s+=.145){
+    const {x,z}=river.at(s)
+    if(z< -22 || z>16)continue
+    for(const u of [-.32,0,.32]) {
+      ray.ray.origin.set(x+u,20,z)
+      assert.equal(ray.intersectObject(crags).length,0,`русло ${x+u}, ${z}`)
+    }
+  }
+})
+
+test('На прежних картах и в классической долине нет новых материалов и эффектов', t=>{
+  mockCanvas(t)
+  for(const index of maps.keys()) {
+    const {scene, setDusk, setDetail, yard}=landscape(new Battle(index),index===0)
+    assert.equal(setDusk,undefined)
+    assert.equal(setDetail,undefined)
+    assert.equal(!!yard,index===0)
+    for(const name of ['rapids','grass','crags','boughs','road-lanterns'])assert.equal(scene.getObjectByName(name),undefined)
+    scene.traverse(o=>assert.equal(o.geometry?.attributes.strata,undefined))
+  }
+})
+
+test('При смене качества кроны и трава возвращаются на свои места без пересоздания карты', t=>{
+  mockCanvas(t)
+  const {scene,setDetail}=landscape(new Battle(0))
+  const draws=()=>{
+    let sum=0
+    scene.traverse(o=>{
+      if(!o.isMesh)return
+      const g=o.geometry
+      sum+=Math.min(g.drawRange.count,g.index?.count??g.attributes.position.count)/3*(o.count??1)
+    })
+    return sum
+  }
+  const grass=scene.getObjectByName('grass')
+  const positions=grass.instanceMatrix.array
+  const before=positions.slice(),total=draws()
+  setDetail(true)
+  const light=draws()
+  assert.ok(light<total*.86)
+  assert.ok(grass.count>0 && grass.count<grass.instanceMatrix.count)
+  setDetail(true)
+  assert.equal(draws(),light)
+  setDetail(false)
+  assert.equal(grass.count,grass.instanceMatrix.count)
+  assert.equal(draws(),total)
+  assert.deepEqual(positions,before)
+})
+
+test('Фонари на мосту и вдоль дороги освещают землю под собой к сумеркам', t=>{
+  mockCanvas(t)
+  const {scene,lamps}=landscape(new Battle(0))
+  const glass=scene.getObjectByName('road-lanterns')
+  assert.equal(glass.count,7)
+  assert.equal(lamps.bridge.length,2)
+  assert.equal(glass.material.emissiveIntensity,0)
+  const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'}
+  lamps.illuminate(shader)
+  const {lampField,lampPower}=shader.uniforms
+  const {width,height,data}=lampField.value.image
+  const matrix=new Matrix4()
+  for(let i=0;i<glass.count;i++){
+    glass.getMatrixAt(i,matrix)
+    const p=new Vector3().setFromMatrixPosition(matrix)
+    if(i<2)assert.ok(lamps.bridge[i].distanceTo(p)<1e-5)
+    const u=Math.floor((p.x/40+.5)*width),v=Math.floor((p.z/40+.5)*height)
+    assert.ok(data[v*width+u]>240)
+  }
+  assert.equal(data[0],0)
+  assert.equal(data.at(-1),0)
+  lamps.setDusk(1,12)
+  assert.ok(lampPower.value>.95 && glass.material.emissiveIntensity>4)
+  lamps.setDusk(0,12)
+  assert.equal(lampPower.value,0)
+  assert.equal(glass.material.emissiveIntensity,0)
+  const cloth=lamps.tint(glass.material)
+  assert.notEqual(cloth,glass.material)
+  assert.equal(lamps.tint(glass.material),cloth)
+  let freed=0
+  cloth.addEventListener('dispose',()=>freed++)
+  lamps.dispose()
+  assert.equal(freed,1)
+  assert.equal(lamps.palette.size,0)
+})
+
+test('Герой идёт вброд ниже поверхности, а след в воде поворачивает по течению и исчезает на мосту', t=>{
+  mockCanvas(t)
+  const b=new Battle(0)
+  const {wake,waterY,riverX,heroY,groundY}=landscape(b)
+  const position=new Vector3()
+  const allies=[{root:{position}}]
+  const z=.5, x=riverX(z)
+  position.set(x,heroY(x,z),z)
+  assert.ok(waterY-position.y>.28 && waterY-position.y<.4)
+  wake.update(allies,b.hero)
+  assert.equal(wake.count.value,1)
+  const wake0=wake.trails.value[0]
+  assert.equal(wake0.x,x)
+  assert.equal(wake0.y,z)
+  assert.ok(wake0.w>0)
+  const flow=(riverX(z+.16)-riverX(z-.16))/.32
+  assert.ok(Math.abs(wake0.z/wake0.w-flow)<.001)
+  b.hero.speed=5.2
+  b.hero.yaw=Math.PI/2
+  wake.update(allies,b.hero)
+  assert.ok(wake0.z<0 && wake0.w>0)
+  const bridge=b.roads[0].at(6.6)
+  position.set(bridge.x,heroY(bridge.x,bridge.z),bridge.z)
+  assert.equal(position.y,groundY(bridge.x,bridge.z))
+  wake.update(allies,b.hero)
+  assert.equal(wake.count.value,0)
+  position.set(x+2,heroY(x+2,z),z)
+  wake.update(allies,b.hero)
+  assert.equal(wake.count.value,0)
 })

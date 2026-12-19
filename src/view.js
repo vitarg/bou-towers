@@ -1,16 +1,20 @@
-import { t } from './language.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { FrameBudget } from './argun/quality.js'
+import { Panorama } from './argun/panorama.js'
+import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { createTower } from './towers.js'
-import { createUnit, createHero } from './units.js'
+import { createUnit, createHero, unitMaterials } from './units.js'
 import { dist } from './battle.js'
+import { Volley } from './argun/volley.js'
 import { Instances } from './instances.js'
 import { units, heroes, heroKinds } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
 const clamp=(n,a,b)=>min(b,max(a,n))
 const v=new T.Vector3()
+const ivory=new T.Color(0xffe6a5)
 
 function light(scene) {
   const sun=new T.DirectionalLight(0xffedce,2.14)
@@ -50,9 +54,32 @@ function foundations(pads) {
   return obj
 }
 
-function heroRing() {
+function flagstones(pads) {
+  const geo=stoneCircle()
+  const dressed=craft(new T.MeshStandardMaterial({vertexColors:true,roughness:.93}),'plinth')
+  const obj=new T.InstancedMesh(geo,dressed,pads.length)
+  obj.name='build-sites'
+  const matrix=new T.Matrix4()
+  const footings=new T.InstancedMesh(new T.CylinderGeometry(.972,1.04,.27,20),
+    new T.MeshStandardMaterial({color:0x938163}),pads.length)
+  footings.frustumCulled=false
+  footings.receiveShadow=true
+  obj.add(footings)
+  obj.sync=sites=>{
+    footings.count=0
+    for(const {x,z,tower} of sites) if(tower) footings.setMatrixAt(footings.count++,matrix.makeTranslation(x,.125,z))
+    footings.instanceMatrix.needsUpdate=true
+    for(const {id,x,z,tower} of sites) obj.setMatrixAt(id,matrix.makeTranslation(x,tower ? .058 : 0,z))
+    obj.instanceMatrix.needsUpdate=true
+  }
+  obj.sync(pads)
+  obj.castShadow=obj.receiveShadow=true
+  return obj
+}
+
+function heroRing(painted) {
   const segments=80, band=segments*6
-  const geometry=new T.RingGeometry(.7,1,segments,4)
+  const geometry=new T.RingGeometry(painted?.814:.7,1,segments,4)
   geometry.addGroup(0,band,0)
   geometry.addGroup(band,2*band,1)
   geometry.addGroup(3*band,band,0)
@@ -64,45 +91,43 @@ function heroRing() {
   return ring
 }
 
-function disposeScenery(group) {
-  group.traverse(o=>{
-    if(o.isInstancedMesh) o.dispose()
-    if(!o.isMesh) return
-    o.geometry.dispose()
-    o.material.map?.dispose()
-    o.material.dispose()
+// Actors, the range disc and instance batches move to the next scene first.
+// Dispose each remaining landscape resource once, even if several trees share it.
+function disposeScenery(scene) {
+  const resources=new Set()
+  scene.traverse(o=>{
+    if(o.isInstancedMesh || o.isLight) resources.add(o)
+    if(o.geometry) resources.add(o.geometry)
+    if(o.material){
+      resources.add(o.material)
+      if(o.material.map) resources.add(o.material.map)
+    }
   })
+  for(const item of resources) item.dispose()
 }
 
 export class View {
-  constructor(zelimkhan, shalta) {
+  constructor(zelimkhan, shalta, options={}) {
+    this.options=options
     this.heroes=Object.fromEntries(heroKinds.map(kind=>[kind,createHero(kind,zelimkhan,shalta)]))
     this.canvas=document.querySelector('#world')
     this.hud=document.querySelector('#hud')
-    this.canvas.addEventListener('webglcontextcreationerror',()=>{
-      document.querySelector('#hud').innerHTML=`<div id="toast" class="plate">${t('Не удалось запустить 3D. Включите аппаратное ускорение в браузере с поддержкой WebGL 2 и обновите страницу.', 'Unable to start 3D. Enable hardware acceleration in a browser with WebGL 2 and reload.')}</div>`
-    })
     this.renderer=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
     this.renderer.localClippingEnabled=true
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.autoUpdate=false
     this.renderer.shadowMap.type=T.PCFShadowMap
-    this.scene=new T.Scene()
-    this.scene.background=new T.Color(0xc0e2e8)
-    this.scene.fog=new T.Fog(0xc9dce6,43,61)
-    this.sun=light(this.scene)
-    this.shadowSize=matchMedia('(pointer:coarse)').matches ? 1024 : this.sun.shadow.mapSize.x
+    this.shadowSize=matchMedia('(pointer:coarse)').matches ? 1024 : 2048
     this.area=new T.Mesh(new T.CircleGeometry(1,96),
       new T.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}))
     this.area.rotation.x=-PI/2
-    this.scene.add(this.area)
-    this.camera=new T.PerspectiveCamera(34,1,.2,160)
+    this.camera=new T.PerspectiveCamera(34,1,.2,240)
     this.center=new T.Vector3()
     this.zoom=1
     this.ctx=document.querySelector('#effects').getContext('2d')
     this.actors=new T.Group()
     this.instances=new Instances()
-    this.scene.add(this.actors,this.instances)
+    this.rings=[]
     this.models=new Map()
 
     // Unit parts are shared. Build one set per idle slot before the first wave.
@@ -151,19 +176,67 @@ export class View {
     return images
   }
 
-  load(battle) {
-    // A restart only replaces gameplay state. The seeded terrain is identical.
-    if(this.b?.map!==battle.map) {
-      if(this.land) {
-        this.scene.remove(this.land.scene)
-        disposeScenery(this.land.scene)
-      }
-      this.land=landscape(battle)
-      this.land.scene.renderOrder=-2
-      this.land.scene.add(foundations(battle.pads))
-      this.scene.add(this.land.scene)
+  // Changing the scenery leaves the simulation, running animations, camera,
+  // pointer targets and selection intact. No battle snapshot or replay needed.
+  scenery(painted) {
+    const previous=this.scene
+    this.director?.dispose()
+    this.director=this.film=this.volley=null
+    this.scene=new T.Scene()
+    this.scene.background=new T.Color(0xc0e2e8)
+    this.scene.fog=new T.Fog(0xc9dce6,43,61)
+    this.sun=light(this.scene)
+    this.scene.add(this.area,this.actors,this.instances)
+    if(previous) disposeScenery(previous)
+
+    this.painted=painted
+    this.budget=painted?new FrameBudget():null
+    this.canvas.classList.remove('film')
+    this.hud.classList.toggle('argun',painted)
+    this.camera.far=painted?240:160
+    if(this.heroRing) this.actors.remove(this.heroRing)
+    this.heroRing=this.rings[+painted]??=heroRing(painted)
+    if(this.allies?.length) this.actors.add(this.heroRing)
+    this.heroRing.visible=true
+    for(const tower of this.buildings??[]) tower?.setPainted(painted)
+
+    this.land=landscape(this.b,!painted)
+    this.land.scene.renderOrder=-2
+    this.sites=painted?flagstones(this.b.pads):foundations(this.b.pads)
+    this.land.scene.add(this.sites)
+    this.scene.add(this.land.scene)
+    for(const ally of this.allies??[])this.dress(ally)
+    if(painted) {
+      for(const cloth of unitMaterials)this.land.lamps.tint(cloth)
+      this.volley=new Volley()
+      this.scene.add(this.volley)
+      this.director=new Panorama(this,this.options)
     }
+    this.renderer.shadowMap.needsUpdate=true
+    this.time=null
+    this.resize()
+  }
+
+  dress(model) {
+    const {lamps}=this.land
+    if(!model.clothes){
+      model.clothes=[]
+      model.root.traverse(o=>{
+        if(o.material?.isMeshStandardMaterial)model.clothes.push([o,o.material])
+      })
+    }
+    for(const [mesh,base] of model.clothes)mesh.material=lamps?.tint(base)??base
+  }
+
+  load(battle) {
+    const changed=this.b?.map!==battle.map
     this.b=battle
+    // A restart reuses the terrain, but not the time or the old build sites.
+    if(changed) this.scenery(!battle.index&&!this.options.classic)
+    else {
+      this.sites.sync?.(battle.pads)
+      this.land.setPads?.(battle.pads)
+    }
     this.renderer.shadowMap.needsUpdate=true
     this.actors.clear()
     this.models.clear()
@@ -172,7 +245,7 @@ export class View {
     this.heroes.zelimkhan.reset()
     this.allies=[]
     this.fx=[]
-    this.resize()
+    if(!changed)this.resize()
     this.reset()
   }
 
@@ -183,10 +256,16 @@ export class View {
   }
 
   setGraphics(lowDetail){
+    if(lowDetail!==this.lowDetail)this.renderer.shadowMap.needsUpdate=true
     this.lowDetail=lowDetail
-    // Keep build sites, health bars and pointer coordinates at their usual scale.
-    this.renderer.setDrawingBufferSize(this.w,this.h,lowDetail ? min(1,this.dpr*.75) : this.dpr)
-    const shadow=this.sun.shadow, size=lowDetail ? this.shadowSize/2 : this.shadowSize
+    const level=this.director?.active || lowDetail ? 0 : this.budget?.level??0
+    this.renderLevel=level
+    this.land?.setDetail?.(lowDetail || level===2)
+    // Only the 3D surface scales. Never resample health bars or pointer coordinates.
+    const ratio=lowDetail?min(1,this.dpr*.75):this.dpr*[1,.88,.72][level]
+    this.renderer.setDrawingBufferSize(this.w,this.h,ratio)
+    const shadow=this.sun.shadow
+    const size=lowDetail || level===2 ? this.shadowSize/2 : level===1 ? this.shadowSize*.75 : this.shadowSize
     if(shadow.mapSize.x!==size){
       shadow.mapSize.set(size,size)
       shadow.map?.setSize(size,size)
@@ -195,7 +274,14 @@ export class View {
     this.hud.classList.toggle('low-detail',lowDetail)
   }
 
+  pace(dt){
+    if(this.budget && !this.lowDetail && !this.director.active && this.budget.add(dt)){
+      this.setGraphics(false)
+    }
+  }
+
   resize(){
+    this.budget?.reset()
     this.compact=!!getComputedStyle(this.hud).getPropertyValue('--compact')
     this.w=this.hud.clientWidth
     this.h=this.hud.clientHeight
@@ -234,8 +320,9 @@ export class View {
     this.camera.position.set(this.facing*cos(angle),sin(angle),this.vertical?0:cos(angle)).multiplyScalar(distance).add(this.center)
     this.camera.lookAt(this.center)
     this.camera.updateMatrixWorld()
-    this.scene.fog.near=distance+(this.vertical?6:1)
-    this.scene.fog.far=distance+(this.vertical?24:18)/Math.pow(this.zoom,.26)
+    this.scene.fog.near=distance+(this.vertical?6:this.painted?1+min(3,(this.zoom-1)*1.45):1)
+    this.scene.fog.far=distance+(this.painted?(this.vertical?26:21)+min(6,(this.zoom-1)*3)
+      :(this.vertical?24:18)/Math.pow(this.zoom,.26))
     this.scale=this.h*this.camera.projectionMatrix.elements[5]/(2*distance)
     this.hud.classList.toggle('moved',this.zoom>1 || this.center.x!==0 || this.center.z!==-.45)
   }
@@ -249,7 +336,10 @@ export class View {
   mapPoint(x,y) {
     let p=this.ground(x,y,.1)
     // At high zoom the camera pivot is well above the playing surface.
-    for(let i=0;i<2;i++) p=this.ground(x,y,this.land.heroY(p.x,p.z))
+    for(let i=0;i<2;i++){
+      const surface=max(this.land.waterY??-Infinity,this.land.heroY(p.x,p.z))
+      p=this.ground(x,y,surface)
+    }
     return {x:p.x,z:p.z}
   }
 
@@ -325,12 +415,14 @@ export class View {
     if(['build','upgrade','sell'].includes(name)) {
       this.time=null
       this.renderer.shadowMap.needsUpdate=true
+      this.sites?.sync?.(b.pads)
       const prev=this.buildings[data.id]
       if(prev) this.actors.remove(prev.root)
       const dust={type:'dust',id:data.id,x:data.x,z:data.z,y:.3,t:b.time,action:name}
       this.fx=this.fx.filter(fx=>fx.type!=='dust'||fx.id!==data.id)
       if(data.tower){
         const model=createTower(data.tower.kind,data.tower.level===1,data.id)
+        if(this.painted)model.setPainted(true)
         model.root.position.set(data.x,.259,data.z)
         model.startConstruction(b.time,data.tower.shots)
         if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
@@ -353,7 +445,7 @@ export class View {
     }
     if(name==='impact'){
       const {x,z}=data.target
-      this.fx.push({type:data.splash?'blast':'impact',x,y:this.targetY(data.target),z,t:b.time})
+      this.fx.push({type:data.splash?'blast':'impact',range:data.splash,x,y:this.targetY(data.target),z,t:b.time})
     }
   }
 
@@ -381,9 +473,10 @@ export class View {
         if(model) this.actors.remove(model.root)
         model=this.allies[i]=this.heroes[kind] ?? createHero('sentry')
         model.kind=kind
+        this.dress(model)
         model.root.scale.setScalar(1.34)
         this.actors.add(model.root)
-        if(i===0) this.actors.add(this.heroRing ??= heroRing())
+        if(i===0) this.actors.add(this.heroRing ??= heroRing(this.painted))
         this.renderer.shadowMap.needsUpdate=true
       }
       let {x,z}=person
@@ -423,7 +516,7 @@ export class View {
       m.animate(time,speed,max(0,1-(time-e.hit)/.19),min(1,death*1.52))
       this.instances.collect(m)
     }
-    this.instances.flush()
+    this.instances.flush(this.land.lamps?.palette)
     this.time=time
   }
 
@@ -435,13 +528,25 @@ export class View {
       this.area.scale.setScalar(range)
       this.area.material.color.set(valid?0x82ffcf:0xff8b67)
     }
-    const time=this.b.time+elapsed
+    // After a win the simulation is complete. Let the last shot dissipate
+    // and keep the river, flags and villagers moving during the flight.
+    const extra=this.director?.onResults?this.director.victoryTime:0
+    const time=this.b.time+elapsed+extra
     if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
     const hero=this.b.hero
     this.heroRing.position.copy(this.position(hero))
+    if(this.painted)this.heroRing.position.y=max(this.land.waterY,this.heroRing.position.y)
     this.heroRing.scale.setScalar(max(.56,13/this.scale))
     this.heroRing.material[1].color.set(hero.support?'#ffe19b':heroes[hero.kind].color)
-    this.renderer.render(this.scene,this.camera)
+    if(this.painted)this.heroRing.material[1].color.lerp(ivory,hero.speed ? .25 : .63)
+    this.volley?.update(this,time)
+    this.director?.light(time)
+    const active=this.director?.camera || this.camera
+    const close=this.painted&&((this.director.active&&this.director.shot===4)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
+    if(this.allies[0].equipment?.(close))this.renderer.shadowMap.needsUpdate=true
+    if(this.director?.capture)this.director.still(active)
+    if(this.film)this.film.render(active)
+    else this.renderer.render(this.scene,active)
     this.ctx.clearRect(0,0,this.w,this.h)
   }
 }

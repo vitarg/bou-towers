@@ -1,131 +1,11 @@
 import * as T from 'three'
-import { route, dist } from './battle.js'
+import { dist } from './battle.js'
 import { createVillage } from './village.js'
+import { Layer,terrain,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
+import { valley } from './argun/valley.js'
 
 const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
 const tau = PI * 2
-const clamp = (x, a=0, b=1)=>max(a,min(b,x))
-const blend = (a,b,t)=>a+(b-a)*t
-const ramp = (low,high,t)=>clamp((t-low)/(high-low))
-const tint = (color,k=1)=>new T.Color(color).multiplyScalar(k)
-
-const nextSeed=seed=>(Math.imul(1664525,seed)+1013904223)>>>0
-
-function noiseTexture(ctx,seed) {
-  // Keep the 2.36 million random steps local, then continue the map's sequence.
-  const noise=ctx.createImageData(1536,1536)
-  const data=noise.data
-  for(let i=0; i<data.length; i+=4) {
-    seed=nextSeed(seed)
-    data[i]=213+42*(seed/4294967296)
-    data[i+1]=data[i+2]=data[i]
-    data[i+3]=255
-  }
-  ctx.putImageData(noise,0,0)
-  return seed
-}
-
-// Static scenery is baked into a few meshes with flat normals and per-vertex shading.
-class Layer {
-  constructor(textured=false) {
-    this.positions=new Float32Array(2048*9)
-    this.colors=new Float32Array(this.positions.length)
-    this.uv=textured?new Float32Array(2048*6):null
-    this.offset=0
-  }
-  vertex(p,c) {
-    const i=this.offset
-    this.positions[i]=p[0]
-    this.positions[i+1]=p[1]
-    this.positions[i+2]=p[2]
-    c.toArray(this.colors,i)
-    if(this.uv){
-      const j=i/3*2
-      this.uv[j]=p[0]/52+.5
-      this.uv[j+1]=.5-p[2]/52
-    }
-    this.offset+=3
-  }
-  tri(a,b,c,ac,bc=ac,cc=ac) {
-    if(this.offset===this.positions.length){
-      this.positions=grow(this.positions)
-      this.colors=grow(this.colors)
-      if(this.uv) this.uv=grow(this.uv)
-    }
-    this.vertex(a,ac)
-    this.vertex(b,bc)
-    this.vertex(c,cc)
-  }
-  quad(a,b,c,d,color) {
-    this.tri(a,b,d,color)
-    this.tri(b,c,d,color)
-  }
-  box(x,y,z,w,h,d,angle,color) {
-    const s=sin(angle), c=cos(angle)
-    const p=(u,v,l)=>[x+u*w*c+l*d*s,y+v*h,z-u*w*s+l*d*c]
-    const ring=v=>[p(-.5,v,-.5),p(-.5,v,.5),p(.5,v,.5),p(.5,v,-.5)]
-    const a=ring(-.5), b=ring(.5)
-    this.quad(...b,color)
-    for (let i=0;i<4;i++) {
-      const j=(i+1)%4
-      this.quad(a[i],a[j],b[j],b[i],color)
-    }
-  }
-  flatNormals() {
-    // Non-indexed faces share one normal across all three vertices.
-    // Match Three.js's Float32 rounding before normalizing the cross product.
-    const normals=new Float32Array(this.offset)
-    const p=this.positions
-    for(let i=0;i<this.offset;i+=9) {
-      const ax=p[i]-p[i+3], ay=p[i+1]-p[i+4], az=p[i+2]-p[i+5]
-      const cx=p[i+6]-p[i+3], cy=p[i+7]-p[i+4], cz=p[i+8]-p[i+5]
-      const x=Math.fround(cy*az-cz*ay)
-      const y=Math.fround(cz*ax-cx*az)
-      const z=Math.fround(cx*ay-cy*ax)
-      const scale=1/(sqrt(x*x+y*y+z*z)||1)
-      normals[i]=normals[i+3]=normals[i+6]=x*scale
-      normals[i+1]=normals[i+4]=normals[i+7]=y*scale
-      normals[i+2]=normals[i+5]=normals[i+8]=z*scale
-    }
-    return normals
-  }
-  mesh(parent, material, cast=true) {
-    const g = new T.BufferGeometry()
-    g.setAttribute('position',new T.BufferAttribute(this.positions.slice(0,this.offset),3))
-    g.setAttribute('color',new T.BufferAttribute(this.colors.slice(0,this.offset),3))
-    if(this.uv) g.setAttribute('uv',new T.BufferAttribute(this.uv.slice(0,this.offset/3*2),2))
-    g.setAttribute('normal',new T.BufferAttribute(this.flatNormals(),3))
-    this.positions=this.colors=this.uv=null
-    const obj = new T.Mesh(g,material)
-    obj.receiveShadow = true
-    obj.castShadow = cast
-    parent.add(obj)
-    return obj
-  }
-}
-
-function grow(buffer){
-  const next=new Float32Array(buffer.length*2)
-  next.set(buffer)
-  return next
-}
-
-function trackDistance(roads) {
-  const size=60, grid=Array.from({ length:size*size },()=>[])
-  for (const {samples} of roads) {
-    for(let i=0;i<samples.length;i+=3) {
-      const p=samples[i]
-      for(let x=floor(p.x)+25;x<=floor(p.x)+35;x++)
-        for(let z=floor(p.z)+25;z<=floor(p.z)+35;z++) grid[x+z*size].push(p)
-    }
-  }
-  return (x,z)=>{
-    let d=25
-    const points=grid[floor(x)+30+(floor(z)+30)*size]
-    if(points) for(const p of points) d=min(d,(p.x-x)**2+(p.z-z)**2)
-    return sqrt(d)
-  }
-}
 
 // Follow the bend at the eastern end of the ridge. Adjacent stones share
 // cross sections, so the outside of the turn never opens up between them.
@@ -185,121 +65,19 @@ function stoneBridge(layer,paving,path,start,end) {
   }
 }
 
-export function landscape(battle) {
+export function landscape(battle,classic=false) {
+  if(battle.index===0 && !classic) return valley(battle)
   const {map, pads, roads, index}=battle
   const scene=new T.Group()
   const [vx,vz]=map.village
-  // The river flows monotonically along Z. Start at the nearest grid cell
-  // instead of searching hundreds of samples for every foam streak.
-  const river=route(map.river).samples
-  const cells=16, first=floor(river[0].z*cells), segments=[]
-  for(let k=first,i=0;k<=river.at(-1).z*cells;k++){
-    while(i+2<river.length && river[i+1].z*cells<=k)i++
-    segments.push(i)
-  }
-  const rx=z=>{
-    let i=segments[clamp(floor(z*cells)-first,0,segments.length-1)]
-    while(i+2<river.length && river[i+1].z<=z)i++
-    const a=river[i], b=river[i+1]
-    return blend(a.x,b.x,clamp((z-a.z)/(b.z-a.z)))
-  }
-  const width=z=>1.15+.22*sin(.74*z)+.115*sin(2.4*z)+.3*ramp(-5,9,z)
-  const bank=(x,z)=>abs(x-rx(z))-width(z)
-  const roadDistance=trackDistance(roads)
-  const vd=(x,z)=>max(abs(x-vx)-3.25,abs(z-vz)-2.85)
-  const padDist=(x,z)=>{
-    let d=100
-    for(const p of pads) d=min(d,(x-p.x)**2+(z-p.z)**2)
-    return sqrt(d)
-  }
-  const height=(x,z,b=bank(x,z),trail=roadDistance(x,z))=>{
-    const open=clamp(min((trail-1.08)*.64,(padDist(x,z)-1.21)*.72,vd(x,z)*.8))
-    const riverBed=-1.52*clamp((.55-b)/1.07)
-    const crags = .58+.25*sin(x*1.63+z*.55)+.15*cos(z*1.35-x*.45)+.1*sin(x*3.1+z*.35)
-    const back=-z-8.4+.68*sin(x*.72)+.87*sin(x*.35+index)
-    const peak=3.1+1.9*sin(x*.8+index)+.9*cos(x*1.6)+.52*cos(x*3.1)
-    const ridge=min(back*(.73+crags*.5),peak+1.5-abs(z+13.1)*.92)
-    const far=-z-16.7+1.28*sin(x*.96+z*.55)
-    const rim=max(abs(x)-16+.9*sin(z),(z-9.6+cos(x*.64))*.49)
-    const cliff=max(0,ridge,far*1.2,rim*(.93+crags*.6))
-    const ridges=.5+.24*sin(x*.67+z*.34)+.18*cos(z*.97-x*.42)+.085*cos(x*2+z*2.35)
-    const turf=(.26+ridges**2*.88)*ramp(1.05,3.8,trail)
-    return riverBed + open * (turf+cliff)*ramp(.15,2.4,b)
-  }
-
-  const ground=new Layer(true), details=new Layer(), water=new Layer(), trees=new Layer()
-  const surface=document.createElement('canvas')
-  surface.width=surface.height=1536
-  const ctx=surface.getContext('2d')
-  let seed=noiseTexture(ctx,1024+index*39)
-  const rnd=()=>(seed=nextSeed(seed))/4294967296
-  const range=(a,b)=>blend(a,b,rnd())
-  ctx.scale(1536/52,1536/52)
-  ctx.translate(26,26)
-  function ao(x,z,r,a) {
-    const g=ctx.createRadialGradient(x,z,0,x,z,r)
-    g.addColorStop(0,'rgba(23,38,46,'+a+')')
-    g.addColorStop(.52,'rgba(36,49,56,'+a*.48+')')
-    g.addColorStop(1,'rgba(28,53,60,0)')
-    ctx.fillStyle=g
-    ctx.fillRect(x-r,z-r,r*2,r*2)
-  }
-  ao(vx,vz,5,.88)
-  for(const pad of pads) ao(pad.x,pad.z,1.96,.79)
-  const green=tint(['#a0bd58','#acb556','#c6b356'][index])
-  const soil=tint(['#518044','#517848','#727d42'][index])
-  const sand=tint('#dac272'), bankColor=tint('#474f51'), snowColor=tint('#f1f8ff')
-  const shade=tint('#5b6b74'), sun=tint('#959185'), stone=new T.Color()
-  const vertex=(x,z)=>{
-    const b=bank(x,z), d=roadDistance(x,z)
-    const y=height(x,z,b,d)
-    const n=.4+.2*cos(x*1.1+z*.83)+.18*sin(z*1.2-x*.77)+.12*sin(x*3.2+z)+range(-.17,.17)
-    const meadow=soil.clone().lerp(green,clamp(n+.32))
-    meadow.lerp(sand,clamp(1.32-d*.53+n*.36)*.76)
-    stone.copy(shade).lerp(sun,clamp(n+.1))
-    meadow.lerp(stone,clamp(max(ramp(.92,1.9,y),ramp(.86,.06,b))))
-    meadow.lerp(bankColor,ramp(.3,-.6,b)*.72)
-    const snow = ramp(2.42,3.32,y + (index===1?1.13:0) + .48*sin(x*1.84+z)+.36*cos(x*2.4+z*.55)+range(-.5,.5))*ramp(-6,-11,z)
-    meadow.lerp(snowColor,snow)
-    return {p:[x,y,z],c:meadow.multiplyScalar(range(.95,1.055))}
-  }
-  let prev=[]
-  const stride=.34
-  for(let z=-27;z<=23;z+=stride) {
-    const row=[]
-    for(let x=-32,i=0;x<=32;x+=stride,i++) {
-      const v=vertex(x+range(-.135,.135),z+range(-.135,.135))
-      row.push(v)
-      if(!prev.length || !i) continue
-      const a=prev[i-1],b=row[i-1],c=prev[i]
-      ground.tri(a.p,b.p,c.p,a.c,b.c,c.c)
-      ground.tri(b.p,v.p,c.p,b.c,v.c,c.c)
-    }
-    prev=row
-  }
-
-  function rock(x,y,z,size,hue,layer=details) {
-    const n=5+floor(rnd()*3), r=range(.72,1.05)*size, h=range(.58,1.28)*size
-    const rot=rnd()*tau
-    const base=[],top=[]
-    for(let i=0;i<n;i++) {
-      const a=rot+i*tau/n, k=range(.75,1.13)
-      const u=sin(a)*r*k, v=cos(a)*size*.87*k
-      base.push([x+u,y-.16*size,z+v])
-      top.push([x+u*.72,y+h*range(.52,.9),z+v*.65])
-    }
-    for(let i=0;i<n;i++) {
-      const j=(i+1)%n
-      layer.quad(base[i],base[j],top[j],top[i],hue)
-      layer.tri(top[i],top[j],[x+.09*r,y+h,z],hue)
-    }
-    return h
-  }
+  const land=terrain(battle)
+  const water=new Layer(), trees=new Layer()
+  const {ground,details,surface,rx,width,bank,roadDistance,padDist,vd,height,ao,rock,range,rnd}=land
 
   // A rippled stream and bank stones follow an independent winding spline.
   const waterY=-.69
   const rocks=[], posts=[]
-  prev=[]
+  let prev=[]
   for(let z=-26;z<22;z+=.42) {
     const row=[]
     for(let i=0;i<=10;i++) {
@@ -326,57 +104,7 @@ export function landscape(battle) {
   const foamGeo=new T.PlaneGeometry(1,1)
   foamGeo.rotateX(-PI/2)
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
-  const flake=new T.Matrix4()
-  foam.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  const streaks=Array.from({length:foam.count},()=>[range(-.95,.95),range(-19,15),range(.055,.48)])
-  foam.frustumCulled=false
-  scene.add(foam)
-  // Keep the side of each post fixed for the whole passage, even where
-  // the river turns. Ease back into the original current downstream.
-  function current(u,z) {
-    const center=rx(z), half=.95*(width(z)-.12)
-    let left=center-half, right=center+half
-    for(const stone of rocks) {
-      const dz=(z-stone.z)/(stone.r*1.6)
-      if(abs(dz)>=1) continue
-      const weight=(1-dz*dz)**2
-      if(stone.side<0) left=max(left,blend(center-half,stone.x+stone.r,weight))
-      else right=min(right,blend(center+half,stone.x-stone.r,weight))
-    }
-    let x=blend(left,right,(u+.95)/1.9)
-    for(const post of posts) {
-      const dz=z-post.z
-      if(abs(dz)>.84) continue
-      const side=u<post.u?-1:1
-      const push=max(0,.23-.6*side*(x-post.x))
-      x+=side*push*(1-(dz/.84)**2)**2
-    }
-    return clamp(x,left,right)
-  }
-  let streamTime
-  function stream(t) {
-    if(t===streamTime) return
-    streamTime=t
-    for(let i=0;i<streaks.length;i++) {
-      const [u,base,len]=streaks[i]
-      const z=((base+19+t*1.55)%34)-19
-      // The stream tangent gives the rotated Z axis directly, without Euler angles.
-      const bend=index===0 ? ramp(4,3,abs(z+6)) : 0
-      const x=rx(z)+u*(width(z)-.12)
-      let slope=(rx(z+.1)-rx(z-.1))*5
-      if(bend) slope=blend(slope,(current(u,z+.1)-current(u,z-.1))*5,bend)
-      const c=1/sqrt(1+slope*slope), s=slope*c
-      const w=.036+.013*sin(t*4+i), length=len*(1+.35*cos(z*6+i))
-      const span=blend(length,min(length,.3),bend)
-      flake.set(
-        c*w,0,s*span,bend?blend(x,current(u,z),bend):x,
-        0,1,0,waterY+.036,
-        -s*w,0,c*span,z,
-        0,0,0,1)
-      foam.setMatrixAt(i,flake)
-    }
-    foam.instanceMatrix.needsUpdate=true
-  }
+  const stream=animateStream({scene,foam,rocks,posts,waterY,index},land)
 
   function pine(x,y,z,h) {
     const hue=tint(['#2c694c','#3d7450','#28574b','#42784c','#476e3f'][floor(rnd()*5)],range(.76,1.19))

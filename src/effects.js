@@ -221,6 +221,7 @@ function plus(view,pad,hot,bad,chosen){
   c.save()
   c.translate(x,y)
   c.scale(r,r)
+  if(view.painted && !hot && !chosen) {c.scale(.58,.58);c.globalAlpha=.78}
   c.shadowColor='#392408d0'
   c.shadowOffsetY=2
   c.shadowBlur=3
@@ -285,39 +286,43 @@ function battleFx(view) {
     const {x,z}=view.position(e)
     return view.screen(x,view.targetY(e),z)
   }
-  for(const p of view.land.chimneys) {
-    for(let i=0;i<7;i++) {
-      const a=(t*.47+i/7)%1
-      const [x,y]=view.screen(p.x+a*.75+sin(a*8+t)*.16,p.y+a*1.72,p.z)
-      disc(c,x,y,(2.3+a*8)*scale,'rgba(249,242,219,'+(1-a)*.31+')')
+  if(!view.painted) {
+    for(const p of view.land.chimneys) {
+      for(let i=0;i<7;i++) {
+        const a=(t*.47+i/7)%1
+        const [x,y]=view.screen(p.x+a*.75+sin(a*8+t)*.16,p.y+a*1.72,p.z)
+        disc(c,x,y,(2.3+a*8)*scale,'rgba(249,242,219,'+(1-a)*.31+')')
+      }
     }
-  }
-  for(const shot of b.shots) {
-    const {from,target,tower}=shot
-    const a=min(1,(t-shot.time)/shot.flight)
-    const {x,z}=view.position(target)
-    const y=view.targetY(target)
-    const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+(y-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
-    const p=pos(a)
-    if(tower.kind==='archer') {
-      line(c,pos(max(0,a-.53)),p,3.8*scale,'#fff29199')
-      line(c,pos(max(0,a-.32)),p,2.9*scale,'#553c1b')
-      line(c,pos(max(0,a-.19)),p,1.6*scale,'#fff5b4')
-    }
-    if(shot.splash) {
-      line(c,pos(max(0,a-.18)),p,4*scale,'#fff0c490')
-      disc(c,...p,5.3*scale,'#faca67')
-      disc(c,...p,4*scale,'#27282d')
+    for(const shot of b.shots) {
+      const {from,target,tower}=shot
+      const a=min(1,(t-shot.time)/shot.flight)
+      const {x,z}=view.position(target)
+      const y=view.targetY(target)
+      const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+(y-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
+      const p=pos(a)
+      if(tower.kind==='archer') {
+        line(c,pos(max(0,a-.53)),p,3.8*scale,'#fff29199')
+        line(c,pos(max(0,a-.32)),p,2.9*scale,'#553c1b')
+        line(c,pos(max(0,a-.19)),p,1.6*scale,'#fff5b4')
+      }
+      if(shot.splash) {
+        line(c,pos(max(0,a-.18)),p,4*scale,'#fff0c490')
+        disc(c,...p,5.3*scale,'#faca67')
+        disc(c,...p,4*scale,'#27282d')
+      }
     }
   }
   let live=0
   for(const fx of view.fx) {
     const age=(t-fx.t)*(fx.action==='sell'?2:1)
+    // Argun has already drawn the smoke and projectiles in 3D and culled expired events.
+    if(view.painted && fx.type!=='text' && fx.type!=='assist') continue
     // Drop effects as soon as the last visible layer fades.
     if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
     if((fx.type==='impact'||fx.type==='assist') && age>=.22) continue
     if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
-    view.fx[live++]=fx
+    if(!view.painted)view.fx[live++]=fx
     const [x,y]=view.screen(fx.x,fx.y,fx.z)
     c.save()
     if(fx.type==='text'){
@@ -374,7 +379,7 @@ function battleFx(view) {
     }
     c.restore()
   }
-  view.fx.length=live
+  if(!view.painted)view.fx.length=live
   for(const e of b.enemies){
     if(e.hp<=0) continue
     const pos=view.position(e)

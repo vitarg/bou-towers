@@ -2,8 +2,11 @@ import { language, setLanguage, t } from './language.js'
 import './style.css'
 import './mobile.css'
 import './ideas.css'
+import './argun/panorama.css'
 import { Battle, step, onMap } from './battle.js'
 import { towers, units, maps, heroKinds } from './campaign.js'
+import atlas from '../art/argun/valley.webp?url&inline'
+import { prepareSurfaces } from './argun/surfaces.js'
 import { View } from './view.js'
 import { Gestures } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -18,8 +21,44 @@ try { preferred = localStorage.getItem('bou:language') || preferred } catch {}
 setLanguage(preferred)
 
 const audio=new GameAudio()
-const loader=new GLTFLoader()
-const view=new View(await loader.loadAsync(zelimkhan),await loader.loadAsync(shalta))
+const graphics={
+  weather:0,
+  classic:loadNumber('classic')===1,
+  look:loadNumber('look'),
+  saveLook(index,low){
+    graphics.look=index
+    save('look',index)
+    save('lowDetail',Number(low))
+  },
+  resume(){
+    audio.setPaused(battle.paused||!!ui.modal)
+    resetClock()
+    refresh()
+  },
+}
+const arrival=$('arrival')
+const statusText=arrival.querySelector('span')
+arrival.querySelector('strong').textContent=t('Горные башни','Mountain Towers')
+statusText.textContent=t('Загружаем игру…','Loading the game…')
+async function prepare(){
+  const loader=new GLTFLoader()
+  const [leader,knife]=await Promise.all([
+    loader.loadAsync(zelimkhan),loader.loadAsync(shalta),
+    prepareSurfaces(atlas).catch(()=>{
+      // A damaged or unsupported texture must not lock anyone out of a save.
+      graphics.classic=graphics.unavailable=true
+    })
+  ])
+  return new View(leader,knife,graphics)
+}
+const view=await prepare().catch(error=>{
+  statusText.textContent=error.message?.includes('WebGL')?
+    t('Для запуска нужен WebGL 2. Включите аппаратное ускорение в браузере и откройте игру снова.',
+      'WebGL 2 is required. Enable hardware acceleration in your browser and reopen the game.'):
+    t('Не удалось загрузить игру. Попробуйте открыть файл ещё раз.','Could not load the game. Please reopen the file.')
+  throw error
+})
+let lost=false, introduced=false
 view.lowDetail=loadNumber('lowDetail')===1
 const canvas=view.canvas
 const gestures=new Gestures(view)
@@ -41,6 +80,7 @@ let pointer=null, dirty=true, statsDirty=false
 let fpsStart, drawnFrames
 
 function resetClock() {
+  view.budget?.reset()
   lastFrame=fpsStart=performance.now()
   drawnFrames=0
 }
@@ -58,6 +98,7 @@ function refresh() {
   dirty=true
   statsDirty=false
   ui.compact=view.compact
+  ui.painted=view.painted
   stats(battle,ui)
 }
 
@@ -78,7 +119,7 @@ function modal(name) {
   ui.inspect=null
   $('toast').hidden=true
   audio.setPaused(!!name||battle.paused)
-  dialog(battle,ui,done,view.lowDetail)
+  dialog(battle,ui,done,view.lowDetail,graphics)
   const focused=name==='ideas'||name==='graphics'
   if(focused || previous==='ideas'||previous==='graphics') {
     for(const element of $('hud').children) {
@@ -105,10 +146,15 @@ function load(index,opening) {
   battle.selectHero(heroChoice,done)
   view.load(battle)
   if(opening) battle.restore(opening)
+  if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
   modal(null)
   audio.setBattle(0,0)
   nextAudio=elapsed=0
+  if(view.director && !introduced && !opening){
+    introduced=true
+    view.director.open(true)
+  }
 }
 
 function onBattle(event,data) {
@@ -133,7 +179,11 @@ function onBattle(event,data) {
     }
     audio.setBattle(0,0)
     clear()
-    modal('end')
+    if(event==='win' && view.director) {
+      resetInput()
+      view.reset()
+      view.director.open(false,()=>modal('end'))
+    } else modal('end')
   }
   // Several enemies can fall in one tick. Update the HUD once after the simulation.
   if(event==='leak' || event==='kill') statsDirty=true
@@ -223,6 +273,13 @@ function upgrade() {
 
 function clickAction(id) {
   switch(id) {
+    case 'panorama':
+      if(!view.director || battle.ended)return
+      resetInput()
+      clear()
+      view.director.open()
+      audio.setPaused(!!battle.paused||view.director?.hold)
+      break
     case 'heroes': modal('heroes');return
     case 'findHero': view.findHero();updatePointer();break
     case 'skill':
@@ -286,10 +343,26 @@ function clickDialog(btn) {
     return
   }
   if(btn.dataset.map!==undefined) return requestMap(Number(btn.dataset.map))
-  if(btn.dataset.graphics) {
-    view.setGraphics(btn.dataset.graphics==='light')
+  if(btn.dataset.climate) {
+    graphics.weather=Number(btn.dataset.climate)
     modal(null)
-    save('lowDetail',Number(view.lowDetail))
+    return
+  }
+  if(btn.dataset.graphics) {
+    const mode=btn.dataset.graphics
+    const classic=mode==='classic'
+    if(!battle.index && !graphics.unavailable && graphics.classic!==classic){
+      graphics.classic=classic
+      view.scenery(!classic)
+      if(view.director) view.director.phase=battle.wave/(battle.map.waves.length-1)
+      save('classic',Number(classic))
+    }
+    if(view.director) view.director.setLook(['auto','gouache','etching','light'].indexOf(mode))
+    else if(!classic) {
+      view.setGraphics(mode==='light')
+      save('lowDetail',Number(view.lowDetail))
+    }
+    modal(null)
     return
   }
   switch(btn.dataset.act){
@@ -329,6 +402,22 @@ function updatePointer(){
 
 function controls() {
   let dialogTap
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault()
+    lost=true
+    resetInput()
+    if(battle.state==='active')battle.paused=true
+    audio.setPaused(true)
+    statusText.textContent=t('Восстанавливаем изображение…','Restoring the scene…')
+    arrival.classList.remove('ready')
+  })
+  canvas.addEventListener('webglcontextrestored',()=>{
+    lost=false
+    view.renderer.shadowMap.needsUpdate=true
+    audio.setPaused(!!ui.modal||battle.paused||view.director?.hold)
+    resetClock()
+    refresh()
+  })
   const unlock=()=>audio.unlock()
   window.addEventListener('pointerdown',unlock,true)
   window.addEventListener('keydown',unlock,true)
@@ -342,7 +431,7 @@ function controls() {
     if(btn.disabled) return
     // Pointer release handles taps, holds and drags. Keep keyboard activation.
     if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
-    if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics)) {
+    if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics || btn.dataset.climate)) {
       dialogTap={x:e.clientX,y:e.clientY,time:e.timeStamp}
     }
     btn.blur()
@@ -354,7 +443,7 @@ function controls() {
     if(!ui.modal && e.pointerType!=='touch' && !gestures.active){clear();refresh()}
   })
   canvas.addEventListener('pointerdown',e=>{
-    if(ui.modal || skillDrag || e.button===2) return
+    if(view.director?.active || ui.modal || skillDrag || e.button===2) return
     // A second tap on the closing dialog can land on the map.
     if(dialogTap) {
       const {x,y,time}=dialogTap
@@ -367,7 +456,7 @@ function controls() {
     updatePointer()
   })
   canvas.addEventListener('pointermove',e=>{
-    if(ui.modal || skillDrag) return
+    if(view.director?.active || ui.modal || skillDrag) return
     if(gestures.move(e)) dirty=true
     canvas.classList.toggle('dragging',gestures.dragging)
     pointer=gestures.dragging ? null : [e.clientX,e.clientY]
@@ -389,7 +478,7 @@ function controls() {
     updatePointer()
   }
   canvas.addEventListener('wheel',e=>{
-    if(ui.modal) return
+    if(ui.modal || view.director?.active) return
     e.preventDefault()
     const delta=e.deltaMode?e.deltaY*22:e.deltaY
     view.zoomBy(Math.exp(-Math.max(-160,Math.min(160,delta))*.0018),e.clientX,e.clientY)
@@ -400,6 +489,10 @@ function controls() {
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey) return
     const code=e.code
+    if(view.director?.active){
+      if(!e.repeat)view.director.gallery.key(e)
+      return
+    }
     if(ui.modal) {
       if(code==='Escape') modal(null)
       return
@@ -409,7 +502,7 @@ function controls() {
       e.preventDefault()
       return
     }
-    const key={Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
+    const key={KeyC:'panorama',Space:'start',KeyQ:'skill',KeyE:'aim',KeyP:'pause',KeyF:'speed',KeyM:'sound',KeyH:'help',KeyI:'scouts',Digit1:'archer',Digit2:'rifle',Digit3:'cannon',KeyR:'fit',KeyG:'findHero',Escape:'cancel',KeyU:'upgrade',Equal:'in',Minus:'out'}[code]
     if(key) {
       e.preventDefault()
       if(!e.repeat) clickAction(key)
@@ -425,9 +518,10 @@ function controls() {
 }
 
 function frame(now) {
+  if(lost)return requestAnimationFrame(frame)
   const delta=Math.min(.5,(now-lastFrame)/1000)
   lastFrame=now
-  if(keys.size && !ui.modal){
+  if(keys.size && !ui.modal && !view.director?.active){
     const down=(a,b)=>Number(keys.has(a)||keys.has(b))
     const dx=down('KeyA','ArrowLeft')-down('KeyD','ArrowRight')
     const dy=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')
@@ -436,8 +530,9 @@ function frame(now) {
     updatePointer()
     dirty=true
   }
-  const running=!battle.paused && !battle.ended && !ui.modal
+  const running=!battle.paused && !battle.ended && !ui.modal && !view.director?.hold
   if(running) {
+    view.pace(delta)
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
     const advanced=elapsed>=step
     while(elapsed>=step) { battle.tick();elapsed-=step }
@@ -451,9 +546,22 @@ function frame(now) {
     dirty=true
   }
   if(statsDirty) refresh()
+  if(view.director?.pendingFrame) dirty=true
   if(dirty) {
     if(skillDrag?.watchAt) ui.previewWatch=now>=skillDrag.watchAt
-    draw(view,ui,elapsed)
+    view.director?.update(now,ui.modal?0:delta)
+    if(view.director?.active) view.render(null,elapsed)
+    else draw(view,ui,elapsed)
+    if(!arrival.classList.contains('ready'))arrival.classList.add('ready')
+    if(audio.ctx&&!view.director)audio.classic()
+    if(audio.ctx&&view.director){
+      const camera=view.director.camera||view.camera
+      // The centre ray intersects the river plane at the listener's focus.
+      const m=camera.matrixWorld.elements
+      const depth=Math.min(65,(m[13]+.69)/Math.max(.15,m[9]))
+      const offset=view.land.riverX(m[14]-depth*m[10])-(m[12]-depth*m[8])
+      audio.setLandscape(graphics.weather,Math.abs(offset),offset*m[0]/12)
+    }
     // Keep the last reading while the scene is intentionally still.
     if(running) {
       drawnFrames++

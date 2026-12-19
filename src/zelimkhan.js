@@ -33,7 +33,16 @@ export function createZelimkhan({scene, animations}, shalta) {
     action.setLoop(LoopOnce,1)
     action.clampWhenFinished = true
   }
-  let current, lastTime
+  let current, lastTime, detailed=false
+  // The GLB animates both carries, including a lowered rifle during the
+  // pistol shot. Only submit the holstered meshes for a close view.
+  function equipment(close) {
+    const changed = detailed!==close
+    detailed = close
+    rifle.visible = close || current===actions.ShootRifle
+    pistol.visible = close || current===actions.ShootPistol
+    return changed
+  }
 
   function play(action, fade=0) {
     if (fade && current===action) return
@@ -41,8 +50,7 @@ export function createZelimkhan({scene, animations}, shalta) {
     else mixer.stopAllAction()
     current = action.reset().play()
     if (fade) current.fadeIn(fade)
-    rifle.visible = action===actions.ShootRifle
-    pistol.visible = action===actions.ShootPistol
+    equipment(detailed)
   }
 
   function reset() {
@@ -71,5 +79,5 @@ export function createZelimkhan({scene, animations}, shalta) {
   }
 
   reset()
-  return {root, animate, attack, reset}
+  return {root, animate, attack, reset, equipment}
 }

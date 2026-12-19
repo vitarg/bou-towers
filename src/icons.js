@@ -1,4 +1,12 @@
 const art={
+ camera:'<path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4.25"/><path d="M18 10h.2"/>',
+ download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+ sun:'<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2m0-15.6-2.2 2.2M6.4 17.6l-2.2 2.2"/>',
+ rain:'<path d="M6 14a4 4 0 1 1 0-8A6 6 0 0 1 17.6 8a3.1 3.1 0 0 1 .6 6M10 13l-3 6m5-2-2 5m6-7-2 5"/>',
+ snow:'<path d="M12 1v22M2.5 6.5l19 11m0-11-19 11M9 3l3 3 3-3M9 21l3-3 3 3M3.3 10.1 7 9 6.1 5.3m11.8 13.4L17 15l3.7-1.1M6.1 18.7 7 15l-3.7-1.1m17.4-3.8L17 9l.9-3.7"/>',
+ brush:'<path d="M7.5 13.5c2-3.5 8.5-9 12-11l2 2C19.5 8 14 14 10.5 16M2 21c4-3 1-7 6.5-7.5l2 2C10 22 5 21 2 21z"/>',
+ nib:'<path d="m3 21 3-12 9-4 4 4-4 9-12 3zm0 0 7-7m4-10 2-2 6 6-2 2z"/><circle cx="11" cy="13" r="1.5"/>',
+ aperture:'<circle cx="12" cy="12" r="9.5"/><path d="M8 3.5 15 8m5.8.5-7.9 1.2m6.3 8.7-4.8-6.1M12 21.5 10 14m-7.1 1 8.3-1.5M4.5 6l5.2 6"/>',
  tune:'<path d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h5m5 0h8"/><circle cx="8.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="10.5" cy="19" r="2.5"/>',
  locate:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/>',
  sketch:'<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="16.5" cy="9" r="1.5"/><path d="m3 17 6-7 5 6 3-3 5 5"/>',

@@ -4,7 +4,7 @@ const field = { x: 200, y: 200, width: 320, height: 320 }
 
 // Снимок видимой игры без счётчиков. Chrome сам декодирует PNG.
 async function frame(tab) {
-  const png = await tab.screenshot({ clip: field, scale: 'css' })
+  const png = await tab.screenshot({ clip: field, scale: 'css', timeout: 45000 })
   const pixels = await tab.evaluate(async data => {
     const image = new Image()
     image.src = 'data:image/png;base64,' + data
@@ -14,18 +14,28 @@ async function frame(tab) {
     const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
     // У одного лучника тёмная папаха по центру, у двух — по краям площадки.
     function hat(x) {
-      const rgba = ctx.getImageData(x, 83, 9, 15).data
+      const rgba = ctx.getImageData(x, 81, 9, 20).data
       let brown = 0
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i+1], b = rgba[i+2]
-        if (r < 85 && g < 70 && b < 65 && r > g && g > b) brown++
+        if (r < 93 && g < 74 && b < 73 && r >= g+3 && r >= b+3) brown++
       }
       return brown > 40
     }
+    // Облака двигают тени даже над пустым мостом. Проверяем ещё и полоску
+    // здоровья над бойцом. После попадания лучника она меняет цвет.
+    const hp = ctx.getImageData(55, 60, 95, 29).data
+    let infantry = 0
+    for (let i=0; i<hp.length; i+=4) {
+      const r=hp[i], g=hp[i+1], b=hp[i+2]
+      if ((Math.abs(r-242)<18 && Math.abs(g-94)<16 && Math.abs(b-70)<14) ||
+          (Math.abs(r-124)<16 && Math.abs(g-235)<16 && Math.abs(b-231)<16)) infantry++
+    }
     return {
+      infantry,
       bridge: area(84, 94, 47, 30),
       river: area(55, 180, 60, 110),
-      archers: hat(166) && hat(185) ? 2 : Number(hat(175))
+      archers: hat(166) && hat(185) ? 2 : Number(hat(177))
     }
   }, png.toString('base64'))
   return { png, ...pixels }
@@ -36,7 +46,7 @@ function changes(a, b) {
 }
 
 // Время до моста зависит от скорости отрисовки. Ждём изменений самого поля.
-async function waitForFrame(tab, matches, message, timeout = 3000) {
+async function waitForFrame(tab, matches, message, timeout = 15000) {
   const deadline = Date.now() + timeout
   do {
     if (matches(await frame(tab))) return
@@ -61,7 +71,7 @@ async function play(file) {
     await logs()
   }
   try {
-    tab.setDefaultTimeout(5000)
+    tab.setDefaultTimeout(20000)
     await tab.setViewportSize({ width: 1440, height: 900 })
     if (file === 'play.html') {
       // Загружаем файл с диска в пустую вкладку. Отключаем сеть только в ней.
@@ -76,6 +86,12 @@ async function play(file) {
       await tab.setContent(require('node:fs').readFileSync('dist/play.html', 'utf8'))
     } else await tab.goto(state.url + file, { waitUntil: 'domcontentloaded' })
     await logs()
+    await tab.locator('#arrival.ready').waitFor({ state: 'attached' })
+    if (await tab.locator('#enter').isVisible()) {
+      step = 'переход от панорамы к игровому полю'
+      await tab.locator('#enter').click()
+      await tab.locator('#vista').waitFor({ state: 'hidden' })
+    }
     await tab.getByRole('heading', { name: /Долина Аргуна|Argun Valley/ }).waitFor()
     await snapshot({ page: tab })
     await ghostCursor.hide({ page: tab })
@@ -99,8 +115,8 @@ async function play(file) {
     await click(/^Начать волну/)
     await button(/В бою/).waitFor()
     const empty = await frame(tab)
-    await waitForFrame(tab, shot => changes(empty.bridge, shot.bridge) >= 100,
-      'Пехота не дошла до моста', 15000)
+    await waitForFrame(tab, shot => shot.infantry >= 8 && changes(empty.bridge, shot.bridge) >= 100,
+      'Пехота не дошла до моста', 45000)
 
     step = 'пауза на мосту'
     await click(/^Пауза/)

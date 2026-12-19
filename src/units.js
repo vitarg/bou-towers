@@ -8,7 +8,7 @@ const boot = 0x30222a, leather = 0x683722, skin = 0xc88558, hair = 0x38211d;
 const steel = 0xc8d7dc, wood = 0x975029;
 const up = new THREE.Vector3(0, 1, 0);
 const parts = new Map();
-const uniforms = Array.from({length: 7}, (_, i) =>
+export const unitMaterials = Array.from({length: 7}, (_, i) =>
   new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88,
     emissive: 0xff7443, emissiveIntensity: i * 0.24}));
 
@@ -69,7 +69,7 @@ function part(parent, key, position, sculpt) {
     sculpt(model);
     parts.set(key, model.bake());
   }
-  const mesh = new THREE.Mesh(parts.get(key), uniforms[0]);
+  const mesh = new THREE.Mesh(parts.get(key), unitMaterials[0]);
   mesh.name = key;
   mesh.position.set(...position);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -370,7 +370,7 @@ export function createUnit(kind, seed = 0) {
     body.position.y = death * (mounted ? .239 : .142);
     const color = Math.round(hit * 6);
     if (color !== lastColor) {
-      for (const mesh of meshes) mesh.material = uniforms[color];
+      for (const mesh of meshes) mesh.material = unitMaterials[color];
       lastColor = color;
     }
   }

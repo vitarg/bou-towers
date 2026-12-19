@@ -51,3 +51,29 @@ test('Большая волна расширяет буферы и повтор�
   scene.flush()
   assert.deepEqual(scene.children,expanded)
 })
+
+test('При смене освещения всадники сохраняют позу, цвет попадания и общую геометрию', () => {
+  const people = new Instances()
+  const units = [createUnit('cavalry'),createUnit('cavalry',1)]
+  units[1].animate(1,1,.5)
+  function show(palette) {
+    for (const model of units) people.collect(model)
+    people.flush(palette)
+  }
+  show()
+  const normal = people.children.map(m=>m.material)
+  const batches = people.children.slice()
+  const positions = batches.map(m=>m.instanceMatrix.array.slice())
+  const evening = new Map(normal.map(m=>[m,m.clone()]))
+  assert.equal(evening.size,2)
+  show(evening)
+  for(const [i,mesh] of people.children.entries()) {
+    assert.equal(mesh,batches[i])
+    assert.equal(mesh.material,evening.get(normal[i]))
+    assert.equal(mesh.material.emissiveIntensity,normal[i].emissiveIntensity)
+    assert.deepEqual(mesh.instanceMatrix.array,positions[i])
+  }
+  show()
+  assert.equal(people.children.length,normal.length)
+  for (const [i,mesh] of people.children.entries()) assert.equal(mesh.material,normal[i])
+})

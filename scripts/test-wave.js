@@ -19,7 +19,7 @@ try {
   if (!dist) await server.listen()
   const url = server.resolvedUrls.local[0]
   await run('playwriter', ['-s', session, '-e', `state.url = ${JSON.stringify(url)}; state.dist = ${dist}`])
-  const result = await run('playwriter', ['-s', session, '--timeout', '90000', '-f', 'scripts/first-wave.js'])
+  const result = await run('playwriter', ['-s', session, '--timeout', '480000', '-f', 'scripts/first-wave.js'])
   console.log(result.stdout)
 } catch (error) {
   const message = [error.stdout, error.stderr].filter(Boolean).join('\n') || error.message

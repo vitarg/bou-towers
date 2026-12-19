@@ -16,7 +16,7 @@ export class Instances extends Group {
     }
   }
 
-  flush() {
+  flush(palette) {
     for (const [geometry, materials] of this.batches) {
       for (const [material, batch] of materials) {
         const { matrices } = batch
@@ -36,6 +36,9 @@ export class Instances extends Group {
         }
         mesh.count = matrices.length
         mesh.visible = mesh.count > 0
+        // Keep the persistent batches keyed by the original material, so
+        // a scene-specific palette can be detached without rebuilding them.
+        mesh.material = palette?.get(material) ?? material
         if (!mesh.visible) continue
         for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrices[i])
         mesh.instanceMatrix.needsUpdate = true
