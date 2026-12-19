@@ -197,7 +197,6 @@ export class Panorama {
   }
   light(time) {
     const v=this.view
-    v.heroRing.visible=!this.active
     if(v.land.falls){
       const age=this.flashAge=stormAge(time)
       v.film.uniforms.airPulse.value=reduced.matches?0:

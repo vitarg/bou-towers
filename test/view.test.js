@@ -55,10 +55,10 @@ test('При потере WebGL общие ресурсы освобождают
   view.scene=new Group().add(actors,instances,sun)
   b.tick()
   view.render(null)
-  const {heroRing}=view, batch=instances.children.find(m=>m.visible)
+  const {heroRing,destination}=view, batch=instances.children.find(m=>m.visible)
   const tex=new Texture()
-  for(const mat of heroRing.material) mat.map=tex
-  const targets=[batch,batch.geometry,heroRing.geometry,...heroRing.material,tex,sun.shadow.map]
+  heroRing.material.map=destination.material.map=tex
+  const targets=[batch,batch.geometry,heroRing.geometry,heroRing.material,destination.geometry,destination.material,tex,sun.shadow.map]
   const released=[]
   const track=e=>released.push(e.target)
   for(const target of targets)target.addEventListener('dispose',track)
@@ -75,30 +75,35 @@ test('При потере WebGL общие ресурсы освобождают
   view.render(null)
   assert.equal(view.models.get(enemy),model)
   assert.equal(view.heroRing,heroRing)
-  assert.equal(view.heroRing.material[0].map,tex)
+  assert.equal(view.heroRing.material.map,tex)
+  assert.equal(view.destination,destination)
 })
 
-test('Круг остаётся в плоскости земли под ногами героя между шагами и при смене масштаба',()=>{
+function checkGroundRing(ring,view) {
+  assert.equal(ring.parent,view.actors)
+  assert.ok(ring.visible && ring.material.depthTest && !ring.material.depthWrite)
+  ring.updateMatrixWorld()
+  const points=ring.geometry.attributes.position
+  for(let i=0;i<points.count;i++){
+    const p=new Vector3().fromBufferAttribute(points,i).applyMatrix4(ring.matrixWorld)
+    const gap=p.y-view.land.markerY(p.x,p.z)
+    assert.ok(gap>0 && gap<.05)
+  }
+}
+
+test('Круг повторяет склон под ногами героя между шагами и при смене масштаба',()=>{
   const view=scene(), {b}=view
-  view.land.heroY=x=>.2+x*.05
+  view.land.heroY=view.land.markerY=(x,z)=>.2+x*.05-z*.17
   b.tick()
   for(const scale of [18,100]) {
     view.scale=scale
     view.render(null,step/2)
     const ring=view.heroRing
-    assert.ok(ring?.parent)
-    assert.deepEqual(ring.position,view.position(b.hero))
+    checkGroundRing(ring,view)
+    assert.equal(dist(ring.position,view.position(b.hero)),0)
     assert.ok(ring.position.x>b.hero.x)
-    assert.ok(ring.renderOrder<view.allies[0].root.renderOrder)
-    ring.updateMatrixWorld()
-    const edge=new Vector3()
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4
-      edge.set(Math.cos(a),Math.sin(a),0).applyMatrix4(ring.matrixWorld)
-      assert.ok(Math.abs(edge.y-ring.position.y)<1e-8)
-      assert.ok(Math.abs(dist(edge,ring.position)-ring.scale.x)<1e-8)
-    }
     assert.ok(ring.scale.x*scale>=12)
+    assert.ok(ring.scale.x>view.destination.scale.x)
   }
 })
 
@@ -107,23 +112,16 @@ test('Метка движения повторяет склон, скрывае�
   view.land.markerY=(x,z)=>.16*x-.24*z
   view.render(null)
   const ring=view.destination, {goal}=b.hero
-  assert.equal(ring.parent,view.actors)
-  assert.ok(ring.visible && ring.material.depthTest && !ring.material.depthWrite)
+  checkGroundRing(ring,view)
   assert.equal(dist(goal,ring.position),0)
   const initial=ring.scale.x
   for(let i=0;i<20;i++)b.tick()
   view.render(null)
   assert.ok(ring.scale.x<initial)
-  ring.updateMatrixWorld()
-  const points=ring.geometry.attributes.position
-  for(let i=0;i<points.count;i++){
-    const p=new Vector3().fromBufferAttribute(points,i).applyMatrix4(ring.matrixWorld)
-    const gap=p.y-view.land.markerY(p.x,p.z)
-    assert.ok(gap>0 && gap<.05)
-  }
+  checkGroundRing(ring,view)
   view.director={active:true,light(){}}
   view.render(null)
-  assert.ok(!ring.visible)
+  assert.ok(!ring.visible && !view.heroRing.visible)
   view.director.active=false
   b.moveHero({x:b.hero.x+.2,z:b.hero.z})
   view.render(null)
@@ -133,20 +131,42 @@ test('Метка движения повторяет склон, скрывае�
   assert.ok(!ring.visible && view.heroRing.visible)
 })
 
-test('На краю моста кольцо не вытягивается от настила до воды',()=>{
+test('На краю моста кольца героя и цели не вытягиваются от настила до воды',()=>{
   const view=scene()
   view.land.markerY=x=>x<0 ? -.69 : .15
   for(const x of [-.1,.1,2]){
+    Object.assign(view.b.hero,{x,z:1})
     view.b.moveHero({x,z:0})
+    view.b.tick()
     view.render(null)
-    const {index,drawRange,attributes}=view.destination.geometry
-    assert.ok(drawRange.count>0)
-    assert.equal(drawRange.count===index.count,x===2)
-    for(let i=0;i<drawRange.count;i++){
-      const y=attributes.position.getY(index.getX(i))
-      assert.ok(Math.abs(y-view.land.markerY(x))<.05)
+    for(const ring of [view.heroRing,view.destination]){
+      const {index,drawRange,attributes}=ring.geometry
+      assert.ok(drawRange.count>0)
+      assert.equal(drawRange.count===index.count,x===2)
+      for(let i=0;i<drawRange.count;i++){
+        const y=ring.position.y+attributes.position.getY(index.getX(i))
+        assert.ok(Math.abs(y-view.land.markerY(x))<.05)
+      }
     }
   }
+})
+
+test('Круг под стоящим героем следует за прогибом подвесного моста',()=>{
+  const view=scene(), {b,land}=view
+  b.moveHero(b.hero)
+  let deck=.15
+  land.heroY=land.markerY=()=>deck
+  view.render(null)
+  const ring=view.heroRing, height=ring.position.y
+  const points=ring.geometry.attributes.position, version=points.version
+  b.tick()
+  view.render(null)
+  assert.equal(points.version,version)
+  land.crossing={update(){deck-=.06;return true}}
+  b.tick()
+  view.render(null)
+  assert.ok(Math.abs(height-ring.position.y-.06)<1e-8)
+  checkGroundRing(ring,view)
 })
 
 test('Поиск героя сохраняет масштаб, движение и время умений при обеих ориентациях камеры',()=>{

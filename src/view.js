@@ -77,21 +77,7 @@ function flagstones(pads) {
   return obj
 }
 
-function heroRing(painted) {
-  const segments=80, band=segments*6
-  const geometry=new T.RingGeometry(painted?.814:.7,1,segments,4)
-  geometry.addGroup(0,band,0)
-  geometry.addGroup(band,2*band,1)
-  geometry.addGroup(3*band,band,0)
-  // Draw over uneven terrain but before the boots, without cutting into either.
-  const rim=new T.MeshBasicMaterial({color:0x102324,depthTest:false,depthWrite:false,fog:false})
-  const ring=new T.Mesh(geometry,[rim,rim.clone()])
-  ring.rotation.x=-PI/2
-  ring.renderOrder=-1
-  return ring
-}
-
-function destinationRing() {
+function groundRing() {
   const segments=48
   const geometry=new T.RingGeometry(.68,1,segments,3).rotateX(-PI/2)
   const points=geometry.attributes.position
@@ -103,30 +89,16 @@ function destinationRing() {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
   const ring=new T.Mesh(geometry,material)
-  let goal,start,scale
-  ring.update=(view,target)=>{
-    const hero=view.b.hero
-    const remaining=dist(view.position(hero),target)
-    if(view.director?.active || remaining<=.05){
-      ring.visible=false
-      return
-    }
-    if(goal!==hero.goal){
-      goal=hero.goal
-      start=view.time
-    }
-    const pulse=target===goal ? max(0,1-(view.time-start)/.26)**2 : 0
-    const radius=max(.3,10/view.scale)*(1+.24*pulse)
-    material.color.set(heroes[hero.kind].color).lerp(ivory,.23)
-    material.opacity=(.82+.18*pulse)*min(1,remaining/.55)
-    const {x,z}=target
+  let scale
+  ring.place=(view,{x,z},radius)=>{
     if(ring.visible && scale===view.scale && ring.scale.x===radius && ring.position.x===x && ring.position.z===z)return
     scale=view.scale
     ring.visible=true
-    ring.position.set(x,0,z)
+    const {markerY}=view.land
+    const center=markerY(x,z)
+    ring.position.set(x,center+.035,z)
     ring.scale.set(radius,1,radius)
     // Keep the stroke thin at high zoom and both edges clear of water ripples.
-    const {markerY}=view.land
     const width=min(.32,4/(scale*radius))
     for(let j=0;j<=segments;j++){
       const angle=2*PI*j/segments
@@ -134,18 +106,17 @@ function destinationRing() {
       for(let k=0;k<=3;k++){
         const r=1-width*(1-k/3)
         const y=markerY(x+u*r*radius,z+v*r*radius)
-        points.setXYZ(k*(segments+1)+j,u*r,y+.035,v*r)
+        points.setXYZ(k*(segments+1)+j,u*r,y-center,v*r)
       }
     }
     points.needsUpdate=true
     // Don't stretch the ring down the side of a bridge to the river below.
-    const center=markerY(x,z)+.035
     let count=0
     for(let i=0;i<triangles.length;i+=3){
       const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
       const high=max(points.getY(a),points.getY(b),points.getY(c))
       const low=min(points.getY(a),points.getY(b),points.getY(c))
-      if(high-low>.2 || high-center>.45 || center-low>.45)continue
+      if(high-low>.2 || high>.45 || low<-.45)continue
       geometry.index.array[count++]=a
       geometry.index.array[count++]=b
       geometry.index.array[count++]=c
@@ -197,7 +168,6 @@ export class View {
     this.ctx=document.querySelector('#effects').getContext('2d')
     this.actors=new T.Group()
     this.instances=new Instances()
-    this.rings=[]
     this.models=new Map()
 
     // Unit parts are shared. Build one set per idle slot before the first wave.
@@ -262,11 +232,7 @@ export class View {
     this.canvas.classList.remove('film')
     this.hud.classList.toggle('argun',painted)
     this.camera.far=painted?240:160
-    if(this.heroRing) this.actors.remove(this.heroRing)
-    this.heroRing=this.rings[+painted]??=heroRing(painted)
-    if(this.destination)this.destination.visible=false
-    if(this.allies?.length) this.actors.add(this.heroRing)
-    this.heroRing.visible=true
+    if(this.heroRing)this.heroRing.visible=this.destination.visible=false
     for(const tower of this.buildings??[]) tower?.setPainted(painted)
 
     this.land=landscape(this.b,!painted)
@@ -543,7 +509,7 @@ export class View {
     this.land.stream(time)
     const yardMoved=this.land.yard?.(time)
     const bend=this.land.crossing?.update(b,time)
-    if(bend && this.destination)this.destination.visible=false
+    if(bend && this.heroRing)this.heroRing.visible=this.destination.visible=false
     if(bend || yardMoved || this.models.size || b.hero.speed || this.allies.length!==1+b.hero.posts.length) this.renderer.shadowMap.needsUpdate=true
     const allies=[b.hero,...b.hero.posts]
     while(this.allies.length>allies.length) this.actors.remove(this.allies.pop().root)
@@ -557,7 +523,7 @@ export class View {
         this.dress(model)
         model.root.scale.setScalar(1.34)
         this.actors.add(model.root)
-        if(i===0) this.actors.add(this.heroRing ??= heroRing(this.painted),this.destination ??= destinationRing())
+        if(i===0) this.actors.add(this.heroRing ??= groundRing(),this.destination ??= groundRing())
         this.renderer.shadowMap.needsUpdate=true
       }
       let {x,z}=person
@@ -609,6 +575,33 @@ export class View {
     this.time=time
   }
 
+  markHero(target){
+    const {heroRing,destination}=this
+    if(this.director?.active){
+      heroRing.visible=destination.visible=false
+      return
+    }
+    const hero=this.b.hero, feet=this.position(hero)
+    const color=heroes[hero.kind].color
+    heroRing.place(this,feet,max(.56,13/this.scale))
+    heroRing.material.color.set(hero.support?'#ffe19b':color)
+    if(this.painted)heroRing.material.color.lerp(ivory,hero.speed ? .25 : .63)
+
+    const remaining=dist(feet,target)
+    if(remaining<=.05){
+      destination.visible=false
+      return
+    }
+    if(this.lastGoal!==hero.goal){
+      this.lastGoal=hero.goal
+      this.goalTime=this.time
+    }
+    const pulse=target===hero.goal ? max(0,1-(this.time-this.goalTime)/.26)**2 : 0
+    destination.place(this,target,max(.3,10/this.scale)*(1+.24*pulse))
+    destination.material.color.set(color).lerp(ivory,.23)
+    destination.material.opacity=(.82+.18*pulse)*min(1,remaining/.55)
+  }
+
   render(coverage,elapsed=0,destination=this.b.hero.goal){
     this.area.visible=!!coverage
     if(coverage){
@@ -622,13 +615,7 @@ export class View {
     const extra=this.director?.onResults?this.director.victoryTime:0
     const time=this.b.time+elapsed+extra
     if(this.time!==time || this.b.hero.kind!==this.allies[0]?.kind) this.animate(time)
-    const hero=this.b.hero
-    this.heroRing.position.copy(this.position(hero))
-    if(this.painted)this.heroRing.position.y=max(this.land.waterY,this.heroRing.position.y)
-    this.heroRing.scale.setScalar(max(.56,13/this.scale))
-    this.heroRing.material[1].color.set(hero.support?'#ffe19b':heroes[hero.kind].color)
-    if(this.painted)this.heroRing.material[1].color.lerp(ivory,hero.speed ? .25 : .63)
-    this.destination.update(this,destination)
+    this.markHero(destination)
     this.volley?.update(this,time)
     this.director?.light(time)
     const active=this.director?.camera || this.camera
