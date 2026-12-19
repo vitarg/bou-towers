@@ -25,6 +25,55 @@ test('Быстрый выстрел после улучшения слышен �
   }
 })
 
+test('Залп слышен с двух сторон и не заглушает выстрел героя или сигнал',()=>{
+  const sound = new GameAudio()
+  sound.ctx = {currentTime:1}
+  const voices = []
+  sound.pan = (_,side) => {
+    const voice = {side,layers:[]}
+    voices.push(voice)
+    return voice
+  }
+  sound.layer = (voice,_,type,hz,end,volume)=>voice.layers.push(volume)
+  sound.play('rifle',-.7)
+  sound.play('rifle',-.6)
+  sound.play('rifle',.7)
+  sound.play('rifle',.5,{origin:{}})
+  sound.play('click')
+  assert.equal(voices.length,4)
+  assert.ok(voices[0].side<0 && voices[1].side>0)
+  assert.ok(voices[0].layers[0]>voices[1].layers[0] && voices[1].layers[0]>voices[2].layers[0])
+  sound.ctx.currentTime+=2
+  sound.play('click')
+  assert.deepEqual(voices[3].layers,voices[4].layers)
+  sound.play('rifle',-.7)
+  assert.ok(voices[5].layers[0]>.99*voices[0].layers[0])
+  sound.paused=true
+  for (const name of ['rifle','pistol','cannon','blast','archer','impact']) sound.play(name,.7)
+  assert.equal(voices.length,6)
+})
+
+test('Шорох стрелы идёт от лука к цели и заканчивается к попаданию на обеих скоростях',()=>{
+  for (const speed of [1,2]) {
+    const sound = new GameAudio()
+    sound.ctx = {currentTime:3}
+    const path=[], layers=[]
+    sound.pan = ()=>({pan:{
+      setValueAtTime:(x,t)=>path.push({x,t}),
+      linearRampToValueAtTime:(x,t)=>path.push({x,t}),
+    }})
+    sound.layer = (_,t,type,hz,end,volume,duration,attack=.003)=>layers.push({t,type,duration,attack})
+    const shot = {flight:.23,target:{x:9},tower:{kind:'archer'}}
+    sound.play('archer',-.6,shot,speed)
+    const arrival = sound.ctx.currentTime+shot.flight/speed
+    assert.ok(path[0].x<0 && path[1].x>0)
+    assert.equal(path[1].t,arrival)
+    const flight = layers.at(-1)
+    assert.equal(flight.type,'bandpass')
+    assert.ok(flight.attack<flight.duration && Math.abs(flight.t+flight.duration-arrival)<1e-6)
+  }
+})
+
 test('Слышно, на каком берегу река, и смена ракурса не создаёт лишних переходов',()=>{
   const sound = new GameAudio()
   const param = () => ({calls:[],setTargetAtTime(...args){this.calls.push(args)}})

@@ -68,8 +68,9 @@ export function createZelimkhan({scene, animations}, shalta) {
     current.timeScale = boosted ? 1.45 : 1
     // Sample the barrel tip in the firing pose, before recoil moves the weapon.
     mixer.update(0)
-    return close ? pistolBone.localToWorld(new Vector3(0,.32,.071))
+    const tip = close ? pistolBone.localToWorld(new Vector3(0,.32,.071))
       : rifleBone.localToWorld(new Vector3(0,.803,.057))
+    return {x:tip.x, y:tip.y, z:tip.z, weapon:close ? 'pistol' : 'rifle'}
   }
 
   function animate(time, speed=0) {

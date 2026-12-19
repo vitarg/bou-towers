@@ -436,7 +436,8 @@ export class View {
         // Combat turns the hero before the next animation frame.
         model.root.position.set(origin.x,this.land.heroY(origin.x,origin.z),origin.z)
         model.root.rotation.y=origin.yaw
-        const {x,y,z}=model.attack(b.time,dist(origin,target),b.hero.support>0)
+        const {x,y,z,weapon}=model.attack(b.time,dist(origin,target),b.hero.support>0)
+        data.weapon=weapon
         this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time})
       }
     }

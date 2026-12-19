@@ -66,7 +66,9 @@ test('При повороте вспышка остаётся на срезе в
     Object.assign(origin,{yaw,support})
     const target = {kind:'infantry',x:origin.x+distance*Math.sin(yaw),z:origin.z+distance*Math.cos(yaw)}
     view.b.time++
-    view.event('assist',{origin,target})
+    const hitEvent = {origin,target}
+    view.event('assist',hitEvent)
+    assert.equal(hitEvent.weapon,weapon.toLowerCase())
     const [flash,hit] = view.fx.splice(0)
     assert.equal(flash.type,'fire')
     assert.equal(flash.to,undefined)
