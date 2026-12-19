@@ -172,7 +172,7 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;isolation:isolate;
   background:radial-gradient(ellipse at 50% 35%,#2d4d47,transparent 58%),#0b2028;
-  color:#fff1cf;transition:opacity .42s ease-in,visibility 0s linear .42s
+  transition:opacity .42s ease-in,visibility 0s linear .42s
 }
 #arrival::before{
   content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,#07171d);z-index:-1
