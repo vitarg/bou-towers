@@ -84,14 +84,6 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #vista.celebrate .wordmark {animation:welcome 1.8s ease-out both}
 #vista.celebrate :is(.shots,.timeofday,.select){display:none}
 @keyframes welcome{0%,30%{opacity:0}100%{opacity:1}}
-/* Keep the camera with the zoom tools, clear of the village marker. */
-#panorama{
-  position:fixed;right:var(--inset);top:calc(51% + 5rem);width:calc(3.04rem + 2px);aspect-ratio:1;
-  pointer-events:auto;background:#0d2021e8;border:1px solid #e7ca8a94;border-radius:10px
-}
-#panorama .i{color:var(--gold);width:1.42rem}
-#panorama:hover{border-color:var(--gold);background:#193735}
-#hud.argun .plate:not(#modal){--bg:linear-gradient(150deg,#142c2ce8,#0d1e23ee);border-color:#e7ca8a94;box-shadow:0 4px 14px #06151d4d}
 @media (min-aspect-ratio:1/1) and (min-height:521px){
   #vista.opening.passes:not(.field) .wordmark{top:43%}
   #vista.opening.passes .title{font-size:min(8.7vw,15vh)}
@@ -144,24 +136,6 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   #vista .timeofday button{padding:0 2.2vw}
   #vista .province{font-size:10px}
 }
-@media(max-width:960px),(max-height:540px),(pointer:coarse){
-  #hud.argun #graphics #fps{display:none}
-  #panorama,#hud.argun #graphics {width:40px;height:40px}
-  #panorama {position:absolute;right:46px;top:calc(100% + 8px)}
-  #hud.moved #panorama {top:calc(100% + 60px)}
-}
-/* The first infantry enter just below the compact header on portrait phones.
-   Dock the camera and settings beside the counters so both lanes stay clear. */
-@media(max-width:519px), (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:960px){
-  #hud.argun #panorama {top:auto;bottom:0;left:0;right:auto}
-  #hud.argun #graphics {top:auto;bottom:0}
-  #hud.argun #stats {width:min(calc(100% - 92px),354px);padding:0 2px}
-  #hud.argun .stat {flex:1;justify-content:center;gap:4px;padding:0 3px}
-}
-@media(max-width:356px){
-  #hud.argun .stat strong {font-size:14px}
-  #hud.argun .stat svg.i {width:17px;height:17px}
-}
 #vista.clean{background:none}
 #vista.clean>*:not(.controls),#vista.clean .controls>*:not(#clean){visibility:hidden}
 #vista.clean #clean{opacity:0;transition:opacity 1s .75s}
@@ -190,15 +164,3 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   #arrival{transition:none}
   #arrival:not(.ready) .rising{animation:none}
 }
-
-#modal .weather {
-  display:flex;gap:.45rem;margin-top:.7rem;
-}
-#modal .weather button {
-  flex:1;display:flex;align-items:center;justify-content:center;gap:.4em;
-  min-height:max(40px,3rem);padding:0 .25em;border-radius:8px;
-  font-size:.94rem;border:1px solid #d6bd8363;background:#0a1e1e63;
-}
-#modal .weather button .i {width:1.15em;color:var(--gold)}
-#modal .weather button[aria-pressed=true] {border-color:var(--gold);background:#edc78012}
-#modal .weather button:is(:hover,:focus-visible) {background:#edc78028}

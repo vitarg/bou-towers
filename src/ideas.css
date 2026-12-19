@@ -11,7 +11,6 @@ nav #ideas:hover {color:var(--text)}
   #chapter .i-crest {display:none}
 }
 @media (max-width:350px), (min-width:520px) and (max-width:590px) and (orientation:landscape) {
-  #chapter .i-down {display:none}
   nav button,nav #ideas,#speed {width:34px}
 }
 

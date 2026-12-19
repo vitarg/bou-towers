@@ -1,5 +1,6 @@
 import { language, setLanguage, t } from './language.js'
 import './style.css'
+import './dialogs.css'
 import './mobile.css'
 import './ideas.css'
 import './argun/panorama.css'
@@ -123,12 +124,12 @@ function modal(name) {
   $('toast').hidden=true
   audio.setPaused(!!name||battle.paused)
   dialog(battle,ui,done,view.lowDetail,graphics)
-  const focused=name==='ideas'||name==='graphics'
-  if(focused || previous==='ideas'||previous==='graphics') {
+  if(!!name!==!!previous) {
     for(const element of $('hud').children) {
-      if(element!==$('veil')) element.inert=focused
+      if(element!==$('veil')) element.inert=!!name
     }
-    if(!name) $(previous).focus({preventScroll:true})
+    if(name) ui.opener=$(({campaign:'chapter',intel:'scouts'})[name]||name)
+    else ui.opener?.focus({preventScroll:true})
   }
   if(!name) resetClock()
   refresh()
@@ -434,6 +435,11 @@ function controls() {
       return
     }
     if(btn.disabled) return
+    // Keep a skill explanation open after a tap, including on iOS.
+    if(btn.closest('.ability-info')) {
+      btn.focus({preventScroll:true})
+      return
+    }
     // Pointer release handles taps, holds and drags. Keep keyboard activation.
     if(e.detail && (btn.id==='aim' || (btn.id==='skill' && battle.hero.kind==='leyla'))) return
     if(e.detail && ((ui.modal==='restore' && btn.dataset.act) || btn.dataset.graphics || btn.dataset.climate)) {
@@ -592,13 +598,19 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
-ui.portraits=view.portraits(Object.keys(towers))
+const portraits=view.portraits(Object.keys(towers))
 function mountHud() {
-  mount(ui.portraits)
+  mount(portraits)
   view.markersDirty=true
+  // When the pointer is over one skill and Tab moves to another, show only the last hint requested.
+  const popup=$('modal')
+  popup.addEventListener('focusin',()=>popup.classList.remove('mouse'))
+  popup.onpointermove=e=>popup.classList.toggle('mouse',e.pointerType==='mouse')
   for(const key of Object.keys(towers)){
     $(key).onpointerenter=e=>{if(e.pointerType==='mouse'){ui.inspect=key;refresh()}}
     $(key).onpointerleave=()=>{ui.inspect=null;refresh()}
+    $(key).onfocus=e=>{if(e.target.matches(':focus-visible')){ui.inspect=key;refresh()}}
+    $(key).onblur=()=>{ui.inspect=null;refresh()}
   }
   $('detail').onpointerover=e=>{ui.showUpgrade=e.pointerType==='mouse' && !!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}

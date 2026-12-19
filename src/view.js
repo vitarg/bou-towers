@@ -140,7 +140,7 @@ export class View {
     window.requestIdleCallback?.(prepare)
   }
 
-  // Use the same models for the portraits and the map.
+  // Use the same towers in the build menu and on the map.
   portraits(kinds) {
     const scene=new T.Scene()
     const sun=light(scene)
@@ -161,17 +161,6 @@ export class View {
       image.getContext('2d').drawImage(this.canvas,0,0)
       images[kind]=image
       scene.remove(model.root)
-    }
-    const closeup=new T.OrthographicCamera(-.413,.413,.413,-.413,.01,50)
-    closeup.position.set(-2.8,1.8,10)
-    closeup.lookAt(0,.91,0)
-    this.renderer.setSize(300,300,false)
-    for(const kind of heroKinds) {
-      const {root}=this.heroes[kind]
-      scene.add(root)
-      this.renderer.render(scene,closeup)
-      images[kind]=this.canvas.toDataURL()
-      scene.remove(root)
     }
     return images
   }

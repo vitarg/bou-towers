@@ -8,7 +8,6 @@
     --top:max(var(--inset),env(safe-area-inset-top));
     --bottom:max(var(--inset),env(safe-area-inset-bottom));
     --bar:clamp(46px,6.2vmax,54px);
-    --tile:clamp(55px,7.6vmax,82px);
     font-size:13px;
     -webkit-text-size-adjust:100%;
     -webkit-user-select:none;
@@ -18,106 +17,152 @@
   }
   #hud {--compact:1}
   button {touch-action:manipulation}
-  #hud kbd,.desktop,.keys,#labels,#year,#scouts>div,#scouts>.i,#zoom :is(#in,#out),
-  #hud:not(.moved) #zoom {display:none}
+  #hud kbd,.desktop,.keys,#labels,#chapter small,#scouts>div,#zoom :is(#in,#out),
+  #hud:not(.moved) #zoom,#fps {display:none}
   .touch {display:block}
+  .banded {--cap:10px}
+  #detail:not(.inspection)::before,.roster article::before {display:none}
   header,#dock {left:var(--left);right:var(--right);gap:var(--inset)}
   header {top:var(--top);align-items:center}
-  #graphics {height:40px}
-  #hud.moved #graphics {top:calc(100% + 60px)}
+  #panorama,#graphics {
+    position:absolute;right:0;top:calc(100% + 8px);width:40px;height:40px;padding:0;
+  }
+  #panorama {right:46px}
+  #graphics .i,#panorama .i {width:21px;height:21px}
+  #hud.moved :is(#panorama,#graphics) {top:calc(100% + 60px)}
   #chapter,#stats,nav {height:var(--bar);min-height:0}
-  #chapter {min-width:0;padding:0 10px;gap:6px}
-  #chapter small {display:none}
-  #chapter h1 {font-size:clamp(13px,1.85vmax,18px);white-space:normal;text-wrap:balance}
-  #chapter .i-crest {width:calc(var(--bar)*.57)!important;height:auto!important}
-  #chapter .i-down {margin:0;width:14px!important}
-  nav {padding:2px;flex:none}
+  #chapter {min-width:0;padding:0 13px;gap:6px}
+  #chapter h1 {font-size:clamp(13px,1.85vmax,18px);white-space:normal;text-align:center;text-wrap:balance}
+  #chapter .i-crest {width:calc(var(--bar)*.57);height:calc(var(--bar)*.92);margin:0}
+  nav {padding:2px 8px;flex:none}
   nav button,#speed {width:clamp(40px,5.4vmax,50px);height:100%}
   #speed {gap:2px;font-size:14px}
   #speed .i {width:14px}
-  #stats {position:static;transform:none;padding:0 6px;flex:none;white-space:nowrap}
+  #stats {position:relative;left:auto;transform:none;padding:0 8px;flex:none;white-space:nowrap;min-width:0}
   .stat {padding:0 clamp(7px,1.2vmax,17px);gap:5px}
-  .stat small,.description>span:not(.coins) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .stat small {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stat strong {font-size:clamp(15px,2.1vmax,20px)}
-  .stat svg.i {width:1.55em;height:1.55em}
-  #zoom {top:calc(var(--top) + var(--bar) + 8px);right:var(--right);padding:0;transform:none}
+  .stat .i {width:1.43em;height:1.43em}
+  #zoom {top:calc(var(--top) + var(--bar) + 8px);right:var(--right);padding:0;transform:none;width:auto}
   #zoom #fit {width:44px;height:44px}
   #zoom #fit:before {display:none}
   #zoom svg {width:21px}
-  #paused,#toast {top:calc(var(--top) + var(--bar) + 8px);width:max-content;max-width:78%;padding:8px 14px}
+  #paused,#toast {top:calc(var(--top) + var(--bar) + 8px);width:max-content;max-width:74%;padding:8px 14px}
   #paused span {display:none}
   #paused:not([hidden])+#toast {top:calc(var(--top) + var(--bar) + 52px)}
 
   #dock {
-    bottom:var(--bottom);
+    --tile:clamp(55px,7.6vmax,82px);bottom:var(--bottom);
     grid-template-columns:minmax(0,3fr) minmax(144px,1.5fr) minmax(162px,1.55fr);
   }
   #build,#action,#party,#party.choose {width:100%;height:var(--tile);min-width:0}
   #build {gap:5px;container-type:inline-size}
-  .tower {width:auto;height:100%;flex:1;min-width:0;gap:0}
+  .tower {width:auto;height:100%;flex:1;min-width:0;gap:0;padding:0 10px}
   .tower:hover {transform:none}
-  .tower.chosen {transform:translateY(-3px);outline-offset:0}
+  .tower[aria-pressed="true"] {transform:translateY(-3px);outline-offset:0}
+  .tower::before {box-shadow:inset -3px 0 var(--accent)}
   .portrait {width:40%}
   .portrait canvas {max-width:115%;object-fit:contain;object-position:bottom}
-  .tower h2 {font-size:clamp(12px,3.8cqw,18px)}
-  .tower .coins {font-size:clamp(13px,4cqw,17px);gap:3px;margin-top:3px}
-  .tower .coins svg {width:1.17em;height:1.17em}
-  #party {padding:2px}
+  .description {font-size:clamp(12px,3.8cqw,18px)}
+  .tower .coins {font-size:clamp(13px,4cqw,17px);gap:3px}
+  .tower .coins .i {width:1.1em;height:1.1em}
+  #party {padding:2px 9px}
+  #findHero {position:static;align-self:center;flex:none;width:clamp(30px,17%,40px);height:100%;background:none;box-shadow:none;border:0}
+  #findHero .i {width:76%;height:auto}
   #heroes {gap:0;width:25%}
+  .medallion,.choose .medallion {width:min(96%,calc(var(--tile)*.84));margin:0}
+  .choose .medallion {width:min(35%,calc(var(--tile)*.84))}
+  .choose .hero-name {font-size:clamp(11px,6.35cqw,15px)}
+  .choose .hero-name .i {display:none}
+  .choose h2 {font-size:clamp(12px,8.35cqw,18px)}
+  @container (max-width:145px) {
+    .choose .hero-name>span {display:none}
+    .choose h2 {border:0;box-shadow:none;margin:0;padding:0}
+    .choose .medallion {width:30%}
+  }
   .ability {font-size:clamp(10px,6cqw,13px);gap:2px}
   .ability .i,.ability strong {height:22px;line-height:22px}
   .ability:not([data-seconds="0"]) span {visibility:hidden;height:0}
-  #action {padding:4px 5px 6px;display:flex;align-items:stretch}
-  #scouts {margin:0;padding:0 4px 0 0;width:42px;justify-content:center;flex:none;color:#ffba8d}
+  #action {display:flex;align-items:stretch;gap:4px}
+  #scouts {margin:0;padding:0;width:44px;justify-content:center;flex:none}
   #scouts .i {width:23px;height:23px}
-  #start,#start.running {height:auto;min-height:0;gap:5px;padding:0 4px;font-size:clamp(13px,1.8vmax,17px);line-height:1.12}
-  #start.running {font-size:14px}
+  #action .banded::before,#action .banded::after {display:none}
+  #start,#start.running {height:auto;min-height:0;gap:3px;padding:0 5px;font-size:clamp(14px,1.8vmax,17px);line-height:1.12}
   #guide {
     position:fixed;top:calc(var(--top) + var(--bar) + 8px);bottom:auto;left:var(--left);
     padding:0;pointer-events:none;font-size:13px;
   }
   #guide.intro,#guide span {display:none}
-  #deselect,#dismiss,#detail:not(.inspection) #cancel {width:44px;height:44px;top:0;right:0}
+  #deselect,#dismiss,#detail #cancel {width:44px;height:44px;top:0;right:0}
   #deselect {color:var(--gold);flex:none;pointer-events:auto}
   #detail:not(.inspection) {
-    position:absolute;z-index:1;bottom:0;left:0;width:max(100%,304px);display:flex;flex-direction:column;
-    gap:6px;padding:12px;max-height:calc(100dvh - var(--top) - var(--bar) - var(--bottom) - 12px);
+    position:absolute;z-index:1;bottom:0;left:0;width:100%;display:flex;flex-direction:column;align-items:stretch;
+    gap:6px;padding:10px;font-size:14px;max-height:calc(100dvh - var(--top) - var(--bar) - var(--bottom) - 12px);
     overflow:auto;overscroll-behavior:contain;
   }
-  #detail:not(.inspection) h2 {margin-right:32px}
+  .tower-heading {padding-left:40px}
+  .tower-heading::before {width:28px;left:2px}
+  #detail .tower-heading h2 {font-size:18px;margin-right:32px}
+  #detail .tower-heading p {font:600 12px/1.26 'Manrope Variable',sans-serif}
   #detail:not(.inspection) .row {margin:0;flex-direction:row;align-items:center;justify-content:space-between}
-  #detail .row button {padding:5px;min-height:44px;flex:1 0 auto;gap:4px}
-  #detail:not(.inspection) .numbers {justify-content:space-between;gap:4px}
-  #detail:not(.inspection) p {font-size:13px}
-  #veil {padding:var(--top) var(--right) var(--bottom) var(--left);grid-template: minmax(0,1fr) / minmax(0,1fr)}
-  #modal,#modal:has(.roster) {padding:18px;max-height:100%;max-width:100%;overscroll-behavior:contain}
-  #dismiss {
-    position:sticky;float:right;top:-14px;margin:-14px -14px -14px 0;
-    background:#192d2c;border-radius:8px;
+  #detail .row button {padding:5px;min-height:44px;flex:1 0 auto;gap:4px;font-size:14px}
+  #detail .comparison {gap:4px;font-size:13px}
+  #detail .comparison .i {display:none}
+  #detail .comparison div {padding:5px 2px}
+  #detail .comparison span {font-size:15px}
+  @container (max-width:325px) {
+    #detail:not(.inspection) {padding:7px}
+    #detail .row button>.i {display:none}
+    #detail .row button {padding:3px;font-size:clamp(12px,5cqw,14px)}
+    #detail .comparison,#detail .comparison span {font-size:clamp(12px,5cqw,14px)}
+    #detail .tower-heading h2 {font-size:16px}
+    .tower-heading::before {top:-8px}
   }
-  #modal:has(.roster) :is(small,h2) {margin-inline:32px}
+  @container (max-width:265px) {
+    .tower-heading {padding-left:0}
+    .tower-heading::before {display:none}
+  }
+  #detail .note {margin:0}
+  #veil {padding:var(--top) var(--right) var(--bottom) var(--left);grid-template:minmax(0,1fr) / minmax(0,1fr)}
+  #modal {padding:18px;max-height:100%;max-width:100%}
+  #dismiss {position:sticky;float:right;top:-10px;margin:-10px -10px -10px 0}
   #modal h2 {font-size:22px;margin:6px 24px 12px 0}
-  #modal small {display:block;margin-right:24px}
   #modal p {font-size:14px}
-  #modal .mission {gap:6px;padding:10px 6px}
-  .mission h3 {font-size:14px}
-  .mission em {min-width:22px}
-  .mission strong {font-size:12px}
   #modal button {min-height:44px}
   .numbers {flex-wrap:wrap;gap:4px 10px}
-  .roster {gap:10px;margin-top:10px}
-  .roster h3 {font-size:17px}
-  .ability-info {margin:0 10px;padding:8px 0}
-  #modal .ability-info p {font-size:13px}
-  .bust {height:clamp(72px,17vh,155px)}
+  .ability-info .i {display:block;width:1.22em;color:var(--gold)}
+  #modal .ability-info button {font-size:16px;gap:.45em}
+  #modal .mission .hint {
+    position:static;display:block;visibility:visible;
+    background:none;border:0;box-shadow:none;padding:0;font-size:12px;line-height:1.26;
+  }
+  #modal[data-screen="heroes"] {max-height:100%;overflow:auto}
+  #modal .location {position:relative;inset:auto;transform:none;width:max-content;margin:auto;padding:.3em 1.45em}
+  #modal[data-screen="heroes"] h2 {font-size:25px;margin:.3em 0 .45em}
+  #modal .window-head {padding-left:1.3em;gap:.85em}
+  .window-head.banded::before,.window-head.banded::after {display:none}
+  #modal .window-head h2 {font-size:2em}
+  #modal .window-head small {font-size:1.08em}
+  #modal .roster {gap:10px}
+  .roster article {padding:.4em .5em .55em}
+  .roster h3 {font-size:21px}
+  .roster [data-hero] {font-size:14px}
+  .ability-info {position:static}
+  #modal .ability-info p {top:0;bottom:auto;font-size:12px}
+  .mission h3 {font-size:1.35em}
+  [data-map]>.i {margin:0 1.55em}
+  [data-graphics].mission {padding:.35em .62em .35em .35em;gap:.65em}
+  [data-graphics] .landscape {align-self:stretch;width:32%;min-height:44px;height:auto}
 }
 
 @media (max-width:519px), (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:960px) {
-  header {display:grid;grid-template-columns:1fr auto;row-gap:6px}
-  #chapter {padding:0 7px;gap:4px}
+  header {display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+  #chapter {padding:0 10px;gap:4px}
   #chapter h1 {font-size:clamp(13px,3.75vw,18px)}
-  #stats {grid-column:1/-1;grid-row:2;justify-self:center;height:40px}
-  .stat {padding:0 clamp(9px,3.5vw,25px)}
+  #stats {grid-column:1/-1;grid-row:2;justify-self:center;height:40px;width:min(calc(100% - 92px),354px);padding:0 9px}
+  .stat {gap:4px;padding:0 4px}
+  header #panorama,header #graphics,#hud.moved header :is(#graphics,#panorama) {top:auto;bottom:0}
+  header #panorama {left:0;right:auto}
   #paused,#toast {top:calc(var(--top) + var(--bar) + 54px)}
   #paused:not([hidden])+#toast {top:calc(var(--top) + var(--bar) + 98px)}
   #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);row-gap:8px}
@@ -130,35 +175,94 @@
     position:absolute;top:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
     display:flex;padding:7px 12px;
   }
-  #detail:not(.inspection) {width:100%}
 }
 @media (max-width:367px), (max-width:725px) and (orientation:landscape) {
   #chapter .i-crest,#speed .i,#start>.i,.ability span {display:none}
   #chapter h1 {font-size:13px}
   nav button,#speed {width:38px}
-  .stat {padding:0 8px}
-  #action {padding-left:0}
+  .stat {padding:0 5px;gap:2px}
+  .stat .i {width:17px;height:17px}
+  .stat strong {font-size:14px}
   #scouts {width:38px;padding:0}
+  .tower {--cap:7px;padding:0 7px}
 }
 @media (min-width:520px) and (max-width:619px) and (orientation:landscape) {
   #dock {grid-template-columns:1fr 138px 136px;gap:4px}
-  #chapter {padding:0 6px}
+  #chapter {padding:0 9px}
   #chapter h1 {font-size:12px}
+  #start,#start.running {font-size:13px;padding:0 2px}
   .stat {padding:0 5px}
   .stat em {display:none}
   #build {gap:3px}
   .tower h2 {font-size:11px}
   .portrait {width:34%}
   .tower .coins {gap:2px;font-size:12px}
-  .choose #heroes img {width:34%}
-}
-@media (max-width:720px) {
-  .roster article {grid-template-columns:76px 1fr;grid-template-rows:auto auto auto auto;align-items:center}
-  .bust {grid-row:1/3;height:76px;border:none}
-  .roster h3 {padding:6px}
-  .roster button {grid-column:2;grid-row:2;margin:0 8px 8px}
-  .ability-info {grid-column:1/-1}
 }
 @media (max-width:519px) and (max-height:600px) {
   #guide.intro {display:none}
+}
+@media (max-width:720px) {
+  #modal:is([data-screen="campaign"],[data-screen="graphics"],[data-screen="heroes"]) {padding:14px}
+  #modal .window-head {margin:-11px -11px 16px;gap:12px;padding:0 54px 0 16px}
+  #modal .window-head small {font-size:13px}
+  #modal .window-head h2 {font-size:24px}
+  #modal .window-head>.i {width:40px}
+  .window-head .i-tune {height:40px;padding:5px}
+  .window-head .i-crest {height:61px}
+  .mission {gap:.56em}
+  .mission h3 {font-size:16px}
+  [data-map] .landscape {height:74px;width:29%}
+  [data-map] div {font-size:13px}
+  [data-map] em {font-size:16px}
+  [data-map]>.i {margin:0 5px;width:24px;height:24px}
+  [data-map] .primary {width:34px;height:38px;min-height:0;padding:0;gap:0;font-size:0}
+  [data-map] .primary .i {width:21px;height:21px}
+  .weather {gap:6px;margin-top:12px;padding-top:10px}
+  .weather button {font-size:14px;gap:6px}
+  .weather strong {display:none}
+  #modal .ability-info button {font-size:14px;gap:5px}
+}
+@media (max-width:519px), (max-width:559px) and (orientation:portrait) {
+  #modal .roster {grid-template-columns:1fr}
+  .roster article {
+    display:grid;grid-template-columns:38% minmax(0,1fr);
+    grid-template-rows:1fr 1fr auto;column-gap:8px;
+  }
+  .bust {grid-row:1/3;justify-self:center;max-width:124px}
+  .roster h3 {grid-row:3;align-self:center;font-size:clamp(16px,4.7vw,21px);margin:0}
+  #modal .ability-info button {font-size:clamp(14px,4.25vw,17px)}
+  #modal .ability-info p {left:3px;right:3px;top:1px}
+  .roster [data-hero] {margin-top:5px;font-size:clamp(13px,4vw,16px)}
+  #modal .mission .hint {font-size:11.5px}
+  [data-graphics] .landscape {width:27%;min-height:58px}
+  #modal .mission h3 {font-size:clamp(14px,4vw,17px)}
+}
+@media (max-width:359px) {
+  .mission {gap:5px}
+  [data-map] .landscape {width:26%}
+  [data-map] div {font-size:12px}
+  #modal .window-head small {font-size:12px}
+  .weather button {gap:3px;font-size:13px}
+}
+@media (max-height:539px) and (min-width:520px) {
+  #modal:is([data-screen="graphics"],[data-screen="heroes"],[data-screen="campaign"]) {padding:10px 14px 12px;width:min(94vw,680px)}
+  #modal .window-head {min-height:42px;margin:-7px -11px 7px;padding-left:22px}
+  #modal .window-head small {display:none}
+  #modal .window-head h2 {font-size:24px}
+  .window-head .i-crest {width:31px;height:46px}
+  .window-head .i-tune {width:39px;height:39px;padding:5px}
+  #modal .location {display:none}
+  #modal[data-screen="heroes"] h2 {margin:0 0 .36em}
+  .bust {width:auto;height:clamp(58px,25vh,126px)}
+  .roster h3 {font-size:18px;margin:0 0 .15em}
+  .roster [data-hero] {margin-top:4px}
+  #modal .ability-info button,.roster [data-hero] {min-height:39px;font-size:clamp(12px,2.4vw,14px)}
+  [data-map] .landscape {height:clamp(48px,17vh,84px)}
+  [data-graphics].mission {padding:2px 8px 2px 2px;gap:.8em}
+  [data-graphics]+.mission {margin-top:5px}
+  [data-graphics] .landscape {width:23%;min-height:36px}
+  [data-graphics] div {display:flex;align-items:center;gap:.45em}
+  [data-graphics] h3 {min-width:7em;font-size:15px}
+  #modal .mission .hint {font-size:11.5px}
+  .weather {margin-top:8px;padding-top:7px}
 }

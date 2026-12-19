@@ -14,17 +14,17 @@ export function mount(portraits) {
     <div id="vignette"></div>
     <div id="labels"></div>
     <header>
-      ${button('panorama',t('Фоторежим · C','Photo mode · C'),'camera')}
-      <button id="graphics" title="${t('Настройки графики','Graphics settings')}" aria-label="${t('Настройки графики','Graphics settings')}" aria-describedby="fps" aria-haspopup="dialog">
+      ${button('panorama',t('Фоторежим · C','Photo mode · C'),'camera','class="plate"')}
+      <button id="graphics" class="plate" title="${t('Настройки графики','Graphics settings')}" aria-label="${t('Настройки графики','Graphics settings')}" aria-describedby="fps" aria-haspopup="dialog">
         ${i('tune')}<span id="fps">– FPS</span>
       </button>
-      <button class="plate" id="chapter" title="${t('Кампания и перезапуск карты', 'Campaign and restart')}">
-        ${i('crest')}<div><small id="year"></small><h1 id="name"></h1></div>${i('down')}
+      <button class="plate banded" id="chapter" aria-haspopup="dialog" title="${t('Кампания и перезапуск карты', 'Campaign and restart')}">
+        ${i('crest')}<div><small id="year"></small><h1 id="name"></h1></div>
       </button>
-      <div id="stats" class="plate">
+      <div id="stats" class="plate banded">
         ${stat('hp','heart',t('Аул', 'Village'))}${stat('gold','coin',t('Монеты', 'Coins'))}${stat('wave','flag',t('Волна', 'Wave'))}
       </div>
-      <nav class="plate">
+      <nav class="plate banded">
         ${button('pause',t('Пауза · P', 'Pause · P'),'pause')}
         <button id="speed" title="${t('Скорость боя · F', 'Battle speed · F')}">${i('double')}<b id="rate">1×</b></button>
         ${button('sound',t('Выключить звук · M', 'Mute · M'),'sound')}
@@ -44,21 +44,20 @@ export function mount(portraits) {
     <div id="build">
       <div id="guide" hidden></div>
       <aside class="plate" id="detail" hidden></aside>
-      ${kinds.map((kind,k)=>`<button class="tower plate ${kind}" id="${kind}" data-kind="${kind}">
+      ${kinds.map((kind,k)=>`<button class="tower plate banded ${kind}" id="${kind}" data-kind="${kind}" aria-keyshortcuts="${k+1}">
         <div class="portrait" aria-hidden="true"></div>
-        <div class="description"><h2>${towers[kind].name}</h2><span>${towers[kind].role}</span>${coins(towers[kind].price)}</div>
-        <kbd>${k+1}</kbd>
+        <div class="description"><h2>${towers[kind].name}</h2><span class="sr-only">${towers[kind].role}</span>${coins(towers[kind].price)}</div>
       </button>`).join('')}
     </div>
-    <section class="plate" id="party">
+    <section class="plate banded" id="party">
       ${button('findHero',t('Найти героя · G','Find hero · G'),'locate','aria-keyshortcuts="G"')}
-      <button id="heroes"></button>
+      <button id="heroes" aria-haspopup="dialog"></button>
       <button id="skill" class="ability"></button>
       <button id="aim" class="ability"></button>
     </section>
-    <section class="plate" id="action">
-      <button id="scouts" aria-label="${t('Разведка','Scouting')}" title="${t('Состав волны и советы · I', 'Wave details and tips · I')}"></button>
-      <button id="start" class="primary"></button>
+    <section id="action">
+      <button class="plate banded" id="scouts" aria-haspopup="dialog" aria-label="${t('Разведка','Scouting')}" title="${t('Состав волны и советы · I', 'Wave details and tips · I')}"></button>
+      <button id="start" class="primary banded" aria-keyshortcuts="Space"></button>
     </section>
     </div>
     <div id="veil" hidden><div id="modal" class="plate" role="dialog" aria-modal="true"></div></div>
@@ -70,8 +69,8 @@ export function mapTitle({map,index}) {
   $('year').textContent=t('Глава ', 'Chapter ')+map.numeral+'  ·  '+map.year+t(' год','')
   $('name').textContent=map.name
   $('labels').innerHTML=map.gates.map((gate,k)=>`
-    <div class="marker entrance" id="gate${k}">${i('swords')}${gate}</div>`).join('')+
-    `<div class="marker" id="aula">${i('shield')}${t('Аул','Village')}</div>`
+    <div class="marker plate banded" id="gate${k}">${i('swords')}${gate}</div>`).join('')+
+    `<div class="marker plate banded" id="aula">${i('tower')}${t('Аул','Village')}</div>`
   $('hud').classList.toggle('later',index>0)
 }
 
@@ -102,8 +101,9 @@ function write(id,html) {
 }
 
 const statLine=(lvl,next)=>{
-  const stat=(title,prop)=>`<span>${title} <b>${lvl[prop].toLocaleString(language)}</b>${next && next[prop]!==lvl[prop]?` → <b class="good">${next[prop].toLocaleString(language)}</b>`:''}</span>`
-  return `<div class="numbers">${stat(t('Урон', 'Damage'),'damage')}${stat(t('Дальность', 'Range'),'range')}${stat(t('Интервал, с', 'Delay, s'),'delay')}</div>`
+  const stat=(title,prop,icon)=>`<div>${i(icon)}${title}
+    <span><b>${lvl[prop].toLocaleString(language)}</b>${next && next[prop]!==lvl[prop]?` → <b class="good">${next[prop].toLocaleString(language)}</b>`:''}</span></div>`
+  return `<div class="comparison">${stat(t('Урон', 'Damage'),'damage','swords')}${stat(t('Дальность', 'Range'),'range','locate')}${stat(t('Интервал, с', 'Delay, s'),'delay','hourglass')}</div>`
 }
 function detail(b,s) {
   const tower=s.selected?.tower
@@ -132,14 +132,16 @@ function detail(b,s) {
   const visible=!!(tower || s.inspect && !s.selected) && !s.modal
   el.hidden=!visible
   el.classList.toggle('inspection',!tower)
-  $('guide').hidden=visible||b.state!=='ready' && !s.selected && !s.kind||s.modal!==null
+  $('guide').hidden=true
   if(!visible) {
     const placed=b.pads.some(p=>p.tower)
+    const opening=b.index===0 && b.wave===0 && !placed
+    if(s.modal || (!s.selected && !s.kind && (opening || b.state!=='ready'))) return
+    $('guide').hidden=false
     const site=placed?t('Нажмите + · Полоски показывают общий огонь','Click + · Stripes show shared range'):t('Нажмите на площадку с плюсом', 'Click a site marked with a plus')
     write('guide',key?i('mouse')+def.name+' · '+(b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Недостаточно монет', 'Not enough coins'):s.selected?t('Нажмите на карточку, чтобы построить', 'Click the card to build'):site):
       s.selected?`${i('mouse')}${t('Выберите башню для этой площадки', 'Choose a tower for this site')}`:b.wave===0?
       (placed?i('up')+t('Нажмите на башню для улучшения или начните волну', 'Click a tower to upgrade it or start the wave'):
-        b.index===0?`${i('shield')}${t('Защитите аул. Выберите башню и нажмите на', 'Defend the village. Choose a tower and click')} <b>+</b>`:
         i('eye')+(b.index===1?t('Прикройте слияние дорог. Оставьте резерв для брода.', 'Cover the junction. Save coins for the ford.'):t('Замедлите конницу на обходе. Пушку — к перевалу.', 'Slow cavalry on the shortcut. Use a cannon at the pass.'))):
       i('check')+t('Волна отбита. Получено ', 'Wave cleared! Earned ')+coins(b.map.bonus)+ (b.breaches?t(' · Прорывов ', ' · Breaches ')+b.breaches:t(' · Аул цел', ' · No breaches')))
     return
@@ -150,16 +152,16 @@ function detail(b,s) {
     const high=tower.level
     const price=def.upgrade
     const level=high?'II':'I'
-    body=`<h2>${def.name} <em>· ${t(level+' уровень','Level '+level)}</em></h2>
-      <p>${high?t('Максимальный уровень. ', 'Max level. '):''}${def.bonus}</p>
+    body=`<div class="tower-heading ${key}"><h2>${def.name} <em>· ${t(level+' уровень','Level '+level)}</em></h2>
+      <p>${high?t('Максимальный уровень. ', 'Max level. '):''}${def.bonus}</p></div>
       ${statLine(high?next:base,high?null:next)}
       <div class="row">
         ${high?`<span>${t('Побеждено', 'Defeated')} · <b id="defeated"></b></span>`:`<button class="primary small" id="upgrade" ${b.paused||price>b.gold?'disabled':''}>${i('up')} ${t('Улучшить', 'Upgrade')} ${coins(price)}</button>`}
-        <button class="minor" id="sell" ${b.paused?'disabled':''}>${t('Продать', 'Sell')} ${coins(b.refund(s.selected.id))}</button>
+        <button class="minor" id="sell" ${b.paused?'disabled':''}>${i('purse')}${t('Продать', 'Sell')} ${coins(b.refund(s.selected.id))}</button>
       </div>
       ${b.paused?`<p class="note">${t('Снимите паузу для изменений','Resume to make changes')}</p>`:!high && price>b.gold?'<p class="note">'+t('Не хватает монет · ','Coins needed · ')+(price-b.gold)+'</p>':''}`
   } else {
-    body=`<h2>${def.name} ${coins(def.price)}</h2>
+    body=`<h2>${def.name} ${coins(def.price)} <kbd>${kinds.indexOf(key)+1}</kbd></h2>
       <p>${def.info}</p>${statLine(base)}
       <div class="footnote">${b.paused?t('Снимите паузу для строительства', 'Resume to build'):b.gold<def.price?t('Не хватает монет · ', 'Coins needed · ')+(def.price-b.gold):
         s.kind===key?t('Нажмите на площадку с плюсом', 'Click a site marked with a plus'):t('Выберите башню и нажмите на площадку', 'Choose a tower and click a build site')}</div>`
@@ -175,12 +177,12 @@ function party(b,s) {
   el.classList.toggle('choose',choose)
   $('heroes').title=choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills')
   $('heroes').setAttribute('aria-label',def.name+' · '+$('heroes').title)
-  if(el.dataset.hero!==kind) {
-    el.dataset.hero=kind
+  if(el.dataset.character!==kind) {
+    el.dataset.character=kind
     el.style.setProperty('--cloth',def.cloth)
     el.style.setProperty('--mark',def.color)
-    $('heroes').innerHTML=`<img alt="" src="${s.portraits[kind]}">
-      <span><h2>${def.name}</h2><span>${t('Выбор героя','Choose a hero')}</span> ${i('down')}</span>`
+    $('heroes').innerHTML=`<span class="medallion" aria-hidden="true"></span>
+      <span class="hero-name"><h2>${def.name}</h2><span>${t('Выбор героя','Choose a hero')} ${i('down')}</span></span>`
     def.skills.forEach(({name,icon,info},j)=>{
       const btn=$(j?'aim':'skill')
       btn.title=name+' · '+info
@@ -216,7 +218,7 @@ export function stats(b,s){
   write('wave',(b.wave+1)+' <em>/ '+map.waves.length+'</em>')
   write('gold',String(b.gold))
   for(const key of kinds) {
-    $(key).classList.toggle('chosen',s.kind===key)
+    $(key).setAttribute('aria-pressed',String(s.kind===key))
     $(key).classList.toggle('poor',b.gold<towers[key].price)
   }
   $('paused').hidden=!b.paused||!!s.modal
@@ -232,7 +234,7 @@ export function stats(b,s){
   if(scouts.dataset.wave!==waveKey) {
     const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${i('swords')}<strong>${map.gates[j]}</strong>
       ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
-    scouts.innerHTML=`<div>${rows}</div>${i('info')}<span class="touch">${i('swords')}</span>`
+    scouts.innerHTML=`<div>${rows}</div><span class="touch">${i('swords')}</span>`
     scouts.dataset.wave=waveKey
   }
   const active=b.state==='active'
@@ -241,7 +243,7 @@ export function stats(b,s){
   if(active&&!b.paused) {
     const left=b.queue.length+b.enemies.filter(e=>e.hp>0).length
     write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${s.compact?t('Осталось','Left'):t('В бою · Осталось', 'In battle · Remaining')} ${left}`)
-  } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')} <kbd title="${t('Пробел', 'Space')}">${i('space')}</kbd>`)
+  } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')}`)
   party(b,s)
   detail(b,s)
 }
@@ -254,27 +256,28 @@ export function dialog(b,s,done,lowDetail,graphics) {
   let content
   if(s.modal==='heroes') {
     const choose=b.state==='ready' && b.wave===0
-    content=title(map.name,choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills'))+
-      `<p>${t('Нажмите на землю, чтобы переместить героя. Он сам атакует врагов поблизости.', 'Tap or click the ground to move your hero. Heroes attack nearby enemies automatically.')}</p>
+    content=`<div class="plate banded location">${map.name}</div>
+      <h2>${choose?t('Выбор героя','Choose a hero'):t('Герои и умения','Heroes and skills')}</h2>
       <div class="roster">${heroKinds.map((kind,k)=>{
         const def=heroes[kind], selected=kind===b.hero.kind, locked=k>done
         const label=locked ? i('lock')+t('После главы ','After chapter ')+maps[k-1].numeral
           : selected ? i('check')+t('В отряде','In your party') : choose ? t('Выбрать','Choose') : t('До первой волны','Before wave one')
-        return `<article style="--cloth:${def.cloth};--mark:${def.color}" class="${selected?'current':''}">
-          <div class="bust"><img alt="" src="${s.portraits[kind]}"></div>
+        return `<article data-character="${kind}" class="${selected?'current':''}">
+          <div class="bust" aria-hidden="true"></div>
           <h3>${def.name}</h3>
           ${def.skills.map(({icon,name,info},j)=>`<div class="ability-info">
-            <b>${i(icon)}${name}</b><kbd>${j?'E':'Q'}</kbd><p>${info}</p></div>`).join('')}
+            <button aria-describedby="${kind}-${j}"><kbd>${j?'E':'Q'}</kbd>${i(icon)}${name}</button>
+            <p role="tooltip" id="${kind}-${j}">${info}</p></div>`).join('')}
           <button data-hero="${kind}" class="${locked||selected||!choose?'minor':'primary small'}" ${locked||selected||!choose?'disabled':''}>${label}</button>
         </article>`
       }).join('')}</div>`
   }
   if(s.modal==='campaign'){
-    content=title(t('Горная Чечня · XIX век', 'Chechen mountains · 19th century'),t('Кампания', 'Campaign'))+
-      `<p>${t('Вымышленная история обороны трёх аулов от отрядов Российской империи.', 'A fictional campaign defending three mountain villages from the forces of the Russian Empire.')}</p>`+
-      maps.map((m,j)=>`<button data-map="${j}" ${done<j?'disabled':''} class="mission">
-        <em>${m.numeral}</em><div><h3>${m.name}</h3><span>${m.year} ${t('год · Волн', '· Waves')} ${m.waves.length}</span></div>
-        ${j===b.index?`<strong>${t('Заново','Restart')}</strong>`:''}${i(done<j?'lock':j===b.index?'redo':done>j?'check':'start')}
+    content=`<div class="window-head banded">${i('crest')}<div>${title(t('Горная Чечня · XIX век', 'Chechen mountains · 19th century'),t('Кампания', 'Campaign'))}</div></div>`+
+      maps.map((m,j)=>`<button data-map="${j}" ${done<j?'disabled':''} ${j===b.index?'aria-current="true"':''} class="mission">
+        <span class="landscape"></span><em>${m.numeral}</em>
+        <div><h3>${m.name}</h3>${m.year}${t(' год','')} · ${m.waves.length} ${t('волн','waves')}</div>
+        ${j===b.index?`<strong class="primary">${i('redo')}${t('Заново','Restart')}</strong>`:i(done<j?'lock':done>j?'check':'start')}
       </button>`).join('')
   }
   if(s.modal==='confirm') {
@@ -292,28 +295,30 @@ export function dialog(b,s,done,lowDetail,graphics) {
       action('switch',t('Начать без башен · ','Start without towers · ')+coins(map.coins),'minor')
   }
   if(s.modal==='graphics') {
-    const option=(value,selected,icon,name,hint)=>`<button class="mission" data-graphics="${value}" aria-pressed="${selected}">
-      ${i(icon)}<div><h3>${name}</h3><span>${hint}</span></div>${selected?i('check'):''}</button>`
-    content=title(t('Настройки','Settings'),t('Графика','Graphics'))
+    const option=(value,selected,name,hint)=>`<button class="mission" data-graphics="${value}" aria-label="${name}" aria-pressed="${selected}" aria-describedby="hint-${value}">
+      <span class="landscape"></span><div><h3>${name}</h3><span class="hint" id="hint-${value}">${hint}</span></div>
+      <span class="ring">${selected?i('check'):''}</span></button>`
+    content=`<div class="window-head banded">${i('tune')}<div>${title(t('Настройки','Settings'),t('Графика','Graphics'))}</div></div>`
     if(b.index<2 && !graphics.unavailable){
       const modes=['auto','gouache','etching','light']
       const selected=graphics.classic?'classic':lowDetail?'light':modes[graphics.look]||'auto'
       const styles=looks()
       styles[0]=['sketch',t('Авто · Кино','Auto · Cinema'),t('Мягкий свет и чёткие детали. Игра подбирает разрешение под экран.','Soft light and crisp details. Resolution matches your display.')]
-      content+=styles.map(([icon,name,hint],j)=>option(modes[j],modes[j]===selected,icon,name,hint)).join('')+
-        option('classic',selected==='classic','home',t('Классика','Classic'),t('Прежний вид карты без пролётов камеры и фоторежима.','The original map without camera flights or photo mode.'))
+      content+=styles.map(([,name,hint],j)=>option(modes[j],modes[j]===selected,name,hint)).join('')+
+        option('classic',selected==='classic',t('Классика','Classic'),t('Прежний вид карты без пролётов камеры и фоторежима.','The original map without camera flights or photo mode.'))
       if(!graphics.classic) content+=`<div class="weather" role="group" aria-label="${t('Погода на карте','Map weather')}">
+        <strong>${t('Погода','Weather')}</strong>
         ${weatherNames().map(([icon,name],j)=>`<button data-climate="${j}" aria-pressed="${j===graphics.weather}">${i(icon)}${name}</button>`).join('')}
       </div>`
     } else {
       content+=
-        option('auto',!lowDetail,'sketch',t('Авто','Auto'),t('Игра подбирает чёткость под размер экрана.','Detail matches your screen size.'))+
-        option('light',lowDetail,'double',t('Лёгкая','Low'),t('Карта и тени менее чёткие. Помогает, если бой тормозит.','Reduce map and shadow detail if battles feel slow.'))
+        option('auto',!lowDetail,t('Авто','Auto'),t('Игра подбирает чёткость под размер экрана.','Detail matches your screen size.'))+
+        option('light',lowDetail,t('Лёгкая','Low'),t('Карта и тени менее чёткие. Помогает, если бой тормозит.','Reduce map and shadow detail if battles feel slow.'))
     }
   }
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
-      <p>${t('Защитите аул от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'Defend the village from the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
+      <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
       <p>${t('Выберите башню. Наведите мышь на плюс или задержите на нём палец. Подсветка покажет дальность, а полоски — где достанут сразу две башни. Нажмите на плюс для постройки, на башню — для улучшения или продажи.', 'Choose a tower. Hover over a plus or hold it to preview its range. Stripes show where two towers can fire. Select the plus to build or a tower to upgrade or sell it.')}</p>
       <p class="desktop">${t('До первой волны нажмите на портрет, чтобы выбрать героя. Нажмите на землю, чтобы он туда пошёл. Герой атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the portrait to choose a hero before the first wave. Click the ground to move. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
       <p class="touch">${t('До первой волны коснитесь портрета, чтобы выбрать героя. Коснитесь земли, чтобы переместить его. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the portrait before the first wave to choose a hero. Tap the ground to move. In battle, tap the first skill or drag the second to its target.')}</p>
@@ -355,14 +360,16 @@ export function dialog(b,s,done,lowDetail,graphics) {
   }
   const modal=$('modal')
   $('veil').hidden=!s.modal
+  modal.dataset.screen=s.modal||''
   modal.innerHTML=(s.modal && s.modal!=='end' ? cancel : '')+(content||'')
   modal.scrollTop=0
   if(s.modal==='ideas') {
     modal.setAttribute('aria-labelledby','idea-heading')
     showIdeas(modal)
-  } else if(s.modal==='graphics') {
-    modal.querySelector('h2').id='graphics-heading'
-    modal.setAttribute('aria-labelledby','graphics-heading')
-    modal.querySelector('[aria-pressed="true"]').focus()
+  } else if(s.modal) {
+    modal.querySelector('h2').id='dialog-heading'
+    modal.setAttribute('aria-labelledby','dialog-heading')
+    const first=modal.querySelector('[aria-pressed="true"],[aria-current="true"]')||modal.querySelector('button')
+    first.focus({preventScroll:true})
   } else modal.removeAttribute('aria-labelledby')
 }
