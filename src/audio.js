@@ -418,13 +418,16 @@ export class GameAudio {
     }
     const group = slow ? this.replay : this
     const now = this.ctx.currentTime
-    // Merge crowded volleys on each side, keeping the hero and upgrade follow-ups.
-    const key = weapons[name] ? name + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right') : name
+    // Merge volleys on each side, keeping hero and upgrade follow-ups.
+    // In a replay, a distant hoofbeat mustn't silence a close one.
+    const hooves = slow && name.startsWith('hoof-')
+    const key = weapons[name] ? name + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right')
+      : hooves && gain >= .42 ? name + 'Near' : name
     const last = group.last[key]
     const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
     if (last && !followUp && now - last.at < (combat[name] || .04)) return
     group.last[key] = {at:now, tower:shot?.tower, time:shot?.time}
-    let level = 1
+    let level = hooves ? 1 + gain : 1
     if (weapons[name]) {
       // Leave room for signals and footsteps without ducking the entire mix.
       const recent = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .16) : 0
@@ -433,7 +436,10 @@ export class GameAudio {
       level = 1 / Math.sqrt(1 + recent)
     }
     const bus = slow ? group.field : weapons[name] ? this.weapons : combat[name] ? this.field : this.mix
-    const out = this.pan(bus, pan * .78)
+    // Distant reports spread across the valley. Keep the full
+    // stereo separation for nearby sounds and the live battlefield.
+    const width = slow ? .52 + .26 * gain : .78
+    const out = this.pan(bus, pan * width)
     const pitch = random(.91, 1.09) * (slow ? .74 : 1)
     const stretch = slow ? 1.4 : 1
     const strike = (type, hz, end, volume, duration, delay = 0, attack) =>

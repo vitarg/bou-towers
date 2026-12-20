@@ -173,6 +173,36 @@ test('Разные покрытия на мостах звучат отдель�
   assert.equal(strokes.length,0)
 })
 
+test('В повторе дальний топот не заглушает копыта рядом с камерой',()=>{
+  const sound=new GameAudio()
+  sound.ctx={currentTime:3}
+  sound.gain=()=>({gain:{setTargetAtTime(){}}})
+  sound.echoes=()=>({})
+  const beats=[]
+  sound.pan=(_,side)=>{
+    const beat={side,peak:0}
+    beats.push(beat)
+    return beat
+  }
+  sound.layer=(beat,_,type,hz,end,level)=>{beat.peak=Math.max(beat.peak,level)}
+  const hoof={type:'hoof',surface:'earth'}
+  sound.action(hoof,-1,null,.2)
+  sound.ctx.currentTime+=.01
+  sound.action(hoof,-1,null,.2)
+  sound.action(hoof,1,null,1)
+  sound.action(hoof,1,null,1)
+  assert.equal(beats.length,2)
+  const [far,near]=beats
+  assert.ok(far.side<0&&-far.side<near.side)
+  assert.ok(far.peak>0&&near.peak>far.peak)
+  sound.stopReplay()
+  sound.action(hoof,1)
+  sound.action(hoof,-1)
+  assert.equal(beats.length,3)
+  assert.equal(beats[2].side,near.side)
+  assert.ok(beats[2].peak<near.peak)
+})
+
 test('У водопада шум нарастает, при выходе из ущелья шум и гром затихают',()=>{
   const sound=new GameAudio()
   sound.ctx={currentTime:0}
