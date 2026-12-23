@@ -8,7 +8,7 @@ function anchor(title) {
 }
 
 export const topics = Object.freeze([
-  'animation', 'enemies', 'heroes', 'locations', 'mechanics', 'tools', 'towers', 'world',
+  'animation', 'enemies', 'heroes', 'locations', 'mechanics', 'prompts', 'tools', 'towers', 'world',
 ])
 const files = new Map(topics.map(topic => [topic, `docs/ideas/${topic}.md`]))
 files.set('bugs', 'BUGS.md')
