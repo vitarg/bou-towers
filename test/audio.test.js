@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { GameAudio } from '../src/audio.js'
 import { stormAge } from '../src/passes/weather.js'
@@ -8,8 +9,8 @@ test('Быстрый выстрел после улучшения слышен �
     const audio = new GameAudio()
     audio.ctx = {currentTime:1}
     let sounds = 0
-    audio.pan = () => sounds++
-    audio.layer = () => {}
+    audio.pan = () => ({})
+    audio.sample = clip => { if (clip === name) sounds++ }
     const tower = {}
     const first = {tower,time:1}, second = {tower,time:1.04}
     audio.play(name,0,first)
@@ -35,6 +36,7 @@ test('Залп слышен с двух сторон и не заглушает 
     return voice
   }
   sound.layer = (voice,_,type,hz,end,volume)=>voice.layers.push(volume)
+  sound.sample = (_,voice,volume)=>voice.layers.push(volume)
   sound.play('rifle',-.7)
   sound.play('rifle',-.6)
   sound.play('rifle',.7)
@@ -53,25 +55,98 @@ test('Залп слышен с двух сторон и не заглушает 
   assert.equal(voices.length,6)
 })
 
-test('Шорох стрелы идёт от лука к цели и заканчивается к попаданию на обеих скоростях',()=>{
-  for (const speed of [1,2]) {
-    const sound = new GameAudio()
-    sound.ctx = {currentTime:3}
-    const path=[], layers=[]
-    sound.pan = ()=>({pan:{
+// Exercise the real offsets and playback rates, including rescheduled replays.
+function arsenal() {
+  const sound = new GameAudio()
+  const heard = []
+  sound.ctx = {currentTime:3, createBufferSource:()=>({
+    playbackRate:{},
+    connect(node){this.out=node},
+    start(t,offset,length){heard.push({name:this.buffer.name,t,offset,length,rate:this.playbackRate.value,out:this.out})},
+  })}
+  sound.gain = (channel,level)=>({channel,level,gain:{setTargetAtTime(value){this.value=value}}})
+  sound.master=sound.gain()
+  sound.battle=sound.gain()
+  sound.nature=sound.gain()
+  sound.pan = (bus,side)=>{
+    const path=[]
+    return {bus,side,path,pan:{
       setValueAtTime:(x,t)=>path.push({x,t}),
       linearRampToValueAtTime:(x,t)=>path.push({x,t}),
-    }})
-    sound.layer = (_,t,type,hz,end,volume,duration,attack=.003)=>layers.push({t,type,duration,attack})
-    const shot = {flight:.23,target:{x:9},tower:{kind:'archer'}}
-    sound.play('archer',-.6,shot,speed)
-    const arrival = sound.ctx.currentTime+shot.flight/speed
-    assert.ok(path[0].x<0 && path[1].x>0)
-    assert.equal(path[1].t,arrival)
-    const flight = layers.at(-1)
-    assert.equal(flight.type,'bandpass')
-    assert.ok(flight.attack<flight.duration && Math.abs(flight.t+flight.duration-arrival)<1e-6)
+    }}
   }
+  sound.echoes = out=>out
+  for (const name of ['archer','flight','arrow','rifle','pistol','impact','cannon','shell','blast']) {
+    const wav=readFileSync(new URL('../art/audio/'+name+'.wav',import.meta.url))
+    const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28)
+    sound.samples[name]={buffer:{name,duration},take:-1}
+  }
+  return {sound,heard}
+}
+
+test('Оружие играет по одному варианту за раз, без двух одинаковых подряд',()=>{
+  const {sound,heard}=arsenal()
+  for (const [name,clip] of Object.entries(sound.samples)) {
+    const length=clip.buffer.duration/3
+    assert.ok(length>.1 && length<.8)
+    let previous
+    for(let i=0;i<8;i++){
+      sound.sample(name,{},1,1)
+      const {offset,length:played}=heard.at(-1)
+      assert.notEqual(offset,previous)
+      assert.ok([0,length,2*length].includes(offset))
+      assert.equal(played,length)
+      previous=offset
+    }
+  }
+})
+
+test('Стрела и ядро летят к цели до момента удара, звук выстрела остаётся у башни',()=>{
+  for (const [kind,pass,flight] of [['archer','flight',.23],['cannon','shell',.34]]) {
+    for (const speed of [1,2,.25]) {
+      const {sound,heard}=arsenal()
+      const shot={flight,target:{x:9},tower:{kind}}
+      const replay=speed===.25
+      sound.paused=replay
+      if(replay) sound.action({type:'fire',kind},-.6,shot,.8)
+      else sound.play(kind,-.6,shot,speed)
+      assert.deepEqual(heard.map(h=>h.name),[kind,pass])
+      const [launch,projectile]=heard
+      const arrival=sound.ctx.currentTime+flight/speed
+      const {path}=projectile.out.channel
+      assert.equal(launch.out.channel.path.length,0)
+      assert.ok(path[0].x<0 && (replay ? path[1].x===0 : path[1].x>0))
+      assert.equal(path[1].t,arrival)
+      assert.ok(Math.abs(projectile.t+projectile.length/projectile.rate-arrival)<1e-6)
+    }
+  }
+})
+
+test('Попадания стрелы и пули различаются, у героев своё оружие, а перемотка гасит повтор',()=>{
+  const {sound,heard}=arsenal()
+  sound.action({type:'impact'},.4,{tower:{kind:'archer'}})
+  sound.action({type:'impact'},.4,{tower:{kind:'rifle'}})
+  sound.play('rifle',-.2,{origin:{kind:'zelimkhan'}})
+  sound.play('pistol',-.2,{origin:{kind:'idris'}})
+  assert.deepEqual(heard.map(h=>h.name),['arrow','impact','rifle','pistol'])
+  sound.paused=true
+  const cue={type:'fire',kind:'hero',weapon:'pistol',sound:{origin:{kind:'zelimkhan'}}}
+  sound.action(cue,-.5)
+  assert.equal(heard.length,4)
+  sound.action(cue,-.5,null,.32)
+  const far=heard.at(-1)
+  assert.equal(far.out.channel.bus,sound.replay.out)
+  assert.ok(far.rate<.8)
+  sound.stopReplay()
+  sound.action(cue,-.5,null,1)
+  assert.equal(far.out.channel.bus.gain.value,0)
+  assert.notEqual(heard.at(-1).out.channel.bus,far.out.channel.bus)
+  assert.ok(heard.at(-1).out.level>far.out.level)
+  sound.setMuted(true)
+  assert.equal(sound.master.gain.value,0)
+  assert.equal(sound.replay,null)
+  sound.action(cue,0,null,1)
+  assert.equal(heard.length,6)
 })
 
 test('Слышно, на каком берегу река, и смена ракурса не создаёт лишних переходов',()=>{

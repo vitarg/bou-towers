@@ -1,12 +1,21 @@
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
-const weapons = { rifle: .055, pistol: .06, cannon: .09, archer: .065, impact: .085, blast: .09 }
+// A cannon adds more pressure to a volley but should stay clear over smaller shots.
+const weapons = {
+  rifle:  {interval:.055, pressure:.64, sensitivity:.87},
+  pistol: {interval:.06,  pressure:.55, sensitivity:.8},
+  cannon: {interval:.09,  pressure:1,   sensitivity:.19},
+  archer: {interval:.065, pressure:.43, sensitivity:.32},
+  impact: {interval:.085, pressure:.12, sensitivity:1.15},
+  blast:  {interval:.09,  pressure:.67, sensitivity:.41},
+}
 const combat = {
-  ...weapons, shield: .076, land: .073, skitter: .078, leak: .24,
+  shield: .076, land: .073, skitter: .078, leak: .24,
   'hoof-stone': .042, 'hoof-wood': .042, 'hoof-earth': .087,
 }
 
 export class GameAudio {
   constructor() {
+    this.samples = {}
     this.muted = this.paused = false
     this.last = {}
     this.weather = 0
@@ -20,6 +29,10 @@ export class GameAudio {
       if (!this.ctx) {
         this.ctx = new AudioContext()
         this.setup()
+        const files = import.meta.glob('../art/audio/*.wav', {query:'?url&inline', import:'default', eager:true})
+        for (const [path, url] of Object.entries(files)) {
+          this.loadSample(path, url).catch(error => console.warn('Не удалось загрузить звук', path, error))
+        }
       }
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
     } catch {
@@ -69,26 +82,24 @@ export class GameAudio {
     this.currents.push({ source, swell, next: 0 })
   }
 
-  // Scatter reports across the slopes instead of repeating the dry attack.
-  // All weapons share one short stereo impulse response.
-  weaponEcho() {
-    const c = this.ctx
-    const impulse = c.createBuffer(2, Math.ceil(c.sampleRate * .74), c.sampleRate)
-    const scale = Math.sqrt(48000 / c.sampleRate)
-    for (let side = 0; side < 2; side++) {
-      const samples = impulse.getChannelData(side)
-      const start = Math.round(c.sampleRate * (.047 + side * .017))
-      for (let i = start; i < samples.length; i++) {
-        const t = (i - start) / c.sampleRate
-        const wall = Math.exp(-36 * Math.abs(t - .105 - side * .048))
-        samples[i] = random(-1, 1) * scale * (.012 + wall * .017) * Math.exp(-7 * t)
-      }
-    }
-    const echo = c.createConvolver()
-    echo.normalize = false
-    echo.buffer = impulse
-    this.weapons.connect(echo)
-    echo.connect(this.filter(this.battle, 'lowpass', 2160, 0))
+  async loadSample(path, url) {
+    const name = path.slice(path.lastIndexOf('/') + 1, -4)
+    const response = await fetch(url)
+    const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer())
+    this.samples[name] = {buffer, take: -1}
+  }
+
+  // Each WAV contains three equal-length takes with a short, built-in room decay.
+  sample(name, out, level, pitch, flight) {
+    const clip = this.samples[name]
+    if (!clip) return
+    const source = this.ctx.createBufferSource()
+    source.buffer = clip.buffer
+    const length = clip.buffer.duration / 3
+    clip.take = clip.take < 0 ? 0 : (clip.take + 1 + Math.floor(Math.random() * 2)) % 3
+    source.playbackRate.value = flight ? length / flight : pitch
+    source.connect(this.gain(out, level))
+    source.start(this.ctx.currentTime, clip.take * length, length)
   }
 
   echoes(out) {
@@ -146,8 +157,7 @@ export class GameAudio {
     this.nextDrop = this.nextRipple = this.nextSpray = 0
     this.nextBird = c.currentTime + 1.5
     this.nextGust = this.nextBoot = this.nextHoof = 0
-    this.weapons = this.gain(this.battle, 1)
-    this.weaponEcho()
+    this.weapons = this.gain(this.battle, .8)
     this.update()
   }
 
@@ -411,7 +421,9 @@ export class GameAudio {
 
   play(name, pan = 0, shot, speed = 1, surface, gain) {
     const slow = gain !== undefined
-    if (!this.ctx || this.muted || (!slow && this.paused && combat[name])) return
+    const weapon = weapons[name]
+    const interval = weapon?.interval ?? combat[name]
+    if (!this.ctx || this.muted || (!slow && this.paused && interval)) return
     if (slow && !this.replay) {
       const out = this.gain(this.mix, .82)
       this.replay = {out, field:this.echoes(out), last:{}}
@@ -421,25 +433,41 @@ export class GameAudio {
     // Merge volleys on each side, keeping hero and upgrade follow-ups.
     // In a replay, a distant hoofbeat mustn't silence a close one.
     const hooves = slow && name.startsWith('hoof-')
-    const key = weapons[name] ? name + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right')
+    const clip = name === 'impact' && shot?.tower?.kind === 'archer' ? 'arrow' : name
+    const key = weapon ? clip + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right')
       : hooves && gain >= .42 ? name + 'Near' : name
     const last = group.last[key]
     const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
-    if (last && !followUp && now - last.at < (combat[name] || .04)) return
+    if (last && !followUp && now - last.at < (interval ?? .04)) return
     group.last[key] = {at:now, tower:shot?.tower, time:shot?.time}
     let level = hooves ? 1 + gain : 1
-    if (weapons[name]) {
-      // Leave room for signals and footsteps without ducking the entire mix.
-      const recent = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .16) : 0
-      group.pressure = recent + (name === 'impact' ? .12 : name === 'archer' ? .32 : 1)
-      group.lastShot = now
-      level = 1 / Math.sqrt(1 + recent)
-    }
-    const bus = slow ? group.field : weapons[name] ? this.weapons : combat[name] ? this.field : this.mix
-    // Distant reports spread across the valley. Keep the full
-    // stereo separation for nearby sounds and the live battlefield.
-    const width = slow ? .52 + .26 * gain : .78
+    const bus = slow ? group.field : weapon ? this.weapons : combat[name] ? this.field : this.mix
+    // The clips already contain stereo reflections. Keep the centre clear when
+    // an entire wave approaches along one side of the map.
+    const width = slow ? .52 + .26 * gain : weapon ? .48 : .78
     const out = this.pan(bus, pan * width)
+    if (weapon) {
+      // Leave room for signals and footsteps without ducking the entire mix.
+      const recent = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .132) : 0
+      group.pressure = recent + weapon.pressure
+      group.lastShot = now
+      level = 1 / Math.sqrt(1 + recent * weapon.sensitivity)
+      if (shot?.origin) level *= name === 'impact' ? .44 : .91
+      const volume = level * (gain ?? 1)
+      this.sample(clip, out, volume, random(.966, 1.035) * (slow ? .74 : 1))
+      if (name === 'archer' || name === 'cannon') {
+        // Keep the bow or barrel at the tower. Only the projectile moves.
+        const arrow = name === 'archer'
+        const flight = (shot?.flight ?? (arrow ? .23 : .34)) / speed
+        const pass = this.pan(bus, pan * width)
+        if (shot?.target) {
+          pass.pan.setValueAtTime(pan * width, now)
+          pass.pan.linearRampToValueAtTime(slow ? 0 : shot.target.x / 21 * width, now + flight)
+        }
+        this.sample(arrow ? 'flight' : 'shell', pass, volume, 1, flight)
+      }
+      if (name !== 'blast' || !surface) return
+    }
     const pitch = random(.91, 1.09) * (slow ? .74 : 1)
     const stretch = slow ? 1.4 : 1
     const strike = (type, hz, end, volume, duration, delay = 0, attack) =>
@@ -478,70 +506,14 @@ export class GameAudio {
         strike('lowpass', 548, 136, .33, .149)
         strike('bandpass', 955, 418, .138, .128, .008)
         break
-      case 'rifle':
-      case 'pistol': {
-        const short = name === 'pistol'
-        strike('bandpass', short ? 3420 : 2730, 980, .68, .15, 0, .001)
-        strike('lowpass', short ? 1920 : 1430, 280, 1.2, short ? .32 : .57, .002)
-        strike('sine', short ? 234 : 162, 85, short ? .15 : .24, .26, .004)
-        strike('bandpass', 970, 230, short ? .29 : .56, short ? .44 : .89, random(.023,.043), .012)
+      case 'blast': {
+        // A few small fragments land on the actual road or bridge.
+        const hz = surface === 'stone' ? 3450 : surface === 'wood' ? 1690 : 755
+        for (const dt of [.116, .188, .31]) {
+          strike('bandpass', hz * random(.8, 1.28), 370, .14 - dt * .3, .114, dt + random(0, .025))
+        }
         break
       }
-      case 'cannon':
-        strike('bandpass', 2110, 530, .82, .23, 0, .002)
-        strike('lowpass', 1350, 130, 1.56, .87, .004, .011)
-        strike('sine', 112, 37, .54, .83, .006, .008)
-        strike('bandpass', 375, 104, 1.14, 1.62, .027, .023)
-        strike('lowpass', 317, 82, 1.25, 2.01, random(.076,.124), .042)
-        break
-      case 'blast':
-        // A more distant burst of earth, then scattered small impacts.
-        strike('lowpass', 1060, 125, 1.27, 1.15, 0, .014)
-        strike('bandpass', 317, 92, 1.08, 1.84, .021, .034)
-        strike('sine', 81, 42, .26, .73, .018, .017)
-        strike('lowpass', 231, 66, .87, 2.32, random(.09,.17), .081)
-        if (surface) {
-          if (surface === 'wood') {
-            strike('bandpass', 4190, 715, .82, .33, .054)
-            strike('lowpass', 2640, 650, .65, .16, .089)
-            strike('triangle', 531, 127, .104, .168, .202)
-          }
-          if (surface === 'earth') strike('bandpass', 1840, 360, .26, .71, .124, .143)
-          const stone = surface === 'stone'
-          const hz = stone ? 3870 : surface === 'wood' ? 1690 : 755
-          // Unequal intervals and progressively lighter fragments.
-          for (const dt of (stone ? [.194, .285, .372, .44, .6] : [.143, .224, .269, .437, .538])) {
-            strike('bandpass', hz*random(.72, 1.46), 370, .38 - dt*.4, .154, dt + random(0, .028))
-          }
-        } else {
-          for (let i = 0; i < 3; i++) {
-            strike('bandpass', random(720, 1870), 360, random(.09, .21), random(.12,.32), random(.048,.29))
-          }
-        }
-        break
-      case 'archer': {
-        // The string stays at the bow. The hiss follows the arrow to its target.
-        const flight = (shot?.flight ?? .23) / speed
-        strike('bandpass', 2760, 860, .28, .09, 0, .001)
-        strike('triangle', 305, 146, .19, .31)
-        strike('lowpass', 1090, 430, .42, .17, .003)
-        if (shot?.target) {
-          out.pan.setValueAtTime(pan * .78, now + .028)
-          out.pan.linearRampToValueAtTime(slow ? 0 : shot.target.x / 21 * .78, now + flight)
-        }
-        strike('bandpass', 2940, 810, random(.13,.21), flight/stretch - .025, .025, flight * .43)
-        break
-      }
-      case 'impact':
-        if (shot?.tower?.kind === 'archer') {
-          strike('bandpass', 1480, 530, .22, .095)
-          strike('triangle', 218, 112, .09, .142, .002)
-          strike('lowpass', 690, 250, .45, .24, .006)
-        } else {
-          strike('bandpass', 1870, 470, .24, .128)
-          strike('lowpass', 870, 214, .54, .28, .005)
-        }
-        break
       case 'dash':
       case 'trail':
         for (const dt of [0,.08,.15,.21]) strike('lowpass', 530, 115, .31, .17, dt)
