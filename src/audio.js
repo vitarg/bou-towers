@@ -13,6 +13,8 @@ const combat = {
   'hoof-stone': .042, 'hoof-wood': .042, 'hoof-earth': .087,
 }
 
+const classicRiver = {level: .11, pan: -.16, hz: 5100}
+
 export class GameAudio {
   constructor() {
     this.samples = {}
@@ -29,7 +31,7 @@ export class GameAudio {
       if (!this.ctx) {
         this.ctx = new AudioContext()
         this.setup()
-        const files = import.meta.glob('../art/audio/*.wav', {query:'?url&inline', import:'default', eager:true})
+        const files = import.meta.glob('../art/audio/*.{wav,mp3}', {query:'?url&inline', import:'default', eager:true})
         for (const [path, url] of Object.entries(files)) {
           this.loadSample(path, url).catch(error => console.warn('Не удалось загрузить звук', path, error))
         }
@@ -73,23 +75,35 @@ export class GameAudio {
     return src
   }
 
-  // Let each current swell and drift through the noise at its own speed.
-  // Keep the camera's distance and direction on the downstream nodes.
-  current(out) {
-    const swell = this.gain(out, .72)
-    const source = this.noise(swell)
-    source.start(0, random(0, 4))
-    this.currents.push({ source, swell, next: 0 })
+  // The MP3 loops last whole seconds, plus a quarter second of matching
+  // water at either end. Skip the edges to avoid decoder padding.
+  current(out, buffer) {
+    const swell = this.gain(out, 0)
+    const source = this.ctx.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    source.loopStart = .25
+    source.loopEnd = .25 + Math.floor(buffer.duration)
+    source.connect(swell)
+    source.start(0, random(source.loopStart, source.loopEnd))
+    const now = this.ctx.currentTime
+    swell.gain.setTargetAtTime(1, now, .18)
+    this.currents.push({source, swell, next: now + random(2, 4)})
   }
 
   async loadSample(path, url) {
     const name = path.slice(path.lastIndexOf('/') + 1, -4)
     const response = await fetch(url)
     const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer())
-    this.samples[name] = {buffer, take: -1}
+    if (name === 'river') this.current(this.riverTone, buffer)
+    else if (name === 'waterfall') {
+      // The camera can enter the pass before or after decoding completes.
+      this.fallBuffer = buffer
+      if (this.fallTone) this.current(this.fallTone, buffer)
+    } else this.samples[name] = {buffer, take: -1}
   }
 
-  // Each WAV contains three equal-length takes with a short, built-in room decay.
+  // Each WAV contains three equal-length takes.
   sample(name, out, level, pitch, flight) {
     const clip = this.samples[name]
     if (!clip) return
@@ -133,28 +147,22 @@ export class GameAudio {
     for (let i = 0; i < samples.length; i++) samples[i] = random(-1, 1)
 
     this.wind = this.gain(this.nature, .07)
-    this.stream = this.gain(this.nature, .025)
+    this.stream = this.gain(this.nature, classicRiver.level)
+    this.bankPan = this.pan(this.stream, classicRiver.pan)
+    this.riverTone = this.filter(this.bankPan, 'lowpass', classicRiver.hz, 0)
     this.rain = this.gain(this.nature, 0)
     // Soften the steady hiss behind the river, leaving individual drops clear.
     const breeze = this.filter(this.wind, 'lowpass', 1150, 0)
     const drizzle = this.filter(this.gain(this.rain, .58), 'lowpass', 3200, 0)
-    this.banks = []
-    this.levels = []
-    this.water = []
     for (const side of [-.65, .65]) {
       const air = this.filter(this.pan(breeze, side), 'bandpass', random(230, 380), .68)
-      const bank = this.pan(this.stream, side)
-      this.banks.push(bank)
-      const water = this.filter(this.filter(bank, 'lowpass', 1350, 0), 'bandpass', random(460, 720), .85)
       this.noise(air).start(0, random(0, 4))
-      this.water.push({node:water, hz:water.frequency.value})
-      const level = this.gain(water, side < 0 ? 1.28 : .72)
-      this.levels.push(level)
-      this.current(level)
       const patter = this.filter(this.pan(drizzle, side), 'bandpass', random(3500, 5300), .8)
       this.noise(patter).start(0, random(0, 4))
     }
-    this.nextDrop = this.nextRipple = this.nextSpray = 0
+    this.nextDrop = 0
+    this.nextRipple = c.currentTime + random(.65, 1.85)
+    this.nextSpray = c.currentTime + random(.65, 1.85)
     this.nextBird = c.currentTime + 1.5
     this.nextGust = this.nextBoot = this.nextHoof = 0
     this.weapons = this.gain(this.battle, .8)
@@ -192,12 +200,9 @@ export class GameAudio {
     this.weather = 0
     const now = this.ctx.currentTime
     this.rain.gain.setTargetAtTime(0, now, .2)
-    this.stream.gain.setTargetAtTime(.025, now, .15)
-    for (let i = 0; i < 2; i++) {
-      this.banks[i].pan.setTargetAtTime(i ? .65 : -.65, now, .15)
-      this.levels[i].gain.setTargetAtTime(i ? .72 : 1.28, now, .15)
-      this.water[i].node.frequency.setTargetAtTime(this.water[i].hz, now, .15)
-    }
+    this.stream.gain.setTargetAtTime(classicRiver.level, now, .15)
+    this.bankPan.pan.setTargetAtTime(classicRiver.pan, now, .15)
+    this.riverTone.frequency.setTargetAtTime(classicRiver.hz, now, .15)
   }
 
   // Start the low rush of the falls only when the pass first comes into
@@ -209,9 +214,8 @@ export class GameAudio {
     if (!this.falls) {
       this.falls = this.gain(this.nature, 0)
       this.plunge = this.pan(this.falls, 0)
-      const spray = this.filter(this.gain(this.plunge, .28), 'lowpass', 1700, 0)
-      this.current(this.filter(this.plunge, 'lowpass', 370, 0))
-      this.current(this.filter(spray, 'bandpass', 1050, .85))
+      this.fallTone = this.filter(this.plunge, 'lowpass', 1800, 0)
+      if (this.fallBuffer) this.current(this.fallTone, this.fallBuffer)
       this.storm = this.gain(this.nature, 0)
     }
     const now = this.ctx.currentTime
@@ -233,7 +237,8 @@ export class GameAudio {
     if (near === this.proximity && side === this.side) return
     this.proximity = near
     this.side = side
-    this.falls.gain.setTargetAtTime(near*.0028, now, .24)
+    this.falls.gain.setTargetAtTime(.46 * (near / 32) ** 3, now, .24)
+    this.fallTone.frequency.setTargetAtTime(1200 + near * 205, now, .28)
     this.plunge.pan.setTargetAtTime(side/20, now, .22)
   }
 
@@ -261,16 +266,11 @@ export class GameAudio {
     this.weather = weather
     const t = this.ctx.currentTime
     const snow = weather === 2
-    const volume = (.007 + .037 * (close / 32) ** 2) * (snow ? .59 : 1)
+    const volume = (.035 + .235 * (close / 32) ** 2) * (snow ? .59 : 1)
     this.stream.gain.setTargetAtTime(volume, t, .19)
+    this.riverTone.frequency.setTargetAtTime(1600 + 200 * close, t, .31)
+    this.bankPan.pan.setTargetAtTime(bank / 26, t, .24)
     this.rain.gain.setTargetAtTime(weather === 1 ? .022 : 0, t, .27)
-    for (let i = 0; i < 2; i++) {
-      this.levels[i].gain.setTargetAtTime(1, t, .19)
-      this.water[i].node.frequency.setTargetAtTime(280 + (i ? 9 : 18)*close, t, .31)
-      const centre = bank / 24
-      const spread = Math.min(1 - Math.abs(centre), .3 + .27 * close / 32)
-      this.banks[i].pan.setTargetAtTime(centre + (i ? spread : -spread), t, .24)
-    }
   }
 
   // One bed of embers shared by all the lookouts, with a much closer,
@@ -320,18 +320,6 @@ export class GameAudio {
     source.stop(t + duration)
   }
 
-  // A small crest breaks into a soft splash and a few short-lived bubbles.
-  splash(out, now, strength) {
-    this.layer(out, now, 'lowpass', random(950, 2100), random(380, 750),
-      strength * random(.13, .32), random(.41, .83), random(.043, .122))
-    const count = Math.floor(random(6, 16))
-    for (let i = 0; i < count; i++) {
-      const hz = 380 + Math.random() ** 2 * 1410
-      this.layer(out, now + random(0, .37), 'sine', hz, hz * random(1.12, 1.59),
-        strength * random(.13, .45), random(.032, .086))
-    }
-  }
-
   ambient() {
     if (this.paused || this.muted || this.ctx.state !== 'running') return
     const now = this.ctx.currentTime
@@ -351,18 +339,20 @@ export class GameAudio {
     }
     for (const flow of this.currents) {
       if (now < flow.next) continue
-      flow.swell.gain.setTargetAtTime(random(.36, 1.05), now, random(.12, .43))
-      flow.source.playbackRate.setTargetAtTime(random(.68, 1.04), now, .32)
-      flow.next = now + random(.27, 1.42)
+      flow.swell.gain.setTargetAtTime(random(.86, 1.08), now, .55)
+      flow.source.playbackRate.setTargetAtTime(random(.974, 1.025), now, .8)
+      flow.next = now + random(2, 4.9)
     }
     const near = this.close === undefined ? .65 : this.close / 32
     if (near > .2 && now >= this.nextRipple) {
-      this.splash(this.banks[Math.random() < .5 ? 0 : 1], now, near)
-      this.nextRipple = now + random(.37, .82) + Math.random() ** 3 * 1.4
+      const bank = this.pan(this.riverTone, random(-.42, .42))
+      this.sample('ripple', bank, near * random(.49, .76), random(.89, 1.1))
+      this.nextRipple = now + random(1.55, 3.8)
     }
     if (this.proximity > 16 && now >= this.nextSpray) {
-      this.splash(this.plunge, now, this.proximity / 64)
-      this.nextSpray = now + random(.54, 1.86)
+      const rocks = this.pan(this.fallTone, random(-.31, .31))
+      this.sample('spray', rocks, this.proximity / 32 * random(.46, .74), random(.9, 1.13))
+      this.nextSpray = now + random(1.45, 3.3)
     }
     if (this.weather === 1 && now >= this.nextDrop) {
       // Sparse, close drops stand out against the continuous distant rain.

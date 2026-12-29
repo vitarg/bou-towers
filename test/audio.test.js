@@ -55,6 +55,12 @@ test('Залп слышен с двух сторон и не заглушает 
   assert.equal(voices.length,6)
 })
 
+function takes(name) {
+  const wav=readFileSync(new URL('../art/audio/'+name+'.wav',import.meta.url))
+  const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28)
+  return {buffer:{name,duration},take:-1}
+}
+
 // Exercise the real offsets and playback rates, including rescheduled replays.
 function arsenal() {
   const sound = new GameAudio()
@@ -77,9 +83,7 @@ function arsenal() {
   }
   sound.echoes = out=>out
   for (const name of ['archer','flight','arrow','rifle','pistol','impact','cannon','shell','blast']) {
-    const wav=readFileSync(new URL('../art/audio/'+name+'.wav',import.meta.url))
-    const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28)
-    sound.samples[name]={buffer:{name,duration},take:-1}
+    sound.samples[name]=takes(name)
   }
   return {sound,heard}
 }
@@ -149,81 +153,115 @@ test('Попадания стрелы и пули различаются, у г�
   assert.equal(heard.length,6)
 })
 
-test('Слышно, на каком берегу река, и смена ракурса не создаёт лишних переходов',()=>{
+function waterScene() {
   const sound = new GameAudio()
-  const param = () => ({calls:[],setTargetAtTime(...args){this.calls.push(args)}})
-  sound.ctx = {currentTime:3}
-  const left=param(),right=param(),level=param(),rain=param()
-  sound.banks=[{pan:left},{pan:right}]
-  sound.levels=[{gain:param()},{gain:param()}]
-  sound.water=[1234,1720].map(hz=>({node:{frequency:param()},hz}))
-  sound.stream={gain:level}
-  sound.rain={gain:rain}
+  const param = () => ({calls:[], setTargetAtTime(v){this.calls.push(v)}})
+  const starts = []
+  sound.ctx = {
+    currentTime: 1, state: 'running',
+    createBufferSource: () => ({
+      playbackRate: param(),
+      connect(gain){this.gain = gain},
+      start(time, offset, length){starts.push({source:this, offset, length})},
+    }),
+  }
+  sound.gain = out => ({out, gain:param()})
+  sound.pan = bus => ({bus, pan:param()})
+  sound.filter = out => ({out, frequency:param()})
+  sound.stream = sound.gain()
+  sound.bankPan = sound.pan(sound.stream)
+  sound.riverTone = sound.filter(sound.bankPan)
+  sound.rain = sound.gain()
+  sound.nextRipple = sound.nextSpray = 0
+  return {sound, starts}
+}
+
+test('Слышно, на каком берегу река, и смена ракурса не создаёт лишних переходов',()=>{
+  const {sound} = waterScene()
+  const side = sound.bankPan.pan.calls, level = sound.stream.gain.calls
+  const tone = sound.riverTone.frequency.calls, rain = sound.rain.gain.calls
   sound.setLandscape(0,11,-1)
-  assert.ok(right.calls[0][0]<0)
+  assert.ok(side[0]<0)
   sound.setLandscape(0,11.003,-.997)
-  assert.equal(level.calls.length,1)
+  assert.equal(level.length,1)
   sound.setLandscape(1,.03,0)
-  assert.ok(left.calls[1][0]<0 && right.calls[1][0]>0)
-  assert.ok(level.calls[1][0]>level.calls[0][0])
-  assert.ok(rain.calls[1][0]>0)
-  sound.setLandscape(2,1.3,1)
-  assert.equal(rain.calls[2][0],0)
-  assert.ok(left.calls[2][0]>0)
+  assert.equal(side[1],0)
+  assert.ok(level[1]>level[0] && tone[1]>tone[0])
+  assert.ok(rain[1]>0)
+  sound.setLandscape(2,.03,1)
+  assert.equal(rain[2],0)
+  assert.ok(side[2]>0 && level[2]<level[1])
   sound.classic()
   assert.equal(sound.weather,0)
-  for(const {node,hz} of sound.water)assert.equal(node.frequency.calls.at(-1)[0],hz)
-  assert.equal(left.calls.at(-1)[0],-.65)
-  assert.equal(right.calls.at(-1)[0],.65)
-  assert.equal(rain.calls.at(-1)[0],0)
-  assert.deepEqual(sound.levels.map(node=>node.gain.calls.at(-1)[0]),[1.28,.72])
+  assert.ok(tone[3]>tone[0] && tone[3]<tone[1])
+  assert.ok(level[3]>level[0] && level[3]<level[1])
+  assert.ok(side[3]<0 && side[3]>side[0])
+  assert.equal(rain[3],0)
   sound.classic()
-  assert.equal(level.calls.length,4)
-  assert.ok([...left.calls,...right.calls].every(([x])=>Math.abs(x)<=1))
+  assert.equal(level.length,4)
+  assert.ok(side.every(x=>Math.abs(x)<=1))
 })
 
-test('Течение меняется без перезапуска, всплески затихают вдали и прерываются на паузе',()=>{
-  const sound = new GameAudio()
-  sound.ctx = {currentTime:1,state:'running'}
-  sound.banks = ['left','right']
-  sound.plunge = 'falls'
-  sound.nextRipple = sound.nextSpray = 0
-  const rates=[], levels=[], splashes=[]
-  let starts=0
-  sound.noise=()=>({start(){starts++}, playbackRate:{setTargetAtTime(v){rates.push(v)}}})
-  sound.gain=()=>({gain:{setTargetAtTime(v){levels.push(v)}}})
-  sound.current()
-  sound.splash=(out,_,strength)=>splashes.push({out,strength})
+test('Река и водопад обходят края записи и не перезапускаются при смене карты',async()=>{
+  for (const inPass of [true,false]) {
+    const {sound,starts} = waterScene()
+    if (inPass) sound.setFalls(7)
+    for (const [file,duration] of [['river.mp3',13.5],['waterfall.mp3',12.5]]) {
+      sound.ctx.decodeAudioData = () => ({file,duration})
+      await sound.loadSample('../art/audio/'+file, 'data:audio/mpeg;base64,AA==')
+    }
+    assert.equal(starts.length,inPass ? 2 : 1)
+    sound.setFalls(12)
+    sound.setFalls()
+    sound.setFalls(7)
+    assert.deepEqual(starts.map(s=>s.source.buffer.file),['river.mp3','waterfall.mp3'])
+    assert.deepEqual(starts.map(s=>s.source.gain.out),[sound.riverTone,sound.fallTone])
+    for (const {source,offset} of starts) {
+      assert.equal(source.loop,true)
+      assert.equal(source.loopStart,.25)
+      assert.equal(source.loopEnd,source.buffer.duration-.25)
+      assert.ok(offset>=source.loopStart && offset<source.loopEnd)
+    }
+    sound.ctx.currentTime+=5
+    sound.ambient()
+    for (const {source} of starts) {
+      assert.ok(Math.abs(source.playbackRate.calls[0]-1)<.03)
+      assert.ok(source.gain.gain.calls.at(-1)>0)
+    }
+    assert.equal(starts.length,2)
+  }
+})
 
+test('Всплески чередуются с передышками, вдали и на паузе новых нет',()=>{
+  const {sound, starts} = waterScene()
+  sound.samples.ripple=takes('ripple')
+  sound.samples.spray=takes('spray')
   sound.ambient() // Классика
-  assert.equal(splashes.length,1)
-  assert.ok(sound.banks.includes(splashes[0].out))
-  assert.ok(rates[0]>0 && levels[0]>0)
-  sound.ctx.currentTime+=.2
+  assert.equal(starts.length,1)
+  assert.equal(starts[0].source.buffer.name,'ripple')
+  assert.equal(starts[0].source.gain.out.bus,sound.riverTone)
+  sound.ctx.currentTime+=1
   sound.ambient()
-  assert.equal(splashes.length,1)
-  assert.equal(rates.length,1)
-  sound.close=0
-  sound.proximity=8
-  sound.ctx.currentTime=5
+  assert.equal(starts.length,1)
+  sound.setLandscape(0,30,0)
+  sound.setFalls(40)
+  sound.ctx.currentTime+=5
   sound.ambient()
-  assert.equal(splashes.length,1)
-  assert.equal(rates.length,2)
-  assert.equal(starts,1)
-
-  sound.close=32
-  sound.proximity=28
+  assert.equal(starts.length,1)
+  sound.setLandscape(0,1,0)
+  sound.setFalls(7)
   sound.paused=true
   sound.ambient()
   sound.paused=false
   sound.muted=true
   sound.ambient()
-  assert.equal(splashes.length,1)
+  assert.equal(starts.length,1)
   sound.muted=false
   sound.ambient()
-  assert.equal(splashes.length,3)
-  assert.ok(splashes[1].strength>splashes[0].strength)
-  assert.equal(splashes[2].out,'falls')
+  assert.deepEqual(starts.map(s=>s.source.buffer.name),['ripple','ripple','spray'])
+  assert.notEqual(starts[0].offset,starts[1].offset)
+  assert.equal(starts[2].source.gain.out.bus,sound.fallTone)
+  assert.ok(starts.every(s=>Math.abs(s.length-1.6)<.001))
 })
 
 test('Разные покрытия на мостах звучат отдельно и молчат при паузе',()=>{
@@ -279,21 +317,14 @@ test('В повторе дальний топот не заглушает коп
 })
 
 test('У водопада шум нарастает, при выходе из ущелья шум и гром затихают',()=>{
-  const sound=new GameAudio()
-  sound.ctx={currentTime:0}
-  const param=()=>({calls:[],setTargetAtTime(v){this.calls.push(v)}})
-  sound.gain=()=>({gain:param()})
-  sound.pan=()=>({pan:param()})
-  sound.filter=()=>({})
-  let loops=0
-  sound.noise=()=>({start(){loops++}})
+  const {sound}=waterScene()
   sound.weather=1
   sound.setFalls(40,.78)
-  const count=loops
   sound.setFalls(7.5,-.4)
   sound.setFalls(7.501,-.401)
   const levels=sound.falls.gain.calls
-  assert.ok(count>0 && count===loops)
+  const tone=sound.fallTone.frequency.calls
+  assert.ok(tone[1]>tone[0])
   assert.ok(levels[1]>levels[0]&&levels[0]>0)
   assert.equal(levels.length,2)
   assert.ok(sound.plunge.pan.calls[0]>0 && sound.plunge.pan.calls[1]<0)
@@ -312,6 +343,7 @@ test('Гром приходит после зарницы один раз, с п
   sound.ctx={currentTime:0}
   sound.falls=sound.storm={gain:envelope}
   sound.plunge={pan:envelope}
+  sound.fallTone={frequency:envelope}
   sound.pan=()=>({})
   const rolls=[]
   sound.layer=(_,when)=>rolls.push(when)
