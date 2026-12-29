@@ -17,11 +17,16 @@ export function titleScreen(resume,defending=false){
     <h1>${t('Горные','Mountain')} <span>${t('башни','Towers')}</span></h1>
     <div class="choices">
       <button id="play" class="primary banded">${i('start')}${resume?t('Продолжить','Resume'):t('Играть','Play')}</button>
-      <button id="aul-play">${i('flag')}${defending?t('Продолжить защиту','Resume Defense'):t('Защита аула','Aul Defense')}</button>
       <button id="chapters" data-open="campaign" aria-haspopup="dialog">${i('pass')}${t('Выбор главы','Select chapter')}</button>
       <button id="settings" data-open="graphics" aria-haspopup="dialog">${i('tune')}${t('Настройки','Settings')}</button>
       <button id="instructions" data-open="help" aria-haspopup="dialog">${i('book')}${t('Как играть','How to play')}</button>
-    </div>`
+    </div>
+    <button id="aul-play" aria-labelledby="aul-label" aria-describedby="aul-mode">
+      ${i('flag')}
+      <span><small id="aul-mode">${t('Эксперимент','Experiment')}</small>
+        <span id="aul-label">${defending?t('Продолжить защиту','Resume Defense'):t('Защита аула','Aul Defense')}</span>
+      </span>
+    </button>`
 }
 
 // The same arc defines the visible edge and the entire clickable sector.

@@ -29,12 +29,18 @@
 #play {font-size:1.27em;min-height:2.18em;margin-bottom:.6em;gap:.45em;padding:0 .5em}
 #play .i {width:.82em}
 #aul-play {
-  color:#ffe8b1;min-height:2.4em;font-size:.98em;
-  background:linear-gradient(180deg,#27645b,#103c3b);
+  position:absolute;right:max(3vw,env(safe-area-inset-right));bottom:max(4vh,env(safe-area-inset-bottom));
+  gap:.65em;padding:.6em 1em;text-align:left;
+  color:#fff1d2;font:700 clamp(16px,2.4vh,26px)/1.15 var(--serif);
+  background:linear-gradient(#174740f5,#0b282bee);
   border:1px solid #d5ab65;border-radius:6px;box-shadow:0 3px 6px #091c25a8,inset 0 2px #c6ffff26;
-  margin-bottom:.45em;line-height:1.04;
 }
-#aul-play .i {color:var(--gold);width:1.18em}
+#aul-play .i {color:var(--gold);width:1.35em;height:1.35em}
+#aul-mode {
+  display:block;margin-bottom:.3em;color:var(--gold);
+  font:800 max(10px,.54em)/1.2 'Manrope Variable',sans-serif;
+  text-transform:uppercase;letter-spacing:.13em;
+}
 #aul-play:hover {filter:brightness(1.25)}
 #menu .choices [data-open] {
   justify-content:flex-start;padding-left:13%;gap:.85em;
@@ -66,7 +72,11 @@
   }
   #menu h1 {font-size:min(13.5vw,9vh)}
   :lang(en) #menu h1 {font-size:min(11.5vw,8vh)}
-  #menu .choices {width:min(70vw,39vh);font-size:min(5.7vw,3.55vh)}
+  #menu .choices {order:1;width:min(70vw,39vh);font-size:min(5.7vw,3.55vh)}
+  #aul-play {
+    position:static;align-self:flex-end;margin:auto max(5vw,env(safe-area-inset-right)) 5vh 0;
+    font-size:clamp(16px,4.4vw,23px);
+  }
   #menu .choices::before {display:none}
   #menu .choices [data-open] {min-height:max(42px,2.1em)}
 }
