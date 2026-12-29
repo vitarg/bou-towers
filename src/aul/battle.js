@@ -9,12 +9,12 @@ const formation = [[-.5,-.35], [0,.45], [.5,-.35]]
 function position(point, i, hero) {
   // When the rider stops, keep the squad alongside the horse until it
   // moves clear of the rally point. Leave room for the open gate leaves.
-  if (hero && dist(hero,point)<1.15 && !onTrail(hero)) {
+  if (hero && dist(hero,point)<1.5 && !onTrail(hero)) {
     if (point.x<6.8 && Math.abs(point.z)>=3.9) {
       const lane=Math.sign(point.z)
-      return {x:point.x+(i===1?1.9:1.13),z:lane*(4.08+i*.58)}
+      return {x:Math.max(point.x,hero.x)+(i===1?1.9:1.13),z:lane*(4.08+i*.58)}
     }
-    return {x:point.x+(i-1)*.86,z:point.z+(point.z>2?-1:1)*1.5}
+    return {x:point.x+(i-1)*.86,z:point.z+(hero.z>point.z+.2 || point.z>2?-1:1)*1.5}
   }
   const [dx,dz] = formation[i]
   return {x:point.x+dx, z:point.z+dz}

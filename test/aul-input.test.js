@@ -53,6 +53,7 @@ test('От двора до второго утра только клавишам
   hold('KeyE',40)
   assert.equal(battle.gold,0)
   hold('KeyR',1)
+  hold('KeyD',19)
   ticks(360)
   assert.ok(battle.guards.every(g=>Math.hypot(g.x-battle.hero.x,g.z-battle.hero.z)>1))
   hold('Space',60)
