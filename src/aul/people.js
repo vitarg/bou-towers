@@ -224,7 +224,7 @@ function infantry(root,ally,hits,heavy=false) {
     return {unit,body,sabre,head,sleeve,seed:index*2.4}
   }
   const pool=[], fallDuration=.66
-  return (fighters,time)=>{
+  return (fighters,time,onStep)=>{
     // The battle removes casualties immediately. Keep the figure until
     // the blade makes contact and the shoulder has settled on the ground.
     for (const slot of pool) {
@@ -266,7 +266,11 @@ function infantry(root,ally,hits,heavy=false) {
       const hurt=pulse(hitAge,0,.062,.28)*(1-fall)*(1-pulse(swing,.01,.1,.24))
       const stagger=fighter.staggerUntil>time ? smoothstep(hitAge,0,.12)*
         (1-smoothstep(time,fighter.staggerUntil-.22,fighter.staggerUntil))*(1-fall) : 0
-      unit.animate(time,fighter.hp ? speed : 0,.68*hurt,death,null,floor)
+      unit.animate(time,fighter.hp ? speed : 0,.68*hurt,death,onStep && ((along,across,age)=>{
+        if(age>.1)return
+        along-=speed*age/k
+        onStep(x+along*sin+across*cos,z+along*cos-across*sin)
+      }),floor)
 
       // The heavy fighter loads the back shoulder longer, cuts just as
       // fast at contact and takes longer to recover the weight of the blade.
@@ -312,10 +316,10 @@ export function createPeople(root,leader,knife) {
   const ride=mounted(root,leader,knife)
   const defend=infantry(root,true,hits), advance=infantry(root,false,hits)
   const armored=infantry(root,false,hits,true)
-  function people(battle,onHoof) {
-    defend(battle.guards,battle.time)
-    advance(battle.enemies,battle.time)
-    armored(battle.enemies,battle.time)
+  function people(battle,onHoof,onStep) {
+    defend(battle.guards,battle.time,onStep)
+    advance(battle.enemies,battle.time,onStep)
+    armored(battle.enemies,battle.time,onStep)
     return ride(battle,battle.time-(hits.get(battle.hero.actor??battle.hero)?.time??-Infinity),onHoof)
   }
   people.hit=(target,time,melee=true)=>hits.set(target,{time,melee})

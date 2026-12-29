@@ -78,18 +78,23 @@ test('Сабля касается через десятую долю секун�
 
 test('Звук удара совпадает с замахом тяжёлого бойца и не повторяется на следующем кадре',()=>{
   const {fx,muzzle,hits}=field(), sounds=[]
-  const frame=time=>fx.update(time,muzzle,0,52,false,false,sound=>sounds.push(sound))
+  const frame=time=>fx.update(time,muzzle,0,52,false,false,(name,point,heavy)=>sounds.push([name,point.x,!!heavy]))
   fx.strike('hit',{...enemy,heavy:true},rider,0)
   assert.deepEqual(hits,[[rider,.22,true]])
   frame(.19)
   assert.deepEqual(sounds,[])
   frame(.22)
   frame(.23)
-  assert.deepEqual(sounds,['shield'])
-  fx.strike('charge',rider,enemy,.3)
+  assert.deepEqual(sounds,[['slash',rider.x-.16,true]])
+  const armored={...enemy,heavy:true}
+  fx.strike('charge',rider,armored,.3)
   frame(.3)
-  assert.deepEqual(hits.at(-1),[enemy,.3,false])
-  assert.deepEqual(sounds,['shield','land'])
+  assert.deepEqual(hits.at(-1),[armored,.3,false])
+  assert.deepEqual(sounds[1],['charge',armored.x+.32,true])
+  for(const target of [gate,house,armored])fx.strike('hit',rider,target,.4)
+  fx.strike('hit',enemy,rider,.4,true)
+  frame(.5)
+  assert.deepEqual(sounds.map(([name])=>name),['slash','charge','timber','masonry','shield','shield'])
 })
 
 test('Прицельный выстрел заметнее, уменьшение движения оставляет только слабую вспышку и след',()=>{

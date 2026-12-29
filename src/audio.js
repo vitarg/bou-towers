@@ -12,8 +12,10 @@ const weapons = {
 }
 const combat = {
   shield: .076, land: .073, skitter: .078, leak: .24,
-  'hoof-stone': .093, 'hoof-wood': .093, 'hoof-earth': .109,
-  'step-stone': .19, 'step-wood': .19, 'step-earth': .215,
+  timber: .13, masonry: .13, ruin: .29, slash: .095, wound: .2, charge: .16,
+  dash: .15, trail: .15, flag: .15, chime: .15,
+  'hoof-stone': .093, 'hoof-wood': .093, 'hoof-earth': .109, 'hoof-water': .109,
+  'step-stone': .19, 'step-wood': .19, 'step-earth': .215, 'step-water': .19,
 }
 
 const controls = {click:.31, select:.36, buy:.39, sell:.43, deny:.36}
@@ -63,6 +65,7 @@ export class GameAudio {
     this.currents = []
     this.sites = new Map()
     this.yard = new Map()
+    this.pending = new Map()
   }
 
   unlock() {
@@ -149,7 +152,7 @@ export class GameAudio {
   }
 
   // Each one-shot file contains three equal-length takes.
-  sample(name, out, level, pitch, {flight, take, short} = {}) {
+  sample(name, out, level, pitch, {flight, take, short, delay = 0} = {}) {
     const clip = this.samples[name]
     if (!clip) return
     const source = this.ctx.createBufferSource()
@@ -161,8 +164,21 @@ export class GameAudio {
     // At the ford let the water mask the reflections baked into the clip.
     if (short) volume.gain.setTargetAtTime(0, this.ctx.currentTime + .3 * length / pitch, .09 * length / pitch)
     source.connect(volume)
-    source.start(this.ctx.currentTime, clip.take * length, length)
+    const when = this.ctx.currentTime + delay
+    source.start(when, clip.take * length, length)
+    if (delay) {
+      this.pending.set(source, when)
+      source.onended = () => this.pending.delete(source)
+    }
     return source
+  }
+
+  // A contact queued just before a pause must not fire on a quick resume.
+  stopPending() {
+    for (const [source, when] of this.pending) {
+      if (when > this.ctx.currentTime) source.stop()
+    }
+    this.pending.clear()
   }
 
   // The wall takes .45 s and the hatch and flag another .39 s. An upgrade
@@ -326,6 +342,7 @@ export class GameAudio {
     this.battle.gain.setTargetAtTime(this.paused ? 0 : 1, t, .009)
     clearInterval(this.timer)
     if (this.paused || this.muted) {
+      this.stopPending()
       this.setApproach(0)
       this.stopAvalanche()
       this.stopPasses()
@@ -336,6 +353,7 @@ export class GameAudio {
   }
 
   resetAmbience(battle) {
+    this.stopPending()
     this.setAvalanche()
     this.stopPasses()
     this.shotRoad = battle?.index === 1 ? passAcoustics(battle.roads) : null
@@ -465,7 +483,7 @@ export class GameAudio {
     if (!this.fire) {
       this.fire = this.gain(this.nature, 0)
       this.hearth = this.pan(this.fire, 0)
-      const brush = this.filter(this.hearth, 'bandpass', 920, .74)
+      const brush = this.filter(this.hearth, 'bandpass', 735, .64)
       const ash = this.filter(this.gain(this.hearth, .63), 'lowpass', 410, .75)
       this.noise(brush).start(0, random(0, 4))
       this.noise(ash).start(0, random(0, 4))
@@ -474,7 +492,7 @@ export class GameAudio {
     const now = this.ctx.currentTime
     const level = now < this.hushUntil ? 0 : Math.round((source?.level ?? 0)*128)/128
     const pan = Math.round((source?.pan ?? 0)*64)/64
-    if (level !== this.heat) this.fire.gain.setTargetAtTime(level*.0076, now, .16)
+    if (level !== this.heat) this.fire.gain.setTargetAtTime(level*.006, now, .16)
     if (pan !== this.firePan) this.hearth.pan.setTargetAtTime(pan, now, .13)
     this.heat = level
     this.firePan = pan
@@ -508,26 +526,6 @@ export class GameAudio {
     group.next = now + random(.43, .56)
   }
 
-  // A short transient followed by an exponential decay, with a pitch or filter sweep.
-  layer(out, t, type, hz, end, volume, duration, attack = .003) {
-    const env = this.gain(out, 0)
-    env.gain.setValueAtTime(0, t)
-    env.gain.linearRampToValueAtTime(volume, t + attack)
-    env.gain.exponentialRampToValueAtTime(.00001, t + duration)
-    const noisy = type === 'lowpass' || type === 'bandpass'
-    const node = noisy ? this.filter(env, type, hz, .83) : this.ctx.createOscillator()
-    const source = noisy ? this.noise(node) : node
-    if (!noisy) {
-      source.type = type
-      source.connect(env)
-    }
-    node.frequency.setValueAtTime(hz, t)
-    node.frequency.exponentialRampToValueAtTime(end, t + duration * .65)
-    if (noisy) source.start(t, random(0, 4))
-    else source.start(t)
-    source.stop(t + duration)
-  }
-
   ambient() {
     if (this.paused || this.muted || this.ctx.state !== 'running') return
     const now = this.ctx.currentTime
@@ -536,14 +534,8 @@ export class GameAudio {
       this.nextGust = now + random(2, 6)
     }
     if (this.heat && now >= this.nextCrackle) {
-      const count = Math.floor(random(1,5))
-      for (let i=0; i<count; i++) {
-        const t = now+random(0,.091)
-        this.layer(this.hearth, t, 'bandpass', random(2800,5700), random(780,2300),
-          random(.5,3.8), random(.013,.072), .001)
-        if (!i) this.layer(this.hearth, t, 'lowpass', 1470, 410, random(.28,1.1), .084)
-      }
-      this.nextCrackle = now+random(.064,.39)
+      this.sample('crackle', this.hearth, random(7, 11), random(.87, 1.15))
+      this.nextCrackle = now + random(.82, 1.56)
     }
     for (const flow of this.currents) {
       if (now < flow.next) continue
@@ -570,12 +562,7 @@ export class GameAudio {
     if (!this.weather && now >= this.nextBird) {
       this.birds.gain.setTargetAtTime(1, now, .48)
       const out = this.pan(this.birds, random(-.9, .9))
-      const pitch = random(2150, 3100)
-      const count = Math.floor(random(2, 5))
-      for (let i = 0; i < count; i++) {
-        const hz = pitch * random(.8, 1.1)
-        this.layer(out, now + i * .17, 'sine', hz, hz * (i % 2 ? .77 : 1.44), .028, .16, .052)
-      }
+      this.sample('bird', out, random(.044, .073), random(.92, 1.07))
       this.nextBird = now + random(7, 17)
     }
   }
@@ -628,6 +615,7 @@ export class GameAudio {
     const footfall = boot || name.startsWith('hoof-')
     const clip = name === 'impact' && shot?.tower?.kind === 'archer' ? 'arrow' : name
     const key = weapon ? clip + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right') + (road ?? '')
+      : shot?.heavy ? name + 'Heavy'
       : footfall && gain >= .42 ? name + 'Near' : name
     const last = group.last[key]
     const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
@@ -639,7 +627,6 @@ export class GameAudio {
       group[gait] = now
     }
     group.last[key] = {at:now, tower:shot?.tower, time:shot?.time}
-    let level = 1
     const bus = slow ? group.field : weapon ? this.weapons : combat[name] ? this.field : this.mix
     // The clips already contain stereo reflections. Keep the centre clear when
     // an entire wave approaches along one side of the map.
@@ -671,10 +658,12 @@ export class GameAudio {
       const recent = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .132) : 0
       group.pressure = recent + weapon.pressure
       group.lastShot = now
-      level = 1 / Math.sqrt(1 + recent * weapon.sensitivity)
+      let level = 1 / Math.sqrt(1 + recent * weapon.sensitivity)
       if (shot?.origin) level *= name === 'impact' ? .44 : .91
       const volume = level * (gain ?? 1)
-      this.sample(clip, out, volume, random(.966, 1.035) * (slow ? .74 : 1), {short:road === 'ford'})
+      const pitch = random(.966, 1.035) * (slow ? .74 : shot?.aimed ? .88 : 1)
+      const delay = name === 'impact' && !slow ? shot?.delay : 0
+      this.sample(clip, out, volume, pitch, {short:road === 'ford', delay})
       if (name === 'archer' || name === 'cannon') {
         // Keep the bow or barrel at the tower. Only the projectile moves.
         const arrow = name === 'archer'
@@ -686,68 +675,78 @@ export class GameAudio {
         }
         this.sample(arrow ? 'flight' : 'shell', pass, volume, 1, {flight})
       }
-      if (name !== 'blast' || !surface) return
+      if (name === 'blast' && surface) {
+        // Only the debris changes with the road under the blast.
+        const debris = surface === 'wood' ? 'timber' : surface === 'stone' ? 'masonry' : 'land'
+        this.sample(debris, out, volume * .41, pitch * 1.27, {delay:slow ? .32 : .224})
+      }
+      return
     }
-    const pitch = random(.91, 1.09) * (slow ? .74 : 1)
-    const stretch = slow ? 1.4 : 1
-    const strike = (type, hz, end, volume, duration, delay = 0, attack) =>
-      this.layer(out, now + delay*stretch, type, hz * pitch, end * pitch, volume * level * (gain ?? 1), duration*stretch, attack)
+
+    const pitch = random(.94, 1.06) * (slow ? .74 : shot?.heavy ? .81 : 1)
+    const weight = (gain ?? 1) * (shot?.heavy ? 1.18 : 1)
+    const sound = (clip, volume, rate = 1, delay = 0, take) =>
+      this.sample(clip, out, volume * weight, pitch * rate, {delay:delay + (shot?.delay ?? 0), take})
 
     switch (name) {
-      case 'shield':
-        // Short, inharmonic metallic scrape over the thud of the boss.
-        strike('lowpass', 1090, 187, .51, .157)
-        strike('bandpass', 5450, 2180, .44, .093)
-        strike('bandpass', 2210, 4900, .29, .146, .008)
-        strike('sine', 956, 907, .113, .372, .003, .001)
-        strike('sine', 1726, 1661, .075, .281, .004, .001)
-        strike('sine', 3140, 3009, .06, .184, .005, .001)
-        break
-      case 'skitter':
-        strike('bandpass', 4300, 1400, .28, .064)
-        strike('bandpass', 2840, 710, .18, .082, .075)
-        break
-      case 'land':
-        strike('lowpass', 1520, 196, .36, .116)
-        strike('bandpass', 3430, 830, .17, .082, .006)
-        break
-      case 'blast': {
-        // A few small fragments land on the actual road or bridge.
-        const hz = surface === 'stone' ? 3450 : surface === 'wood' ? 1690 : 755
-        for (const dt of [.116, .188, .31]) {
-          strike('bandpass', hz * random(.8, 1.28), 370, .14 - dt * .3, .114, dt + random(0, .025))
-        }
+      case 'shield': {
+        const volley = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .16) : 0
+        sound('shield', .39 / Math.sqrt(1 + volley))
         break
       }
+      case 'slash': sound('slash', .42); break
+      case 'timber': sound('timber', .39); break
+      case 'masonry': sound('masonry', .46); break
+      case 'ruin': sound('ruin', .49); break
+      case 'skitter': sound('skitter', .31); break
+      case 'land': sound('land', .34); break
+      case 'wound':
+        sound('cloth', .33, .85)
+        sound('land', .66, .64, .07)
+        break
+      case 'charge':
+        sound('land', .68, .69)
+        sound(shot?.heavy ? 'shield' : 'hoof-earth', .49, .85, .035)
+        break
       case 'dash':
+        sound('cloth', .22, 1.62, 0, 1)
+        sound('step-earth', .65)
+        sound('step-earth', .49, 1.1, .132)
+        break
       case 'trail':
-        for (const dt of [0,.08,.15,.21]) strike('lowpass', 530, 115, .31, .17, dt)
+        sound('step-stone', .62)
+        sound('skitter', .39, .87, .058)
+        sound('step-stone', .43, 1.09, .18)
+        sound('step-earth', .4, 1.14, .317)
         break
       case 'flag':
-        strike('bandpass', 880, 2300, .34, .27, 0, .065)
-        strike('triangle', 300, 127, .19, .16, .15)
+        sound('cloth', .45)
+        sound('latch', .35, 1.13, .14)
         break
       case 'wave':
-        for (const dt of [0, .11, .38]) {
-          strike('sine', 146, 81, .3, .46, dt)
-          strike('bandpass', 760, 260, .28, .27, dt)
-        }
+        sound('latch', .51, .84)
+        sound('bell', .46, .71, .065, 1)
         break
       case 'leak':
+        sound('timber', .59, .69)
+        sound('latch', .49, .8, .075)
+        break
       case 'lose':
-        strike('triangle', 172, 49, .43, .76)
-        strike('lowpass', 820, 130, .79, .84)
-        if (name === 'lose') strike('lowpass', 1250, 55, .8, 2.4, .27, .21)
+        sound('ruin', .63, .76)
         break
       case 'chime':
+        // The clapper rebounds inside the same handbell.
+        sound('bell', .46, 1.19, 0, 1)
+        sound('bell', .28, 1.19, .139, 0)
+        break
       case 'clear':
+        sound('bell', .46, 1, 0, 0)
+        sound('buy', .43, 1, .18)
+        break
       case 'win':
-        // A single struck bell with uneven metal partials.
-        for (const [ratio, volume] of [[1, .17], [2.03, .071], [2.72, .037], [4.1, .02]]) {
-          const hz = (name === 'win' ? 510 : name === 'chime' ? 620 : 760) * ratio
-          strike('sine', hz, hz * .998, volume, (name === 'win' ? 3.8 : 1.5) / Math.sqrt(ratio))
-          if (name === 'chime') strike('sine', hz*1.25, hz*1.248, volume, 1.7/Math.sqrt(ratio), .23)
-        }
+        sound('cloth', .27, .91, 0, 2)
+        sound('bell', .56, .84, 0, 2)
+        break
     }
   }
 }

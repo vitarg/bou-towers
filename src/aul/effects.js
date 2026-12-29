@@ -19,7 +19,7 @@ export function createEffects(scene,sun,people) {
   scene.add(cloud,chips)
   const start=new Vector3(),end=new Vector3()
 
-  function strike(type,source,target,time) {
+  function strike(type,source,target,time,guard=false) {
     const site=type==='built' || type==='ruin'
     const contact=type==='hit' ? time+meleeDelay(source) : time
     const hit=new Vector3(target.x,height(target.x,target.z)+(site?.26:target.heavy?.94:.8),target.z)
@@ -30,10 +30,12 @@ export function createEffects(scene,sun,people) {
       ? scene.getObjectByName(source.id).getObjectByName('aul-muzzle').userData : null
     if(barrel)barrel.aim=hit.clone()
     if(!target.kind)people.hit(target,contact,type==='hit')
-    const sound=type==='charge'?'land':type==='hit'?(target.kind?'land':'shield'):null
     const surface=target.kind==='gate'?'wood':target.kind?'stone':null
+    const sound=type==='charge'?'charge':type!=='hit'?null:
+      surface==='wood'?'timber':surface?'masonry':target.heavy || guard?'shield':'slash'
+    const heavy=type==='charge'?target.heavy:source.heavy
     const debris=surface && type!=='built' && {...hit,t:contact,surface,range:site?1.32:.39}
-    events.push({type,contact,hit,axis,barrel,surface,debris,site,sound,aimed:source.cooldown===10,
+    events.push({type,contact,hit,axis,barrel,surface,debris,site,sound,heavy,aimed:source.cooldown===10,
       shield:target.heavy,seed:contact+hit.x*.71+hit.z*.43})
   }
 
@@ -142,7 +144,7 @@ export function createEffects(scene,sun,people) {
       events[active++]=event
       if(age<0)continue
       if(event.sound && play){
-        play(event.sound,event.hit.x)
+        play(event.sound,event.hit,event.heavy)
         event.sound=null
       }
       if(event.type==='shot')fire(event,age,muzzle,width,reduced,cheap)

@@ -33,7 +33,7 @@ function trail(x,z) {
   return hypot(x-trailX(clamp(z,-4,4)),max(0,abs(z)-4))
 }
 
-function yard(x,z) {
+export function yard(x,z) {
   return hypot((x-9.4)*.79,z)-2.08
 }
 

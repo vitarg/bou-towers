@@ -7,6 +7,7 @@ import { createEffects } from './effects.js'
 import { trackingCamera } from './camera.js'
 import { hillside, hoofprints } from './atmosphere.js'
 import { createVillage } from './village.js'
+import { playFootfall } from './sound.js'
 
 const {clamp,smoothstep}=T.MathUtils
 const daySun=new T.Color(0xffe4ac), moon=new T.Color(0x9fc8ff)
@@ -38,10 +39,8 @@ export function createField(view,leader,knife,sites,audio){
   const effects=createEffects(scene,sun,people)
   const picks=[]
   let shadowTime=-1
-  function footprint(x,z,age){
-    prints.contact(x,z,age)
-    audio.play((x>7 && Math.abs(z)<1.9 || onTrail({x,z}))?'hoof-stone':'hoof-earth')
-  }
+  const pan=p=>clamp((p.x-camera.position.x)/camera.right,-1,1)
+  const impact=(sound,point,heavy)=>audio.play(sound,pan(point),{heavy})
 
   function draw(game,site,dt,reduced){
     const {w,h}=view
@@ -60,9 +59,13 @@ export function createField(view,leader,knife,sites,audio){
     landscape.userData.update?.(reduced?0:time)
     const span=tracking.frame(game,w/h,dt,reduced)
     buildings(game,light,site)
-    const muzzle=people(game,dt>0?footprint:null)
+    const footprint=(x,z,age)=>{
+      prints.contact(x,z,age)
+      playFootfall(audio,pan,hero,'hoof',{x,z})
+    }
+    const step=(x,z)=>playFootfall(audio,pan,hero,'step',{x,z})
+    const muzzle=people(game,dt>0?footprint:null,dt>0?step:null)
     prints.update(dt,light,reduced || view.lowDetail)
-    const impact=(sound,x)=>audio.play(sound,clamp((x-hero.x)/10,-1,1))
     effects.update(time,muzzle,light,w/span,reduced,view.lowDetail || view.renderLevel===2,dt>0?impact:null)
     if(dt>0)view.pace(dt)
     sun.castShadow=!view.lowDetail
@@ -224,6 +227,7 @@ export function createField(view,leader,knife,sites,audio){
   }
   return {
     reset(){tracking.reset();prints.clear();effects.reset();picks.length=0;shadowTime=-1},
+    pan,
     toggle:tracking.toggle,
     wheel:tracking.wheel,
     pick(x,y){

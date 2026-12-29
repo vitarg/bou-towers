@@ -520,6 +520,7 @@ export class View {
       if(origin.kind==='zelimkhan'){
         // Damage stays immediate. The visible reaction waits for the bullet.
         flash.bullet={flight:.06,hit}
+        data.delay=flash.bullet.flight
         hit.launch=b.time
         hit.t+=flash.bullet.flight
         this.models.get(target).heroHit=hit

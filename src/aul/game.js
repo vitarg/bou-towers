@@ -6,6 +6,7 @@ import { income, nearestSite, onTrail } from './map.js'
 import { createMotion } from './motion.js'
 import { createInput } from './input.js'
 import { createField } from './field.js'
+import { listenAul, playAul } from './sound.js'
 import './game.css'
 
 const button=(id,art,key='')=>`<button data-aul="${id}">${icon(art)}<span></span>${key?'<kbd>'+key+'</kbd>':''}</button>`
@@ -67,7 +68,7 @@ export function createAul(view,leader,knife,audio,exit) {
   let lastFrame,issuedOrder=false
   const ended=()=>game.phase==='morning' || game.phase==='lost'
   const playing=()=>!root.hidden && !paused && !ended()
-  const controls=createInput(root,()=>game,pause,playing,changeCamera)
+  const controls=createInput(root,()=>game,togglePause,playing,changeCamera)
   const aim=find('.aul-aim')
 
   function cameraLabel(wide){
@@ -77,7 +78,9 @@ export function createAul(view,leader,knife,audio,exit) {
     buttons.camera.title=text
   }
   function changeCamera(){
-    if(playing())cameraLabel(field.toggle())
+    if(!playing())return
+    audio.play('click')
+    cameraLabel(field.toggle())
   }
   buttons.camera.onclick=changeCamera
   root.addEventListener('wheel',e=>{
@@ -96,16 +99,15 @@ export function createAul(view,leader,knife,audio,exit) {
     until=game.time+2.2
   }
   function event(type,source,target) {
-    const pan=source?Math.max(-1,Math.min(1,(source.x-game.hero.x)/10)):0
-    if(type==='shot' || type==='hit' || type==='charge' || type==='ruin' || type==='built')
-      field.strike(type,source,target??source,game.time)
+    if(type==='shot' || type==='hit' || type==='charge')
+      field.strike(type,source,target,game.time,game.guards.includes(target))
+    if(type==='ruin' || type==='built')field.strike(type,source,source,game.time)
     if(type==='ruin' && source!==game.home) showTip(lane(source.lane)+' · '+t('Потеряно · ','Lost · ')+names()[source.kind])
     if(type==='built') {
       if(source.upgraded && source.kind==='gate')showTip(t('Ворота укреплены · 150 прочности','Gate reinforced · 150 durability'))
       else showTip(t('Готово · ','Built · ')+(source.upgraded?upgrade(source):names()[source.kind]))
     }
-    const sound={shot:'rifle',ruin:'leak',built:'buy',dawn:'clear',lost:'lose',wound:'land'}
-    if(sound[type])audio.play(sound[type],pan)
+    playAul(audio,field.pan,type,source,target)
   }
   function start() {
     game=new AulBattle(event)
@@ -170,26 +172,35 @@ export function createAul(view,leader,knife,audio,exit) {
         <p>${repaired}</p>`
     }
   }
-  buttons.retry.onclick=start
+  function togglePause() {
+    audio.play('click')
+    pause(!paused)
+  }
+  buttons.retry.onclick=()=>{
+    audio.play('click')
+    start()
+  }
   night.onclick=()=>{
     if(game.phase==='day')showTip(t('Удерживай «Начать ночь» одну секунду','Hold Start night for one second'))
   }
-  buttons.pause.onclick=()=>pause()
-  buttons.resume.onclick=()=>pause(false)
+  buttons.pause.onclick=buttons.resume.onclick=togglePause
   buttons.menu.onclick=()=>{
+    audio.play('click')
     controls.reset()
     root.hidden=true
     document.body.classList.remove('defending')
     audio.setPaused(true)
+    audio.setFalls()
     exit()
   }
   window.addEventListener('keydown',e=>{
     if(!root.hidden && paused && !e.defaultPrevented && !e.repeat && (e.code==='KeyP' || e.code==='Escape')){
       e.preventDefault()
-      pause(false)
+      togglePause()
     }
   })
   intel.onclick=()=>{
+    audio.play('click')
     scouts.hidden=!scouts.hidden
     intel.blur()
     scouts.innerHTML=waves.map(({at,lane:id,count,heavy})=>
@@ -293,12 +304,11 @@ export function createAul(view,leader,knife,audio,exit) {
         controls.tick()
         elapsed-=step
       }
-      const {hero}=game
-      audio.setLandscape(0,Math.min(Math.abs(7-hero.z),Math.hypot(hero.x+7,hero.z-4)),.14)
     }
     const site=game.phase==='day' && game.gold?nearestSite(game):null
     update(site)
     field.draw(motion.sample(game,elapsed),site,paused?0:dt,reduced.matches)
+    if(playing())listenAul(audio,field.pan,game.hero)
     lastFrame=game.time
   }
 

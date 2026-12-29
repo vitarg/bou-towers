@@ -37,7 +37,6 @@ test('Залп слышен с двух сторон и не заглушает 
     voices.push(voice)
     return voice
   }
-  sound.layer = (voice,_,type,hz,end,volume)=>voice.layers.push(volume)
   sound.sample = (_,voice,volume)=>voice.layers.push(volume)
   sound.play('rifle',-.7)
   sound.play('rifle',-.6)
@@ -68,7 +67,7 @@ function arsenal() {
   const sound = new GameAudio()
   const heard = []
   sound.ctx = {currentTime:3, createBufferSource:()=>({
-    playbackRate:{},
+    playbackRate:{},stop(){this.stopped=true},
     connect(node){this.out=node},
     start(t,offset,length){heard.push({name:this.buffer.name,t,offset,length,rate:this.playbackRate.value,out:this.out})},
   })}
@@ -89,6 +88,74 @@ function arsenal() {
   }
   return {sound,heard}
 }
+
+test('Умения, сигналы и удары различимы, у всех звуков есть три дубля без обрыва',()=>{
+  const {sound,heard}=arsenal()
+  for(const name of ['bird','crackle','bell','cloth','latch','buy','shield','slash','timber',
+    'masonry','ruin','land','skitter','step-earth','step-stone','hoof-earth']) {
+    sound.samples[name]=takes(name)
+    const wav=readFileSync(new URL('../art/audio/'+name+'.wav',import.meta.url))
+    const size=wav.readUInt32LE(40)/3
+    assert.equal(size%2,0)
+    const variants=new Set()
+    for(let i=0;i<3;i++) {
+      const start=44+i*size
+      const take=wav.subarray(start,start+size)
+      assert.ok(Math.abs(take.readInt16LE(0))<256 && Math.abs(take.readInt16LE(size-2))<256,name)
+      assert.ok(take.some(x=>x>0),name)
+      variants.add(take.toString('base64'))
+    }
+    assert.equal(variants.size,3,name)
+  }
+  const signatures=new Set()
+  for(const name of ['dash','trail','flag','chime','wave','clear','win','lose','leak','charge','wound']) {
+    sound.play(name)
+    assert.ok(heard.length,name)
+    signatures.add(heard.splice(0).map(s=>s.name).join(' '))
+  }
+  assert.equal(signatures.size,11)
+  for(const name of ['shield','slash','timber','masonry','ruin','skitter','land']) {
+    sound.play(name,-.5)
+    sound.play(name,.5,{heavy:true})
+    const [normal,heavy]=heard.splice(0)
+    assert.equal(normal.name,name)
+    assert.ok(normal.rate>heavy.rate && normal.out.channel.side<0 && heavy.out.channel.side>0)
+  }
+})
+
+test('Пуля догоняет цель один раз, пауза, тишина и смена карты отменяют отложенный контакт',()=>{
+  const shot={origin:{},delay:.06}
+  for(const cancel of [s=>s.setPaused(true),s=>s.setMuted(true),s=>s.resetAmbience()]) {
+    const {sound,heard}=arsenal()
+    sound.play('rifle',-.7,shot)
+    sound.play('impact',.42,shot)
+    assert.deepEqual(heard.map(h=>h.t),[3,3.06])
+    assert.equal(sound.pending.size,1)
+    const [contact]=sound.pending.keys()
+    cancel(sound)
+    assert.ok(contact.stopped)
+    assert.equal(sound.pending.size,0)
+  }
+  const {sound,heard}=arsenal()
+  sound.action({type:'impact'},.42,shot,.8)
+  assert.equal(heard[0].t,3)
+})
+
+test('Осколки падают на материал дороги после взрыва, а щит не заглушает залп',()=>{
+  const {sound,heard}=arsenal()
+  for(const name of ['shield','timber','masonry','land'])sound.samples[name]=takes(name)
+  sound.play('shield')
+  const single=heard.pop().out.level
+  for(const [surface,debris] of [['stone','masonry'],['wood','timber'],['earth','land']]) {
+    sound.ctx.currentTime+=.25
+    sound.action({type:'blast',surface},-.4)
+    const [blast,fall]=heard.splice(0)
+    assert.equal(fall.name,debris)
+    assert.ok(fall.t>blast.t && fall.out.channel===blast.out.channel)
+  }
+  sound.play('shield')
+  assert.ok(heard[0].out.level<single)
+})
 
 test('Кнопка, выбор, покупка, продажа и отказ различимы и не зависят от громкости боя',()=>{
   const {sound,heard}=arsenal()
@@ -389,7 +456,7 @@ function valley() {
   sound.ctx={currentTime:1,state:'running'}
   sound.gain=(bus,value)=>({bus,gain:param(value)})
   sound.pan=(bus,value)=>({bus,pan:param(value)})
-  sound.layer=(out,t,type,hz)=>layers.push({out,t,type,hz})
+  sound.sample=(name,out,level,pitch)=>layers.push({name,out,level,pitch})
   sound.echoes=out=>out
   sound.master=sound.gain()
   sound.battle=sound.gain()
@@ -413,7 +480,9 @@ test('Первый выстрел прерывает трель, после от
   sound.play('blast')
   sound.ambient()
   const first=calls().length
-  assert.ok(first>1 && calls().at(-1).t>sound.ctx.currentTime)
+  assert.equal(first,1)
+  assert.equal(calls()[0].name,'bird')
+  assert.ok(sound.nextBird>sound.ctx.currentTime)
   sound.play('pistol',0,{origin:{}})
   sound.play('rifle')
   sound.play('cannon')
@@ -473,7 +542,6 @@ test('Порыв слышен вместе с ветром в долине, в �
 
 test('Топот за поворотом приближается с одной стороны, заканчивается у дороги и не переходит на паузу',()=>{
   const {sound,layers}=valley()
-  sound.sample=(name,out,level,pitch)=>layers.push({name,out,level,pitch})
   sound.setApproach(.16,-.7)
   const {bus,road}=sound.approach
   const far=bus.gain.value
@@ -618,7 +686,7 @@ test('Всплески чередуются с передышками, вдал�
 
 test('Шаги и копыта меняют звук на мосту, чередуют касания и молчат на паузе',()=>{
   const {sound,heard}=arsenal()
-  for(const type of ['step','hoof'])for(const surface of ['earth','wood','stone']){
+  for(const type of ['step','hoof'])for(const surface of ['earth','wood','stone','water']){
     const name=type+'-'+surface
     sound.samples[name]=takes(name)
     const pan=surface==='wood'?-.8:.7
@@ -881,9 +949,12 @@ test('Треск очага перемещается вместе с камер�
   assert.equal(levels.length,2)
   assert.ok(position[0]<0&&position[1]>0)
   const pops=[]
-  sound.layer=(_,t,type)=>pops.push({t,type})
+  sound.sample=(name,out,level)=>pops.push({name,out,level})
   sound.ambient()
-  assert.ok(pops.length>=2&&pops.every(p=>p.t>=7&&p.type.endsWith('pass')))
+  assert.equal(pops.length,1)
+  assert.equal(pops[0].name,'crackle')
+  assert.equal(pops[0].out,sound.hearth)
+  assert.ok(pops[0].level>0 && sound.nextCrackle>7)
   sound.setFire()
   assert.equal(levels.at(-1),0)
   const count=pops.length
@@ -899,7 +970,6 @@ test('На паузе слышен только повтор, при перем�
   audio.gain=()=>({gain:{setTargetAtTime:value=>changes.push(value)}})
   audio.echoes=()=>({})
   audio.pan=out=>heard.push(out)
-  audio.layer=()=>{}
   const hit={type:'impact',arrow:{glance:true}}
   audio.field={}
   audio.paused=true

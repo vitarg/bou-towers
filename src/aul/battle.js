@@ -89,7 +89,9 @@ export class AulBattle {
 
   designate(enemy) {
     if (this.phase!=='night' || !this.hero.hp) return
+    const previous=this.mark
     this.mark=enemy?.hp && this.enemies.includes(enemy) && enemy!==this.mark ? enemy : null
+    if(previous!==this.mark)this.emit('mark',this.mark)
   }
 
   cycleTarget() {
@@ -114,6 +116,7 @@ export class AulBattle {
     if (!this.canCommand()) return false
     this.following = !this.following
     this.flag = troopGoal(this.hero)
+    this.emit('order',this.flag)
     return true
   }
 
@@ -249,8 +252,8 @@ export class AulBattle {
       if (target === this.hero) {
         target.wounded = 8
         this.following = false
-        this.emit('wound',target)
-      } else if (target.built) this.emit('ruin',target)
+        this.emit('wound',target,source)
+      } else if (target.built) this.emit('ruin',target,source)
     }
     if (!this.mark?.hp || !this.hero.hp) this.mark=null
     if (!this.guards.some(g => g.hp)) this.following = false
