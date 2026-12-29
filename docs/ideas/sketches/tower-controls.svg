@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="360" viewBox="0 0 560 360">
+  <title>Продажа в карточке башни, запуск и пауза в правом нижнем углу</title>
+  <defs>
+    <linearGradient id="wood" x2="0" y2="1">
+      <stop stop-color="#553926"/><stop offset="1" stop-color="#352115"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffdc84"/><stop offset="1" stop-color="#eba238"/>
+    </linearGradient>
+    <g id="panel">
+      <rect x="12" y="10" width="536" height="158" rx="14" fill="#1d3933" stroke="#718a73" stroke-width="2"/>
+      <rect x="24" y="21" width="512" height="69" rx="9" fill="url(#wood)" stroke="#ae8959" stroke-width="2"/>
+      <rect x="35" y="31" width="162" height="49" rx="7" fill="#443027" stroke="#e9b590" stroke-width="2"/>
+      <text x="116" y="65" text-anchor="middle" fill="#ffe1c1">Продать</text>
+      <path d="M500 46l18 18m0-18-18 18" fill="none" stroke="#e7d2ab" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="560" height="360" fill="#102622"/>
+  <g font-family="Arial,sans-serif" font-size="26" font-weight="bold" fill="#fff2d6">
+    <use href="#panel"/>
+    <text x="225" y="65" font-family="Georgia,serif">Лучники · I</text>
+    <text x="42" y="139">До боя</text>
+    <rect x="273" y="101" width="263" height="55" rx="8" fill="url(#gold)" stroke="#ffe0a2" stroke-width="2"/>
+    <path d="M296 116l20 13-20 13Z" fill="#40240b"/>
+    <text x="329" y="138" fill="#37220d">Начать волну</text>
+    <g transform="translate(0 182)">
+      <use href="#panel"/>
+      <text x="225" y="65" font-family="Georgia,serif">Лучники · II</text>
+      <text x="42" y="139">В бою</text>
+      <rect x="273" y="101" width="263" height="55" rx="8" fill="#096354" stroke="#78d8ba" stroke-width="2"/>
+      <path d="M346 117v24m12-24v24" stroke="#fff2d6" stroke-width="6" stroke-linecap="round"/>
+      <text x="379" y="138">Пауза</text>
+    </g>
+  </g>
+</svg>
