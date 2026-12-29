@@ -12,7 +12,8 @@ async function frame(tab) {
     const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
     ctx.drawImage(image, 0, 0)
     const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
-    // У одного лучника тёмная папаха по центру, у двух — по краям площадки.
+    // x — левый край полосы. При выстреле папаха одного лучника
+    // смещается между x=174 и 177, у двух — по краям площадки.
     function hat(x) {
       const rgba = ctx.getImageData(x, 81, 9, 20).data
       let brown = 0
@@ -35,7 +36,7 @@ async function frame(tab) {
       infantry,
       bridge: area(84, 94, 47, 30),
       river: area(55, 180, 60, 110),
-      archers: hat(166) && hat(185) ? 2 : Number(hat(177))
+      archers: hat(166) && hat(185) ? 2 : Number(hat(172))
     }
   }, png.toString('base64'))
   return { png, ...pixels }
@@ -150,6 +151,7 @@ async function play(file) {
     step = 'выбор площадки внутри первого изгиба и отмена без покупки'
     const wheel = tab.locator('#build')
     assert(await wheel.isHidden())
+    assert.equal((await frame(tab)).archers, 0, 'На пустой площадке не должно быть лучников')
     await click('площадка')
     await wheel.waitFor()
     await lesson('Выберите лучников')
