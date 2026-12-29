@@ -109,16 +109,18 @@ export function climateSurface(shader,name,prints){
     (wet?water:'')+shader.fragmentShader
     .replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
+      #define SURFACE_SNOW
+      float snowCover=0.;
       if(climate.y>.0){
         vec3 face=normalize(cross(dFdx(place),dFdy(place)));
         float above=face.y;
         vec3 flake=texture2D(flecks,(place.xz+.25*place.y)*.154).rgb-.5;
         ${surfaces[name]||surfaces.outcrop}
-        float amount=climate.y*snowpack*smoothstep(-.56,-.11,place.y);
+        snowCover=clamp(climate.y*snowpack*smoothstep(-.56,-.11,place.y),0.,1.);
         vec3 snow=vec3(.643,.777,.855)*(.916+.28*flake.g+.109*flake.b);
         ${name==='ground'?'snow*=vec3(.63)+sampledDiffuseColor.rgb*.415;':''}
         ${name==='crags'?'snow*=vec3(.55,.65,.76);':''}
-        diffuseColor.rgb=mix(diffuseColor.rgb,snow,amount);
+        diffuseColor.rgb=mix(diffuseColor.rgb,snow,snowCover);
       }
       ${soil?`
         float soaked=max(.47*climate.x,wetness*(1.-.87*climate.y));

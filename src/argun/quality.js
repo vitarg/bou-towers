@@ -18,7 +18,9 @@ export class FrameBudget {
     if(this.duration<1.6 || this.frames<8)return false
     const ms=(this.duration-this.longest)*1000/(this.frames-1)
     const previous=this.level
-    if(ms>43) this.level=ms>72?2:Math.min(2,this.level+1)
+    // Keep a 30 Hz display at native quality, but step down before a
+    // sustained miss of that budget turns the camera into a slideshow.
+    if(ms>36) this.level=ms>65?2:Math.min(2,this.level+1)
     else if(this.duration<6 && this.level && ms<19)return false
     else if(ms<19) this.level=Math.max(0,this.level-1)
     this.reset()

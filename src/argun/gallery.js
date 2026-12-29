@@ -19,6 +19,7 @@ const shotNames=()=>({
   tower:t('Сторожевая башня','Watchtower'),
   yard:t('Во дворе','In the courtyard'),
   bridge:t('У моста','River crossing'),
+  water:t('Над водой','Waterline'),
   valley:t('Над долиной','Above the valley'),
   crossings:t('Два моста','Two bridges'),
   falls:t('У водопада','The falls'),
@@ -222,6 +223,7 @@ export class Gallery {
     if(!clip)return
     const end=clip.duration??tourLength
     if(time!==undefined){
+      this.d.view.film.temporal.reset()
       clip.time=Math.max(0,Math.min(time,end))
       clip.paused=true
     }else{

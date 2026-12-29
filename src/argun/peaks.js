@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {model} from '../models.js'
-import {massif,glacierChute,skyline,sunPath,alpenglow,inversion,snowAir} from '../stand/horizon.js'
+import {massif,glacierChute,skyline,alpenglow,inversion,snowAir} from '../stand/horizon.js'
 import {avalanche} from '../stand/avalanche.js'
 import {paint,brush} from './surfaces.js'
 
@@ -109,15 +109,15 @@ function landscape(index){
   return {geo,chute}
 }
 
-export function peaks(scene,index=0) {
+export function peaks(scene,index,{sunDirection,sunTint}) {
   const stand=index===2
   const {geo,chute}=landscape(index)
   const slide=stand&&avalanche(scene,chute)
-  // Read the same moving sun that lights the village and towers.
-  const sun=scene.children.find(o=>o.isDirectionalLight)
+  // Keep the modelling light on the rock faces aligned with the village.
+  // Only the atmospheric glow follows the visible disk.
   const uniforms={
     ...paint,phase:{value:0},dusk:{value:0},clock:{value:0},
-    solar:{value:sun?.position ?? new T.Vector3(-24,16,-9)},
+    sunDirection,sunTint,
   }
   const shaderNoise=`
     float hash(vec2 p){
@@ -149,7 +149,7 @@ export function peaks(scene,index=0) {
     fragmentShader:`
       varying vec3 p, n, pigment;
       varying vec2 info;
-      uniform vec3 solar;
+      uniform vec3 mountainKey,sunDirection,sunTint;
       uniform vec2 climate;
       uniform float dusk, phase,clock;
       ${brush}
@@ -175,7 +175,7 @@ export function peaks(scene,index=0) {
         rock=mix(rock,vec3(.81,.928,1.01),snow);
         rock=mix(rock,pigment*(.25+.96*ridge),info.y);
         rock*=.46+.76*shale+.21*scree+tint.g*.39;
-        vec3 direction=normalize(solar);
+        vec3 direction=mountainKey;
         vec3 top=normalize(vec3(direction.x,direction.y*.95,-direction.z*.23));
         float sun=max(0.,dot(N,top));
         float exposed=smoothstep(1.5,8.34,p.y+ridge*1.4-1.6*layer+tint.r*2.23);
@@ -190,11 +190,11 @@ export function peaks(scene,index=0) {
         vec3 fog=mix(vec3(.238,.454,.567),vec3(.222,.15,.28),dusk);
         c=mix(c,fog,haze);
         ${stand?alpenglow:''}
-        vec3 horizon=${stand?sunPath:'normalize(vec3(mix(.13,.44,phase),.15+.7*sin(phase*3.14159),-1.))'};
+        vec3 horizon=sunDirection;
         ${stand?snowAir:''}
         float angle=distance(normalize(p-cameraPosition),horizon);
         float glow=exp(-angle*12.2)*smoothstep(3.,9.,p.y);
-        c+=mix(vec3(1.,.55,.18),vec3(.86,.34,.17),dusk)*glow;
+        c+=sunTint*vec3(1.,.84,.67)*glow;
         c=mix(c,c*vec3(.299,.47,.671)+fog*.13,climate.x);
         c=mix(c,c*vec3(.52,.61,.726)+fog*.071,climate.y*snow);
         gl_FragColor=vec4(c,1.);

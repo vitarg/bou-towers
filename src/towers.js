@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { craft,finish } from './argun/craft.js'
+import { buildingFinish,craft,finish } from './argun/craft.js'
 import { towers } from './campaign.js'
 import { createDefender } from './units.js'
 import { towerModel } from './tower-models.js'
@@ -16,9 +16,9 @@ const hatchMaterials = new Map()
 // shader needs the surface on each face, even when their colours coincide.
 function watchPart(name, treatment) {
   const part = new THREE.BufferGeometry()
-  part.attributes = { ...model(name).attributes }
-  const surfaces = new Uint8Array(part.attributes.position.count).fill(treatment)
-  part.setAttribute('finishType', new THREE.BufferAttribute(surfaces, 1))
+  const source = model(name)
+  part.attributes = { ...source.attributes }
+  part.setAttribute('finishType', buildingFinish(source,treatment))
   return part
 }
 

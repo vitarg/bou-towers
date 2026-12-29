@@ -65,14 +65,14 @@ function infantry(parent, kind) {
   };
 }
 
-export function createUnit(kind, seed = 0) {
+export function createUnit(kind, seed = 0, colors = unitMaterials) {
   const mounted = kind === 'officer' || kind === 'cavalry';
   const root = group(), body = group(root);
   const move = mounted ? cavalry(body, kind) : infantry(body, kind);
   const meshes = [];
   root.traverse(m => { if (m.isMesh) meshes.push(m); });
   const start = (seed * 2.4) % tau, strideLength = mounted ? 2.39 : .782;
-  let phase = start, lastTime, lastColor = 0, movement = 0, span = 0;
+  let phase = start, lastTime, lastColor = -1, movement = 0, span = 0;
   function animate(time, speed, hit = 0, death = 0, contact, floor) {
     if (time < lastTime) {
       phase = start;
@@ -107,7 +107,7 @@ export function createUnit(kind, seed = 0) {
       width*Math.sin(tilt) - (mounted ? .23 : .084)*Math.cos(tilt)) + .019*rebound;
     const color = Math.round(hit * 6);
     if (color !== lastColor) {
-      for (const mesh of meshes) mesh.material = unitMaterials[color];
+      for (const mesh of meshes) mesh.material = colors[color];
       lastColor = color;
     }
     return landing;

@@ -8,6 +8,14 @@ test('Единичная задержка и обычные 30 кадров в �
   assert.equal(cost.level,0)
 })
 
+test('При устойчивых 24 кадрах в секунду качество снижается по ступеням',()=>{
+  const cost=new FrameBudget()
+  for(const level of [1,2]){
+    for(let i=0;i<39;i++)cost.add(1/24)
+    assert.equal(cost.level,level)
+  }
+})
+
 test('Упрощение под нагрузкой обратимо и требует устойчивого запаса кадров',()=>{
   const cost=new FrameBudget()
   const run=(n,dt)=>Array.from({length:n},()=>cost.add(dt)).filter(Boolean).length

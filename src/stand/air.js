@@ -10,7 +10,10 @@ export const riverMist=/*glsl*/`
     float bank=.85+.46*local+1.62*eddies.r+.43*eddies.g-.21*(point.z+7.);
     float layer=1.-smoothstep(.32,1.96,abs(point.y-bank));
     float steam=smoothstep(-.35,.27,eddies.r+.51*eddies.g+.3*eddies.b);
-    pool+=extent*layer*(.16+.84*steam)*(.66+.34*illumination)*dt;
+    // Keep vapour above the channel, but let the playable bridge cut a
+    // clear path through it when seen from the overhead camera.
+    float deck=(1.-smoothstep(.85,2.1,abs(surface.z+6.)))*smoothstep(6.,15.,eye.y);
+    pool+=(1.-.63*deck)*extent*layer*(.16+.84*steam)*(.66+.34*illumination)*dt;
   }
 `
 

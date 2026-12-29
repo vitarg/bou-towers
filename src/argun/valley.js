@@ -5,7 +5,7 @@ import { sprays } from './botany.js'
 import { lanterns } from './lanterns.js'
 import { joinery } from './joinery.js'
 import {WaterGrid} from './water-grid.js'
-import { wakes,rapids,spray } from './rapids.js'
+import { wakes,rapids,spray,foamMaterial } from './rapids.js'
 import { escarpment } from '../passes/escarpment.js'
 import { branchFlow } from '../passes/basin.js'
 import { cascade } from '../passes/cascade.js'
@@ -106,16 +106,20 @@ export function valley(battle) {
   }
   const riverTime={value:0}
   const foamGeo=new T.BufferGeometry()
-  const ribbon=[]
+  const ribbon=[],edges=[]
   for(let i=0;i<=6;i++){
     const s=i/6,r=Math.sin(PI*s)**.7*.48
-    for(const side of [-1,1])ribbon.push((.162*sin(s*4.8)-.037)+.63*r*side,0,s-.5)
+    for(const side of [-1,1]){
+      ribbon.push((.162*sin(s*4.8)-.037)+.63*r*side,0,s-.5)
+      edges.push(side,s)
+    }
   }
   const tris=[]
   for(let i=0;i<12;i+=2)tris.push(i,i+2,i+1,i+1,i+2,i+3)
   foamGeo.setAttribute('position',new T.Float32BufferAttribute(ribbon,3))
+  foamGeo.setAttribute('uv',new T.Float32BufferAttribute(edges,2))
   foamGeo.setIndex(tris)
-  const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xe1ffff,transparent:true,opacity:.65,depthWrite:false}),350)
+  const foam=new T.InstancedMesh(foamGeo,foamMaterial(),350)
   const flow=animateStream({scene,foam,rocks,posts,waterY,riverTime,index},land)
 
   const cliffs=new Layer()
@@ -209,7 +213,7 @@ export function valley(battle) {
   framing.material.shadowSide=T.BackSide
   if(arch)arch.mesh(scene,solid.clone()).name='arch'
   const fine=details.mesh(scene,solid)
-  if(deck)fine.name='joinery'
+  fine.name='joinery'
   const crossing=deck?suspension(framing.geometry,fine.geometry,deck,bridges[1],roads[1]):null
   const wind=cloth?.finish(scene)
   const drift=index===2?thaw(scene,land,waterY,rocks):null
@@ -320,6 +324,13 @@ export function layRoads({index,roads,painted},land,posts,{road,timber=land.deta
           for(let j=0;j<7;j++){
             const color=tint(['#b2a25f','#ce9e61','#cf9d60','#e0b779','#ce995a','#d5a467','#ada05d'][j],range(.94,1.05))
             road.quad(last[j],last[j+1],p[j+1],p[j],color)
+          }
+          // On a bend the centre line leaves the water before the verge.
+          // Carry the abutment under the unsupported edge of the approach.
+          if(painted&&masonry)for(const edge of [0,7]){
+            const a=last[edge],b=p[edge]
+            if(min(bank(a[0],a[2]),bank(b[0],b[2]))>.94)continue
+            arch.quad(a,b,[b[0],-1.35,b[2]],[a[0],-1.35,a[2]],tint('#8f856e'))
           }
         }
         if(k && distanceToMain(x,z)<.16)break

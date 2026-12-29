@@ -1,7 +1,10 @@
-import { AnimationMixer, Color, Euler, MathUtils, Quaternion, Vector3 } from 'three'
+import { AnimationMixer, Color, Euler, MathUtils, Quaternion, ReplaceStencilOp, Vector3 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { model } from '../models.js'
-import { createUnit } from '../units.js'
+import { dressCostume, markCostume } from '../argun/materials.js'
+import { paint } from '../argun/surfaces.js'
+import { underSky } from './atmosphere.js'
+import { createUnit, unitMaterials } from '../units.js'
 import { part, up } from '../units/rig.js'
 import { height } from './map.js'
 
@@ -104,8 +107,8 @@ function seatRider(horse, leader, knife) {
   }
 }
 
-function mounted(root,leader,knife) {
-  const mount=createUnit('officer')
+function mounted(root,leader,knife,dress,colors) {
+  const mount=createUnit('officer',0,colors)
   const horse=mount.root.getObjectByName('officer-horse')
   const neck=horse.getObjectByName('officer-neck')
   horse.remove(horse.getObjectByName('officer-rider'))
@@ -122,6 +125,7 @@ function mounted(root,leader,knife) {
     tread.scale.set(1.7,.146,1.7)
   }
   const pose=seatRider(horse,leader,knife)
+  dress(mount.root)
   root.add(mount.root)
   mount.root.scale.setScalar(1.08)
   const point=new Vector3(), normal=new Vector3()
@@ -188,7 +192,7 @@ function uniform(name,ally) {
   return shape
 }
 
-function infantry(root,ally,hits,heavy=false) {
+function infantry(root,ally,hits,colors,heavy=false) {
   const kind=ally || heavy ? 'guard' : 'infantry'
   const coat=uniform('gar-rifle-defender',ally)
   const arm=uniform(kind+'-arm',ally)
@@ -204,7 +208,7 @@ function infantry(root,ally,hits,heavy=false) {
   }
   const hand=new Vector3(), front=new Vector3(0,0,1), flat=new Quaternion()
   function recruit(index) {
-    const unit=createUnit(kind,index)
+    const unit=createUnit(kind,index,colors)
     const body=unit.root.getObjectByName(kind)
     body.geometry=coat
     const sleeve=body.getObjectByName(kind+'-arm')
@@ -214,6 +218,7 @@ function infantry(root,ally,hits,heavy=false) {
     head.position.y=.325
     const sabre=part(body,'mount-sabre-arm',[.17,.25,0])
     sabre.geometry=sword
+    sabre.material=colors[0]
     root.add(unit.root)
     unit.root.scale.setScalar(heavy?1.38:1.13)
     if(heavy) {
@@ -312,10 +317,36 @@ function infantry(root,ally,hits,heavy=false) {
 }
 
 export function createPeople(root,leader,knife) {
+  // Only the mounted player marks pixels for the buildings drawn later.
+  // Keep the campaign and foot soldiers on their own materials.
+  function local(base){
+    const material=base.clone()
+    if(paint.surfaceAtlas.value)dressCostume(material)
+    return underSky(material)
+  }
+  function mountedFinish(base){
+    const material=local(base)
+    material.stencilWrite=true
+    material.stencilRef=1
+    material.stencilZPass=ReplaceStencilOp
+    return material
+  }
+  const colors=paint.surfaceAtlas.value?unitMaterials.map(local):unitMaterials
+  const saddle=unitMaterials.map(mountedFinish)
+  function dress(group) {
+    const palette=new Map([[saddle[0],saddle[0]],[unitMaterials[0],saddle[0]]])
+    group.traverse(mesh=>{
+      if(!mesh.isMesh) return
+      const base=mesh.material
+      if(base.name==='Pigment') markCostume(mesh.geometry,'Pigment')
+      if(!palette.has(base))palette.set(base,mountedFinish(base))
+      mesh.material=palette.get(base)
+    })
+  }
+  const ride=mounted(root,leader,knife,dress,saddle)
   const hits=new WeakMap()
-  const ride=mounted(root,leader,knife)
-  const defend=infantry(root,true,hits), advance=infantry(root,false,hits)
-  const armored=infantry(root,false,hits,true)
+  const defend=infantry(root,true,hits,colors),advance=infantry(root,false,hits,colors)
+  const armored=infantry(root,false,hits,colors,true)
   function people(battle,onHoof,onStep) {
     defend(battle.guards,battle.time,onStep)
     advance(battle.enemies,battle.time,onStep)

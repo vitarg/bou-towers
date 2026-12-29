@@ -20,6 +20,7 @@ function batch(geometry,material,count){
   mesh.frustumCulled=mesh.visible=false
   mesh.receiveShadow=true
   mesh.count=0
+  mesh.motionKeys=[]
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   return mesh
 }
@@ -47,6 +48,7 @@ export class Aftermath extends T.Group {
     this.wetness=0
     for(const mesh of this.children){
       mesh.count=0
+      mesh.motionKeys.length=0
       mesh.visible=false
     }
   }
@@ -150,6 +152,7 @@ export class Aftermath extends T.Group {
         size.multiplyScalar(m.scale*min(1,(age-craterDelay)*6))
         if(!deck)size.z*=.91+.13*sin(m.t)
       }
+      mesh.motionKeys[mesh.count]=m
       mesh.setMatrixAt(mesh.count++,matrix.compose(point,turn,size))
       if(!painted)continue
       if(mesh===this.craters){
@@ -162,16 +165,19 @@ export class Aftermath extends T.Group {
         const width=Math.sqrt(fill)
         size.x*=width
         size.z*=width
+        this.pools.motionKeys[this.pools.count]=m.cover??={}
         this.pools.setMatrixAt(this.pools.count++,matrix.compose(point,turn,size))
       }else if(mesh===this.shields){
         const depth=this.weather.snow(m.t+shieldDrop,time)
         if(depth<=0)continue
         point.addScaledVector(direction.copy(axis).applyQuaternion(turn),.016*size.z)
         size.z*=depth
+        this.snowcaps.motionKeys[this.snowcaps.count]=m.cover??={}
         this.snowcaps.setMatrixAt(this.snowcaps.count++,matrix.compose(point,turn,size))
       }
     }
     for(const mesh of this.children){
+      mesh.motionKeys.length=mesh.count
       mesh.visible=mesh.count>0
       if(mesh.visible)mesh.instanceMatrix.needsUpdate=true
     }

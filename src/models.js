@@ -1,5 +1,6 @@
 import {Float32BufferAttribute} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {markCostume} from './argun/materials.js'
 
 // One copy of each pivot-local mesh, shared by the field, replay and portraits.
 const meshes = new Map()
@@ -32,6 +33,7 @@ for (const {scene} of await readModels()) {
       shape.setAttribute('color', rgb)
     }
     shape.name = name
+    markCostume(shape)
     meshes.set(name,shape)
   }
 }

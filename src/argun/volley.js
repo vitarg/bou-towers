@@ -28,6 +28,7 @@ export function flight(out,start,target,height,t,rise){
 
 function projectiles(geometry,material,limit=32){
   const mesh=new T.InstancedMesh(geometry,material,limit)
+  mesh.motionKeys=[]
   mesh.frustumCulled=false
   mesh.count=0
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -62,7 +63,10 @@ export class Volley extends T.Group {
     direction.set(land.x-from.x,height-from.y+4*rise*(1-2*t),land.z-from.z).normalize()
     matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(axis,direction))
     matrix.setPosition(a)
-    if(batch.count<batch.instanceMatrix.count)batch.setMatrixAt(batch.count++,matrix)
+    if(batch.count<batch.instanceMatrix.count){
+      batch.motionKeys[batch.count]=shot
+      batch.setMatrixAt(batch.count++,matrix)
+    }
     // The thin shaft needs a short warm highlight at map distance.
     const width=cannon?.093:max(.034,this.bulletWidth*.84)
     this.put(streak,b.x,b.y,b.z,width,t,cannon?.57:1.04,cannon?.81:.66,0,a.x,a.y,a.z)
@@ -209,6 +213,8 @@ export class Volley extends T.Group {
       a.set(f.x+dx*drift,.2+(1-fall*fall)*(.64+1.63*roll)+.45*bounce*(1-bounce),f.z+dz*drift)
       rotation.setFromEuler(spin.set(angle,fall*2.7,angle+fall*4))
       b.set(r*1.48,r*.86,r)
+      const keys=f.rubble??=[]
+      this.bits.motionKeys[this.bits.count]=keys[i]??={}
       this.bits.setMatrixAt(this.bits.count,matrix.compose(a,rotation,b))
       this.bits.setColorAt(this.bits.count++,rubble[i%rubble.length])
     }
@@ -218,6 +224,7 @@ export class Volley extends T.Group {
   // in a flattened spatter just behind the actual point of hoof contact.
   clods(f,age,wet,size,dx,dz,seed){
     const n=this.cheap?2:mud.length
+    const keys=f.clods??=[]
     for(let i=0;i<n&&this.bits.count<this.bits.instanceMatrix.count;i++){
       const angle=i*2.4+seed*6
       const air=.32+.105*sin(angle)
@@ -229,6 +236,7 @@ export class Volley extends T.Group {
       a.set(f.x-dx*wake+dz*side,f.y+h+r*(settled?.14:.35),f.z-dz*wake-dx*side)
       rotation.setFromEuler(spin.set(settled?0:12*t,angle,settled?0:9*t))
       b.set(r*1.35,r*(settled?.24:.82),r)
+      this.bits.motionKeys[this.bits.count]=keys[i]??={}
       this.bits.setMatrixAt(this.bits.count,matrix.compose(a,rotation,b))
       this.bits.setColorAt(this.bits.count++,mud[i])
     }
@@ -278,7 +286,10 @@ export class Volley extends T.Group {
     spentArrow(a,direction,f,age,view.land)
     matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(axis,direction))
     matrix.setPosition(a)
-    if(this.darts.count<this.darts.instanceMatrix.count)this.darts.setMatrixAt(this.darts.count++,matrix)
+    if(this.darts.count<this.darts.instanceMatrix.count){
+      this.darts.motionKeys[this.darts.count]=f
+      this.darts.setMatrixAt(this.darts.count++,matrix)
+    }
     if(glance&&age<.197)this.sparks(f,age)
     if(age>air&&age-air<.18){
       const t=(age-air)/.18
@@ -316,6 +327,7 @@ export class Volley extends T.Group {
     }
     view.fx.length=count
     for(const batch of [this.darts,this.iron,this.bits]){
+      if(batch.motionKeys)batch.motionKeys.length=batch.count
       batch.visible=batch.count>0
       if(!batch.visible)continue
       upload(batch.instanceMatrix,batch.count)

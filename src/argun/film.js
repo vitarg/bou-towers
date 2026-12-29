@@ -5,6 +5,8 @@ import {snowline,riverMist} from '../stand/air.js'
 import {gorgeAir,clearing} from '../passes/weather.js'
 import {paint} from './surfaces.js'
 import {illustration} from './illustration.js'
+import {Reflections} from './reflections.js'
+import {Temporal,resolve,motionBlur} from './temporal.js'
 
 // Only the world enters these passes. Hit testing, markers and text stay
 // at native resolution in the HUD. All intermediate colour is scene-linear.
@@ -19,10 +21,17 @@ const common=/*glsl*/`
   uniform sampler2D beauty,depth,field;
   uniform mat4 unproject;
   uniform vec3 eye;
-  uniform vec2 texel,smallTexel,planes;
+  uniform vec2 texel,smallTexel,planes,jitter;
   uniform float seconds,phase,airPulse;
   uniform int economy;
   uniform vec2 climate;
+  float cameraDepth(float z){
+    #ifdef ORTHO_FIELD
+      return mix(planes.x,planes.y,z);
+    #else
+      return planes.x*planes.y/(planes.y+(planes.x-planes.y)*z);
+    #endif
+  }
   vec3 worldPosition(vec2 uv) {
     vec4 h=unproject*vec4(uv*2.-1.,texture2D(depth,uv).r*2.-1.,1.);
     return h.xyz/h.w;
@@ -39,14 +48,25 @@ const radiance=common+/*glsl*/`
   uniform mat4 fromSun;
   uniform vec3 sunDirection;
   const float drift=1.55;
+  #ifdef ORTHO_FIELD
+  float terrace(vec3 p){
+    float landing=1.45*clamp((p.x-7.)/2.8,0.,1.);
+    return 1.05-sign(p.z)*1.05*smoothstep(landing,4.3,abs(p.z));
+  }
+  #endif
   // Trace the cold pool above the source of the river together with the
   // sunlight. Stop at the visible surface so the near pines stay in focus.
   vec2 air(vec3 surface){
-    vec3 ray=surface-eye;
+    #ifdef ORTHO_FIELD
+      vec3 startPoint=(unproject*vec4(uv0*2.-1.,-1.,1.)).xyz;
+    #else
+      vec3 startPoint=eye;
+    #endif
+    vec3 ray=surface-startPoint;
     float len=length(ray);
     ray/=max(.001,len);
     float slope=abs(ray.y)>.0001?ray.y:.0001;
-    float low=(-.91-eye.y)/slope, high=(9.53-eye.y)/slope;
+    float low=(-.91-startPoint.y)/slope, high=(9.53-startPoint.y)/slope;
     float start=max(.0,min(low,high));
     float stop=min(min(len,max(low,high)),start+35.);
     if(start>=stop)return vec2(0.);
@@ -54,12 +74,28 @@ const radiance=common+/*glsl*/`
     int steps=economy==0?18:economy==1?12:8;
     float dt=(stop-start)/float(steps);
     vec3 offset=dt*ray;
-    vec3 point=eye+ray*(start+dt*noise(gl_FragCoord.xy));
+    vec3 point=startPoint+ray*(start+dt*noise(gl_FragCoord.xy));
     vec3 projected=(fromSun*vec4(point,1.)).xyz;
     vec3 stepSun=(fromSun*vec4(offset,0.)).xyz;
     for(int i=0;i<steps;i++){
       float bounds=max(max(abs(projected.x-.5),abs(projected.y-.5)),abs(projected.z-.5));
       float illumination=mix(texture(shadowDepth,projected),.58,smoothstep(.462,.499,bounds));
+      float local=textureLod(field,point.xz*.023-vec2(seconds*.001,0.),0.).r;
+      #ifdef ORTHO_FIELD
+      // The aul is built on a slope. The last cup of cold air hangs
+      // over the millrace and the high terraces catch the rising light.
+      float altitude=point.y-terrace(point);
+      float fringe=smoothstep(5.1,10.6,-point.z);
+      float height=1.-smoothstep(.72,5.3,altitude);
+      float mist=height*(.18+1.12*fringe)*(.23+local*1.39);
+      if(point.z>1.3&&altitude<2.8){
+        float bank=point.x< -3.7?abs(length(vec2(point.x+3.7,max(.0,point.z-5.)))-3.3):abs(point.z-8.3);
+        float edge=(1.-smoothstep(.4,2.1,bank))*smoothstep(1.3,2.8,point.z);
+        float stream=textureLod(field,point.xz*.087-vec2(.015,.006)*seconds,0.).g;
+        float curls=1.-smoothstep(.08,.58,abs(altitude-.15-.52*stream));
+        pool+=edge*curls*smoothstep(.22,.74,stream)*(.26+.74*illumination)*dt;
+      }
+      #else
       float mountain=smoothstep(4.,14.,-point.z);
       #ifdef LAST_STAND
         float side=smoothstep(6.,16.,point.x)*smoothstep(1.,13.,-point.z);
@@ -68,12 +104,12 @@ const radiance=common+/*glsl*/`
       #endif
       float body=.43+mountain*1.52+side*1.31;
       float height=1.-smoothstep(1.,9.35,point.y);
-      float local=textureLod(field,point.xz*.023-vec2(seconds*.001,0.),0.).r;
       float mist=height*body*(.14+local*1.52);
+      #endif
       amount+=(.051+.949*illumination)*mist*dt;
       #ifdef LAST_STAND
         ${riverMist}
-      #else
+      #elif !defined(ORTHO_FIELD)
       if(point.z < -7.4 && point.y<5.4 && point.x < -.5){
         float channel=point.x+10.+(point.z+12.)*.51;
         vec2 taper=vec2(channel*.154,(point.z+13.8)*.16);
@@ -98,14 +134,22 @@ const radiance=common+/*glsl*/`
       // its full thickness into a rider only a few paces from the camera.
       pool*=.09+.91*smoothstep(3.,12.,len);
       amount*=.48+.52*smoothstep(3.,11.,len);
+    #elif defined(ORTHO_FIELD)
+      // Stop the low-lying mist at the water's edge and at the first
+      // visible surface, especially the saddle and mill in front of it.
+      pool*=.66*(1.-smoothstep(.04,.44,surface.y-terrace(surface)));
     #endif
     float forward=pow(max(0.,dot(ray,sunDirection)),4.);
     return 1.-exp(-vec2((1.+1.63*forward)*amount*.049,pool*.44));
   }
   vec3 glow(vec2 p){
-    vec3 c=texture2D(beauty,p).rgb;
-    float br=max(luminance(c),max(c.r,max(c.g,c.b))*.73);
-    return min(c,vec3(3.))*smoothstep(.41,1.32,br);
+    vec3 c=max(vec3(0.),texture2D(beauty,p).rgb);
+    float br=max(luminance(c),max(c.r,max(c.g,c.b))*.69);
+    // Soft threshold in scene light. Preserve the colour of the brightest
+    // texels and limit the contribution of a single specular glint.
+    float ramp=clamp(br-.41,0.,.66);
+    float excess=max(br-.74,ramp*ramp/1.32);
+    return c*(min(2.15,excess)/max(.001,br));
   }
   void main(){
     vec2 d=smallTexel*.34;
@@ -129,37 +173,110 @@ const diffuse=/*glsl*/`
     gl_FragColor=c;
   }`
 
-const printing=common+/*glsl*/`
-  uniform sampler2D haze;
-  uniform float pixels;
-  const float glowGain=.193, edgeLight=.58, occlusion=.78;
+// Near-field occlusion uses distances in metres. Work before temporal
+// accumulation so subpixel samples also stabilise the feet, reins and rails.
+const contact=/*glsl*/`
+  uniform float pixels,focus;
+  uniform vec3 keyInView;
+  uniform vec2 opticalCenter;
   float linearZ(vec2 uv) {
-    float z=texture2D(depth,uv).r;
-    return (planes.x*planes.y)/(planes.y+(planes.x-planes.y)*z);
+    return cameraDepth(texture2D(depth,uv).r);
   }
-  // Opposite samples cancel on a sloped plane. Only nearby objects can
-  // darken the foot of a wall. Very distant steps are silhouettes.
-  float shelter(float z){
-    float px=z/pixels;
-    float angle=(noise(gl_FragCoord.xy)-.5)*.84;
+  vec3 grounded(vec3 light,float z){
+    #ifdef ORTHO_FIELD
+      float px=1./pixels;
+    #else
+      float px=z/pixels;
+    #endif
+    float reach=max(8.,focus+2.6);
+    if(px>=.093||z>reach+6.5)return light;
+    // Opposite samples cancel on a sloping plane. Reject steps larger
+    // than a local contact so distant ridges cannot outline the subject.
+    // Rotate the kernel with the sampling sequence. A fixed interleaved
+    // pattern leaves a fine crosshatch underneath a stationary object.
+    float turn=fract(noise(gl_FragCoord.xy)+jitter.x/texel.x);
+    float angle=turn*3.14159265;
     vec2 v=vec2(cos(angle),sin(angle));
     mat2 stepAngle=mat2(.36236,.93204,-.93204,.36236);
     float obscured=0.;
-    int pairs=6-economy;
+    int pairs=economy==0?6:4-economy;
     for(int k=0;k<pairs;k++){
-      float r=.041+.0082*float(k*k);
-      float span=clamp(r/px,1.22,21.);
+      float ring=float(k)*float(5-economy)/float(pairs-1);
+      float r=.021+.0073*ring*ring;
+      #ifdef ORTHO_FIELD
+        r*=1.53;
+      #endif
+      float span=clamp(r/px,1.22,26.);
       vec2 delta=v*texel*span;
       vec2 d=z-vec2(linearZ(uv0+delta),linearZ(uv0-delta));
       vec2 slope=d*inversesqrt(d*d+vec2(px*px*span*span));
-      vec2 fall=1.-smoothstep(.17,.79,abs(d));
-      float shade=(slope.x+slope.y)*min(fall.x,fall.y)-.049;
+      vec2 fall=1.-smoothstep(.15,.64,abs(d));
+      float shade=(slope.x+slope.y)*min(fall.x,fall.y)-.052;
       obscured+=max(.0,shade);
       v=stepAngle*v;
     }
-    return min(.78,obscured/float(pairs))*(1.-smoothstep(.036,.103,px));
+    float ambient=min(.76,obscured/float(pairs));
+    #ifdef ORTHO_FIELD
+      ambient*=1.46;
+    #endif
+    // Trace a short ray towards the key. Its perspective projection
+    // includes off-centre menu and portrait lenses. A thickness test
+    // rejects foreground silhouettes in front of unrelated receivers.
+    float shadow=0.;
+    if(economy==0&&px<.055){
+      #ifdef ORTHO_FIELD
+        vec2 stepUV=keyInView.xy*texel*pixels;
+      #else
+        vec2 ray=(uv0-opticalCenter)/(texel*pixels);
+        vec2 stepUV=(keyInView.xy+ray*keyInView.z)*texel*pixels;
+      #endif
+      float bias=.008+px*.57;
+      for(int k=0;k<5;k++){
+        float s=(float(k)+.53+.42*turn)*.2;
+        float t=.014+.22*s*s;
+        float distanceZ=z-t*keyInView.z;
+        #ifdef ORTHO_FIELD
+          vec2 uv=uv0+stepUV*t;
+        #else
+          vec2 uv=uv0+stepUV*t/max(distanceZ,.01);
+        #endif
+        if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+        float gap=distanceZ-linearZ(uv);
+        float hit=smoothstep(bias,bias+.026,gap)*(1.-smoothstep(.064,.19,gap));
+        shadow=max(shadow,hit*(1.-s*s));
+      }
+      shadow*=(1.-smoothstep(.027,.055,px))*(1.-.72*climate.x-.49*climate.y);
+    }
+    float strength=(1.-smoothstep(.039,.093,px))*(1.-smoothstep(reach,reach+6.5,z));
+    return light*exp(-strength*(ambient*vec3(.74,.67,.59)+shadow*vec3(.16,.132,.11)));
+  }`
+
+const printing=common+contact+/*glsl*/`
+  uniform sampler2D haze,halo;
+  uniform bool resolved;
+  uniform vec3 airTint;
+  const float edgeLight=.51;
+  uniform float pigment,portrait;
+  vec3 detail(vec3 c,float z){
+    if(!resolved||economy!=0||pigment!=0.||z>focus+8.)return c;
+    vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
+    vec3 ring=texture2D(beauty,uv0+dx).rgb+texture2D(beauty,uv0-dx).rgb+
+              texture2D(beauty,uv0+dy).rgb+texture2D(beauty,uv0-dy).rgb;
+    float y=luminance(c);
+    float contrast=(y-.25*luminance(ring))/(y+.049);
+    return c*(1.+clamp(.34*contrast,-.088,.12));
   }
-  uniform float focus,pigment,portrait;
+  // Soft toe, linear middle grey and a smooth shoulder. Roll off each
+  // channel only after a slight compression towards neutral in highlights.
+  vec3 filmic(vec3 c){
+    c=max(c-vec3(.0013),vec3(0.))*1.09;
+    float y=luminance(c);
+    c=mix(c,vec3(y),.1*smoothstep(.72,2.4,y));
+    c*=.81+.19*smoothstep(0.,.147,y);
+    const float knee=.438;
+    vec3 high=max(c-knee,vec3(0.));
+    return min(c,knee)+(1.-knee)*(1.-exp(-high/(1.-knee)));
+  }
   const float iris=1.04;
   // A small disc of confusion behind the hero. Reject closer samples
   // so a dark cloak or hat cannot leak into a sunlit mountain.
@@ -197,6 +314,7 @@ const printing=common+/*glsl*/`
     return acc/total;
   }
 
+  ${motionBlur}
   ${afterglow}
   #ifdef LAST_STAND
     ${etching}
@@ -207,14 +325,26 @@ const printing=common+/*glsl*/`
     vec3 world=worldPosition(uv0);
     vec4 fog=texture2D(haze,uv0);
     float z=linearZ(uv0);
+    if(!resolved)color=grounded(color,z);
+    color=detail(expose(color,z),z);
     color=focusNear(color,z);
     if(portrait>0.)color=focusFar(color,z);
     if(pigment>.01)color=brushwork(color);
-    float contact=1.-smoothstep(1.19,3.8,world.y);
+    #ifdef ORTHO_FIELD
+    float sunset=4.*phase*(1.-phase);
+    float farSlope=smoothstep(focus-.45,focus+7.25,z);
+    // The trees mark the end of the upper road. Only the rock shelf
+    // behind them recedes into the cooler air along the ridge.
+    float ridge=smoothstep(7.5,12.4,-world.z);
+    // At the front of the millpond the ray has passed through very
+    // little valley air. Keep the sky veil off the near water and bank.
+    float airColumn=smoothstep(focus-7.5,focus-.8,z);
+    float extent=.06*farSlope+.32*ridge+fog.a*(.13+.14*farSlope)*airColumn;
+    vec3 veil=mix(airTint,vec3(.69,.33,.15),sunset*.52);
+    color=mix(color,veil,extent);
+    color+=.27*fog.rgb+.097*texture2D(halo,uv0).rgb;
+    #else
     float floorMask=1.-smoothstep(9.,14.,abs(world.z));
-    float ambient=contact*floorMask;
-    if(ambient>0.)ambient*=shelter(z);
-    color*=vec3(1.)-ambient*occlusion*vec3(.76,.71,.62);
     float sunset=smoothstep(.49,.87,phase), dusk=smoothstep(.7,1.,phase);
     #ifdef TWIN_PASSES
       float dawn=(1.-smoothstep(.026,.42,phase))*(1.-climate.x*.19-climate.y*.44);
@@ -239,7 +369,14 @@ const printing=common+/*glsl*/`
     beams*=.79+.21*smoothstep(-1.,1.,world.y);
     beams*=1.+climate.x*.92;
     color=color*(1.-beams*.47)+beams*warmth;
-    color+=fog.rgb*glowGain*(.79+.72*dusk)*(1.-.72*smoothstep(31.,69.,z));
+    // A longer low ray crosses more cool valley air. Keep the focus
+    // plane and the playable road clear from every camera height.
+    float travel=max(0.,length(world-eye)-max(5.2,.89*focus));
+    float density=(.006+.008*climate.x+.005*climate.y)*exp(-.108*max(0.,world.y));
+    float veil=(1.-exp(-travel*density))*(1.-smoothstep(46.,98.,z));
+    color=mix(color,mix(airTint,warmth,.21),.55*veil);
+    vec3 diffusion=.18*fog.rgb+.084*texture2D(halo,uv0).rgb;
+    color+=diffusion*(.91+.58*dusk)*(1.-.67*smoothstep(31.,69.,z));
     color+=vec3(.99,.431,.167)*fringe*max(.03,side)*dawn*edgeLight;
     // Ambient colour under the trees and on the sun-facing side of the
     // gorge. Anchor these broad strokes to the terrain while the lens moves.
@@ -264,15 +401,11 @@ const printing=common+/*glsl*/`
     color=mix(color,vec3(.17,.359,.458),clearing*blue*(1.-dusk)*.214);
     #endif
     if(shotCount>0)color=reflectedFire(world,color,dusk);
+    #endif
     vec2 q=uv0-.5;
     float v=smoothstep(.123,.512,dot(q,q));
-    color*=1.-.47*v;
-    // Compress only the shoulder. Keep the warm highlights in the stone
-    // and retain a little cool colour at the bottom of the scale.
-    float knee=.714;
-    vec3 hi=max(color-knee,vec3(0.));
-    color=min(color,knee)+hi/(1.+hi/(1.-knee));
-    vec3 c=linearToOutputTexel(vec4(max(color,vec3(.0)),1.)).rgb;
+    color*=1.-.4*v;
+    vec3 c=linearToOutputTexel(vec4(filmic(color),1.)).rgb;
     float lum=luminance(c);
     if(pigment>.01){
       c=mix(c,smoothstep(vec3(-.052),vec3(.997),c),.236);
@@ -281,9 +414,9 @@ const printing=common+/*glsl*/`
       c*=vec3(1.0,.993,.988);
       c+=vec3(.012,.006,-.006)*smoothstep(.3,.66,lum);
     }
-    c=mix(vec3(lum),c,1.139);
-    c=(c-.41)*1.121+.427;
-    c+=vec3(.007,.032,.048)*(1.-smoothstep(.0,.47,lum));
+    c=mix(vec3(lum),c,1.+.117*(1.-smoothstep(.66,.99,lum)));
+    c+=.33*(lum-.41)*lum*(1.-lum);
+    c+=vec3(.005,.021,.036)*(1.-smoothstep(.0,.43,lum));
     if(pigment<-.01)c=engraving(c,z);
     #ifdef LAST_STAND
       c=traceFigures(c);
@@ -293,24 +426,33 @@ const printing=common+/*glsl*/`
   }`
 
 export class Film {
-  constructor(view){
+  constructor(view,sunDirection){
     this.view=view
+    if(view.land?.wake)this.reflections=new Reflections(view)
     this.size=new T.Vector2()
     const {renderer}=view
     const gl=renderer.getContext()
     const hdr=renderer.extensions.has('EXT_color_buffer_float')
+    this.hdr=hdr
     const formats=gl.getInternalformatParameter(gl.RENDERBUFFER,hdr?gl.RGBA16F:gl.RGBA8,gl.SAMPLES)
-    const depthFormats=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES)
+    const stencilBuffer=!!view.camera.isOrthographicCamera
+    const depthFormat=stencilBuffer?gl.DEPTH24_STENCIL8:gl.DEPTH_COMPONENT24
+    const depthFormats=gl.getInternalformatParameter(gl.RENDERBUFFER,depthFormat,gl.SAMPLES)
     this.samples=formats?.includes(4)&&depthFormats?.includes(4)?4:0
     const type=hdr?T.HalfFloatType:T.UnsignedByteType
-    this.beauty=new T.WebGLRenderTarget(1,1,{type,samples:this.samples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)})
+    const depthTexture=new T.DepthTexture(1,1,stencilBuffer?T.UnsignedInt248Type:T.UnsignedIntType)
+    if(stencilBuffer)depthTexture.format=T.DepthStencilFormat
+    this.beauty=new T.WebGLRenderTarget(1,1,{type,samples:this.samples,depthTexture,stencilBuffer})
     this.haze=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false})
     this.scratch=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false})
+    this.halo=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false})
+    this.wide=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false})
     const uniforms=this.uniforms={
       climate:paint.climate,beauty:{value:this.beauty.texture},depth:{value:this.beauty.depthTexture},
-      haze:{value:this.haze.texture},source:{value:null},
+      haze:{value:this.haze.texture},halo:{value:null},source:{value:null},resolved:{value:false},
+      keyInView:{value:new T.Vector3()},opticalCenter:{value:new T.Vector2()},airTint:{value:view.scene.fog.color},
       shadowDepth:{value:null},fromSun:{value:view.sun.shadow.matrix},
-      sunDirection:paint.mountainKey,seconds:paint.breeze,field:paint.field,
+      sunDirection,seconds:paint.breeze,field:paint.field,
       unproject:{value:new T.Matrix4()},eye:{value:new T.Vector3()},
       texel:{value:new T.Vector2()},smallTexel:{value:new T.Vector2()},
       axis:{value:new T.Vector2()},planes:{value:new T.Vector2()},
@@ -318,12 +460,15 @@ export class Film {
       pixels:{value:1},phase:{value:0},airPulse:{value:0},
       shots:{value:Array.from({length:lamps},()=>new T.Vector4())},shotCount:{value:0},
     }
-    if(view.land.signals){
+    if(view.land?.signals){
       this.outline=new Silhouettes(uniforms,view.b.pads)
     }
-    const defines=view.b.index===1?{TWIN_PASSES:1}:view.b.index===2?{LAST_STAND:1}:{}
+    const defines=view.camera.isOrthographicCamera?{ORTHO_FIELD:1}:
+      view.b.index===1?{TWIN_PASSES:1}:view.b.index===2?{LAST_STAND:1}:{}
     const program=fragmentShader=>new T.ShaderMaterial({defines,uniforms,vertexShader,fragmentShader,
       depthWrite:false,depthTest:false,blending:T.NoBlending,toneMapped:false})
+    this.temporal=new Temporal(uniforms)
+    this.resolve=program(common+contact+resolve)
     this.scatter=program(radiance)
     this.blur=program(diffuse)
     this.grade=program(printing)
@@ -336,15 +481,24 @@ export class Film {
   }
 
   dispose(){
-    for(const target of [this.beauty,this.haze,this.scratch]) target.dispose()
-    for(const pass of [this.scatter,this.blur,this.grade]) pass.dispose()
+    this.temporal.dispose()
+    this.reflections?.dispose()
+    for(const target of [this.beauty,this.haze,this.scratch,this.halo,this.wide]) target.dispose()
+    for(const pass of [this.scatter,this.blur,this.grade,this.resolve]) pass.dispose()
     this.outline?.dispose()
     this.surface.geometry.dispose()
   }
 
   setLook(index){
+    if(index!==this.look)this.temporal.reset()
     this.look=index===1||index===2?index:0
     this.uniforms.pigment.value=[0,1.13,-1][this.look]
+  }
+
+  release(){
+    this.resize(1,1)
+    this.reflections?.release()
+    this.outline?.mask.setSize(1,1)
   }
 
   resize(w,h){
@@ -352,6 +506,8 @@ export class Film {
     const level=this.view.renderLevel
     if(this.beauty.width===w && this.beauty.height===h && u.economy.value===level)return
     u.economy.value=level
+    this.temporal.reset()
+    if(w===1||level===2)this.temporal.dispose()
     const samples=w*h>2300000 || level>0 ? 0 : this.samples
     if(samples!==this.beauty.samples) {
       this.beauty.dispose()
@@ -362,6 +518,9 @@ export class Film {
     const width=Math.ceil(w/divisor),height=Math.ceil(h/divisor)
     this.haze.setSize(width,height)
     this.scratch.setSize(width,height)
+    const down=level?1:Math.ceil(width/4),across=level?1:Math.ceil(height/4)
+    this.halo.setSize(down,across)
+    this.wide.setSize(down,across)
     u.texel.value.set(1/w,1/h)
     u.smallTexel.value.set(1/width,1/height)
   }
@@ -373,31 +532,43 @@ export class Film {
     r.render(this.surface,this.ortho)
   }
 
-  render(camera){
+  render(camera,still=false){
     const {view}=this, {renderer:r}=view,u=this.uniforms
     const enabled=!view.lowDetail
     view.canvas.classList.toggle('film',enabled)
     if(!enabled){
       // Release the multisampled and half-float targets on a small device.
-      this.resize(1,1)
-      this.outline?.mask.setSize(1,1)
+      this.release()
       return r.render(view.scene,camera)
     }
     const {x,y}=r.getDrawingBufferSize(this.size)
     this.resize(x,y)
-    r.setRenderTarget(this.beauty)
-    r.render(view.scene,camera)
-    u.phase.value=view.director.phase
-    u.pixels.value=camera.projectionMatrix.elements[5]*y*.5
-    u.portrait.value=Number(camera===view.director.lens&&view.director.closeup)
+    this.reflections?.render(camera,x,y)
+    const temporal=this.hdr&&view.renderLevel!==2
+    u.beauty.value=this.beauty.texture
     u.focus.value=camera===view.camera?view.distance/view.zoom:view.director.focus
-    u.planes.value.set(camera.near,camera.far)
+    u.resolved.value=temporal
+    if(temporal)this.temporal.begin(view,camera,x,y,still)
+    try{
+      r.setRenderTarget(this.beauty)
+      r.render(view.scene,camera)
+      u.planes.value.set(camera.near,camera.far)
+      const projection=camera.projectionMatrix.elements
+      u.pixels.value=projection[5]*y*.5
+      if(!camera.isOrthographicCamera)u.opticalCenter.value.set(.5-.5*projection[8],.5-.5*projection[9])
+      u.keyInView.value.copy(view.sun.position).transformDirection(camera.matrixWorldInverse)
+      u.unproject.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
+      this.outline?.render(view,x,y,camera)
+      if(temporal)this.temporal.accumulate(this,camera)
+    }finally{
+      if(temporal)this.temporal.end(camera)
+    }
+    u.phase.value=view.director?.phase??view.phase
+    u.portrait.value=Number(camera===view.director?.lens&&view.director.closeup)
     u.eye.value.copy(camera.position)
-    u.unproject.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     const shadow=view.sun.shadow
     u.shadowDepth.value=shadow.map?.depthTexture
     u.fromSun.value=shadow.matrix
-    this.outline?.render(view,x,y,camera)
     this.pass(this.scatter,this.haze)
     u.axis.value.set(u.smallTexel.value.x,0)
     u.source.value=this.haze.texture
@@ -405,6 +576,17 @@ export class Film {
     u.axis.value.set(0,u.smallTexel.value.y)
     u.source.value=this.scratch.texture
     this.pass(this.blur,this.haze)
+    // Larger halo at a twelfth of the display resolution. Lower quality
+    // tiers fold both scales into the existing small blur.
+    if(!view.renderLevel){
+      u.axis.value.set(1/this.halo.width,0)
+      u.source.value=this.haze.texture
+      this.pass(this.blur,this.wide)
+      u.axis.value.set(0,1/this.halo.height)
+      u.source.value=this.wide.texture
+      this.pass(this.blur,this.halo)
+    }
+    u.halo.value=view.renderLevel?this.haze.texture:this.halo.texture
     this.pass(this.grade,null)
   }
 }

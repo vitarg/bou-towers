@@ -54,11 +54,13 @@ export class Panorama {
   get hold(){
     return this.active&&this.photo&&(this.view.b.state==='active'||!!this.clip)
   }
+  get playing(){
+    return this.active && (this.replay?!this.replay.paused:!this.photo&&!this.flight?.paused)
+  }
   // The main loop already draws while the world is running. A frozen
   // photo only needs another frame after input or a lighting change.
   get pendingFrame(){
-    const playing=this.replay?!this.replay.paused:!this.photo&&!this.flight?.paused
-    return this.active && (playing||this.repaint||this.capture||this.phase!==this.choice)
+    return this.active && (this.playing||this.repaint||this.capture||this.phase!==this.choice)
   }
   open(first=false,won=null,quickReplay=false){
     const v=this.view
@@ -68,7 +70,6 @@ export class Panorama {
     this.clip=first?null:v.reel.scene()
     if(quickReplay&&!this.clip)return false
     this.active=true
-    if(v.renderLevel)v.setGraphics(v.lowDetail)
     this.photo=photo
     this.shots=lenses(v.b.index)
     this.soldier=this.photo&&onMarch(v)
@@ -167,7 +168,6 @@ export class Panorama {
     this.active=false
     this.flight=null
     this.exit=0
-    if(v.budget.level)v.setGraphics(v.lowDetail)
     this.el.hidden=true
     this.camera=null
     this.gallery.gestures.reset()
@@ -259,8 +259,7 @@ export class Panorama {
   // Draw into a larger back buffer for a single frame, without applying
   // a CSS scale or copying the HUD. The normal view is drawn afterwards.
   still(camera){
-    const v=this.view,r=v.renderer
-    const old=r.getPixelRatio()
+    const v=this.view
     const scale=Math.min(3.2,2400/max(v.w,v.h),Math.sqrt(3340000/(v.w*v.h)))
     const frame=this.replay?'replay-'+Math.round(this.replay.time*100):this.flight?'flight-'+Math.round(this.flight.time*10):this.shot+1
     const name=['Argun-','Twin-Passes-','Last-Stand-'][v.b.index]+(v.b.index+1)+'-'+frame+'-'+['cinema','gouache','etching','light'][v.lowDetail?3:v.film.look]
@@ -283,15 +282,15 @@ export class Panorama {
     this.capture=false
     this.saving=true
     try{
-      r.setDrawingBufferSize(v.w,v.h,scale)
+      v.setGraphics(v.lowDetail,scale)
       width=v.canvas.width
       height=v.canvas.height
-      v.film.render(camera)
+      v.film.render(camera,true)
       v.canvas.toBlob(succeed,'image/png')
     }catch{
       succeed(null)
     }finally{
-      r.setDrawingBufferSize(v.w,v.h,old)
+      v.setGraphics(v.lowDetail)
     }
   }
 }

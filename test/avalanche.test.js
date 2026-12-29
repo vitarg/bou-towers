@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Scene} from 'three'
+import {Color,Scene} from 'three'
+import {sky} from '../src/argun/air.js'
 import {peaks} from '../src/argun/peaks.js'
 import {avalancheAge} from '../src/stand/avalanche.js'
 
 test('Лавина сходит только в третьей главе, через пять секунд и ещё раз через 89',()=>{
   for(const index of [0,1]){
     const scene=new Scene()
-    peaks(scene,index)(8.5,0,.4)
+    peaks(scene,index,sky(scene,false,new Color()))(8.5,0,.4)
     assert.equal(scene.getObjectByName('avalanche'),undefined)
   }
   assert.ok(avalancheAge(4.99)<0)
@@ -17,7 +18,7 @@ test('Лавина сходит только в третьей главе, че�
 })
 
 test('Снег разгоняется от гребня до облаков, пыль рассеивается и повтор совпадает с игрой',()=>{
-  const scene=new Scene(),update=peaks(scene,2)
+  const scene=new Scene(),update=peaks(scene,2,sky(scene,true,new Color()))
   const cloud=scene.getObjectByName('avalanche')
   const g=cloud.geometry,{origin,params}=g.attributes
   function frame(time){

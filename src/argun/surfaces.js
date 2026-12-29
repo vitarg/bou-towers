@@ -35,6 +35,7 @@ function pigments() {
 
 export const paint={
   surfaceAtlas:{value:null},
+  microAtlas:{value:null},materialDetail:{value:true},
   mountainKey:{value:new T.Vector3()},sunHeight:{value:0},breeze:{value:0},
   cloudLayer:{value:new T.Vector4()},
   field:{value:pigments()},climate:{value:new T.Vector2()},wetness:{value:0},
@@ -51,8 +52,8 @@ export function cloudShadow(shader,point,sampler='field'){
       vec2 uvCloud=(foot-cloudLayer.z*vec2(.91,.28))*vec2(.0115,.009)+vec2(.688,.328);
       float mass=textureLod(${sampler},uvCloud,2.).r;
       float wisp=textureLod(${sampler},uvCloud*2.13+vec2(.43,.04+cloudLayer.z*.00053),2.).r;
-      float cover=smoothstep(.467,.691,mix(mass,wisp,.22));
-      vec3 daylight=mix(vec3(1.075,1.048,1.018),vec3(.39,.55,.75),cover);
+      float cloudCover=smoothstep(.467,.691,mix(mass,wisp,.22));
+      vec3 daylight=mix(vec3(1.075,1.048,1.018),vec3(.39,.55,.75),cloudCover);
       outgoingLight*=mix(vec3(1.),daylight,cloudLayer.w);
       #include <opaque_fragment>`)
 }
@@ -89,7 +90,88 @@ export async function prepareSurfaces(url){
   atlas.magFilter=T.LinearFilter
   atlas.generateMipmaps=true
   atlas.needsUpdate=true
+  paint.surfaceAtlas.value?.dispose()
   paint.surfaceAtlas.value=atlas
+  paint.microAtlas.value?.dispose()
+  paint.microAtlas.value=null
+}
+
+// The imported towers have their own painted stone, timber and fabric.
+// The source atlas has flipY=false, matching the canvas row order. Split
+// its quarters before filtering so the mortar cannot bleed onto the flag.
+let towerSheet
+export function registerTowerPaint(image){
+  towerSheet=image
+}
+
+function towerPixels(size){
+  if(!towerSheet)return
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=size
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  if(!ctx)return
+  ctx.drawImage(towerSheet,0,0,size,size)
+  const data=ctx.getImageData(0,0,size,size).data
+  canvas.width=canvas.height=1
+  return data
+}
+
+// RGB is a tangent-space normal, A is dry roughness. These are linear data,
+// never sRGB. One filtered lookup supplies both maps, even on mixed meshes.
+// The first four layers match the turf, road, slate and limestone swatches.
+export function reliefAtlas(){
+  const {data:field,width:n}=paint.field.value.image
+  const source=paint.surfaceAtlas.value?.image.data
+  const tower=towerPixels(2*n),layers=tower?12:8
+  const linear=Float32Array.from({length:256},(_,i)=>new T.Color().setRGB(i/255,0,0,T.SRGBColorSpace).r)
+  const luminance=(rgb,i)=>.2126*linear[rgb[i]]+.7152*linear[rgb[i+1]]+.0722*linear[rgb[i+2]]
+  const height=new Float32Array(n*n),data=new Uint8Array(layers*n*n*4)
+  const wave=Float32Array.from({length:n},(_,i)=>Math.sin(i*2*Math.PI*32/n))
+  const mask=n-1
+  for(let layer=0;layer<layers;layer++){
+    // Sample a 2x2 footprint of the 512px painting. Grain and weave are
+    // periodic in both directions, including at the central differences.
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const t=y*n+x,i=t*4
+      const wash=field[i]/255-.5,grain=field[i+1]/255-.5,tooth=field[i+2]/255-.5
+      let h
+      if(layer<4){
+        const k=4*((layer*n+y)*4*n+x*2)
+        const l=source?(luminance(source,k)+luminance(source,k+4)+luminance(source,k+8*n)+luminance(source,k+8*n+4))*.25:.25+wash
+        h=Math.sqrt(l)+.11*grain+.058*tooth
+      }else if(layer>=8){
+        const k=4*((y+(layer>=10?n:0))*2*n+x+(layer%2)*n)
+        h=Math.sqrt(luminance(tower,k))+.13*grain+.04*tooth
+      }else if(layer===4){ // long fibres, with small deviations around knots
+        h=wash*.33+grain*.14+.079*Math.sin(x*2*Math.PI*24/n+wash*7)
+      }else if(layer===5){ // crossed threads
+        h=.051*wave[x]*wave[y]+.047*tooth+.15*grain
+      }else if(layer===6){ // pebbled leather
+        h=.22*grain+.06*tooth+.36*wash
+      }else{ // brushed metal
+        h=.041*tooth+.026*wave[y]+.11*wash
+      }
+      height[t]=h
+    }
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const t=y*n+x,i=4*(layer*n*n+t)
+      const dx=height[y*n+((x-1)&mask)]-height[y*n+((x+1)&mask)]
+      const dy=height[((y-1)&mask)*n+x]-height[((y+1)&mask)*n+x]
+      const scale=1/Math.sqrt(1+dx*dx+dy*dy)
+      data[i]=Math.round(127.5*(1+dx*scale))
+      data[i+1]=Math.round(127.5*(1+dy*scale))
+      data[i+2]=Math.round(127.5*(1+scale))
+      const polish=height[t]-(layer<4?.32:layer>=8?.52:0)
+      data[i+3]=Math.round(255*T.MathUtils.clamp(.89-.38*polish+.27*(field[t*4+1]/255-.5),.57,1))
+    }
+  }
+  const map=new T.DataArrayTexture(data,n,n,layers)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return map
 }
 
 export const brush=/*glsl*/`
@@ -102,15 +184,23 @@ export const brush=/*glsl*/`
     return texture2D(field,coord).rgb-.5;
   }
   const mat2 tilt=mat2(.8,.6,-.6,.8);
-  vec3 veined(vec3 p,vec3 norm){
+  vec3 veined(vec3 p,vec3 norm,out vec2 grainUV){
     vec3 n=abs(norm);
     n*=n; n*=n;
     n/=max(.001,n.x+n.y+n.z);
     const vec2 slate=vec2(0.,1.);
-    vec3 strata=swatch(slate,vec2(p.z,-p.y)*.192)*n.x;
-    strata+=swatch(slate,(p.xz+vec2(.65,.0))*.181)*n.y;
-    strata+=swatch(slate,vec2(p.x,-p.y)*.184)*n.z;
+    vec2 side=vec2(p.z,-p.y)*.192, top=(p.xz+vec2(.65,.0))*.181, front=vec2(p.x,-p.y)*.184;
+    // Keep the normal map on the dominant facet, with the same scale and
+    // offsets as the paint. Blending UVs here would stretch the rock grain.
+    grainUV=n.y>max(n.x,n.z)?top:n.x>n.z?side:front;
+    vec3 strata=swatch(slate,side)*n.x;
+    strata+=swatch(slate,top)*n.y;
+    strata+=swatch(slate,front)*n.z;
     return strata;
+  }
+  vec3 veined(vec3 p,vec3 norm){
+    vec2 unused;
+    return veined(p,norm,unused);
   }
 `
 const ground=/*glsl*/`
@@ -126,7 +216,8 @@ const ground=/*glsl*/`
     vec3 smaller=swatch(vec2(0),tilt*uv*1.68+.54);
     grass=mix(grass,smaller,clamp(.42+broad.r,.12,.87));
     vec3 reliefNormal=normalize(cross(dFdx(place),dFdy(place)));
-    vec3 rocks=veined(place+vec3(broad.g,0.,broad.r)*.15,reliefNormal);
+    vec2 stoneUV;
+    vec3 rocks=veined(place+vec3(broad.g,0.,broad.r)*.15,reliefNormal,stoneUV);
     vec3 canvas=mix(grass*vec3(3.92,3.62,10.3),rocks*vec3(9.,8.,6.8),rockiness);
     vec3 materialCol=groundTint*mix(vec3(1.),canvas,.64)*(1.+.5*grit);
     materialCol+=rocks*rockiness*.085;
@@ -164,7 +255,8 @@ const rocks=/*glsl*/`
     vec3 f=mottling((place.xz-place.y*.49)*.34);
     vec3 w=normalize(cross(dFdx(place),dFdy(place)));
     vec3 piece=vColor.rgb;
-    vec3 bevel=veined(place*1.44+vec3(f.r,.37,f.b)*.043,w);
+    vec2 stoneUV;
+    vec3 bevel=veined(place*1.44+vec3(f.r,.37,f.b)*.043,w,stoneUV);
     piece*=mix(vec3(1.),bevel*vec3(10.,8.81,7.36),.82);
     float damp=1.-smoothstep(-.66,-.32,place.y+.17*f.r);
     piece*=mix(vec3(1.),vec3(.46,.61,.71),damp);
@@ -173,7 +265,8 @@ const rocks=/*glsl*/`
 const crags=/*glsl*/`
     vec3 n=normalize(cross(dFdx(place),dFdy(place)));
     vec3 f=mottling((place.xz+place.y*.41)*.19);
-    vec3 scarp=veined(place+vec3(f.r*.22,0.,f.g*.2),n);
+    vec2 stoneUV;
+    vec3 scarp=veined(place+vec3(f.r*.22,0.,f.g*.2),n,stoneUV);
     vec3 deposit=vColor.rgb*(1.+f.g*.53);
     deposit=mix(deposit,scarp*vec3(.78,.87,.94),.65);
     float crown=smoothstep(.35,.91,n.y+.74*f.r+.29*f.g);
@@ -206,7 +299,8 @@ const timber=/*glsl*/`
     float worn=1.-smoothstep(.001,.036,abs(relief.y+.04*fibre.g));
     vec3 oak=mix(vColor.rgb,vec3(.52,.319,.161),worn*.39);
     float wet=1.-smoothstep(-.66,-.28,place.y+.061*growth.r);
-    diffuseColor.rgb*=oak*light*mix(vec3(1.),vec3(.46,.51,.5),wet);
+    vec3 beamPaint=dyeLayer==4.?oak*light:vColor.rgb;
+    diffuseColor.rgb*=beamPaint*mix(vec3(1.),vec3(.46,.51,.5),wet);
 `
 const arch=/*glsl*/`
     vec3 n=abs(normalize(cross(dFdx(place),dFdy(place))));
@@ -214,14 +308,15 @@ const arch=/*glsl*/`
             n.x>n.z?vec2(place.z,-place.y):vec2(place.x,-place.y);
     vec3 flakes=mottling(uv*.78+.23);
     vec3 grain=mottling(uv*1.721+flakes.rg*.056);
-    vec3 stone=swatch(vec2(1.),uv*.65+flakes.rg*.12);
+    vec2 stoneUV=uv*.65+flakes.rg*.12;
+    vec3 stone=swatch(vec2(1.),stoneUV);
     vec3 lime=mix(vec3(1.),stone*vec3(1.54,2.38,4.2),.86);
     float damp=1.-smoothstep(-.63,-.17,place.y+.152*flakes.r+.09*grain.g);
     float moss=smoothstep(.03,.31,flakes.g+grain.g*.51)*smoothstep(-.71,-.37,place.y)*damp;
     float height=.64+.29*smoothstep(-.21,.197,place.y+.16*grain.g);
     vec3 face=vColor.rgb*lime*(height+.42*flakes.r+.52*grain.g+.231*grain.b);
     face*=mix(vec3(1.),vec3(.39,.46,.49),damp);
-    diffuseColor.rgb*=mix(face,vec3(.067,.093,.027)*(1.+grain.r*2.),.89*moss);
+    diffuseColor.rgb*=dyeLayer==3.?mix(face,vec3(.067,.093,.027)*(1.+grain.r*2.),.89*moss):vColor.rgb;
 `
 const programs={ground,track,rocks,crags,timber,arch}
 export function terrainSurface(shader,name,stand=false){

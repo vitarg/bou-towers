@@ -1,12 +1,11 @@
-import {brush,cloudShadow,paint} from './surfaces.js'
+import {cloudShadow,brush,paint,registerTowerPaint} from './surfaces.js'
+import {finishMaterial} from './materials.js'
 import {windGLSL} from './wind.js'
 
-// A treatment belongs to the triangles composing a piece. The roof tiles,
-// cloth, rough stone and joinery still render together in a single draw.
-export const finish={plain:0,stone:1,wall:2,slab:3,wood:4,slate:5,cloth:6,clay:7}
+export {buildingFinish,finish} from './materials.js'
 
 const limestone=/* glsl */`
-  vec3 block(vec3 p,vec3 world,vec3 shade,float kind){
+  vec3 block(vec3 p,vec3 world,vec3 shade,float kind,out vec3 grain){
     vec3 n=normalize(cross(dFdx(world),dFdy(world)));
     vec3 axis=abs(n);
     vec2 uv=axis.y>max(axis.x,axis.z)?world.xz:
@@ -14,6 +13,7 @@ const limestone=/* glsl */`
     vec3 wear=mottling(uv*.74+.39);
     vec3 grains=mottling(uv*1.93+.63);
     vec2 stoneUV=uv*.57+wear.bg*.023+wear.r*.099;
+    grain=vec3(stoneUV,3.);
     vec3 rock=swatch(vec2(1.),stoneUV);
     vec3 tone=rock*vec3(1.59,2.4,4.2);
     float lime=.98+.32*grains.g+.18*grains.b+.42*wear.r;
@@ -46,6 +46,7 @@ const limestone=/* glsl */`
 `
 
 export function craft(material,kind='building') {
+  if(material.name==='Atlas'&&material.map?.image)registerTowerPaint(material.map.image)
   material.customProgramCacheKey=()=>'valley-'+kind
   material.onBeforeCompile=shader=>{
     const fixed=kind==='plinth'
@@ -53,7 +54,7 @@ export function craft(material,kind='building') {
     shader.vertexShader=`
       uniform float breeze;
       varying vec3 facePoint,court;
-      varying float surfaceKind;
+      flat varying float surfaceKind;
       ${fixed?'':'attribute float finishType;'}
       ${kind==='flag'?windGLSL:''}
     `+shader.vertexShader.replace('#include <project_vertex>',`
@@ -67,7 +68,7 @@ export function craft(material,kind='building') {
         transformed.y+=span*(.036*cos(twist)+.039*sin(twist*.57)+.1*wave);
         transformed.x+=span*(.04*abs(crease)+.077*wave);`:''}
         vec4 spot=vec4(transformed,1.);
-        facePoint=transformed;
+        facePoint=position;
         #ifdef USE_INSTANCING
           spot=instanceMatrix*spot;
         #endif
@@ -78,12 +79,15 @@ export function craft(material,kind='building') {
       uniform float sunHeight;
       uniform vec2 climate;
       varying vec3 facePoint,court;
-      varying float surfaceKind;
+      flat varying float surfaceKind;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
+        vec3 craftGrain;
+        // Imported towers already carry a painted atlas and separate
+        // material groups. Keep that colour and the supplied metalness.
         if(surfaceKind>.5 && surfaceKind<3.5){
-          diffuseColor.rgb=block(facePoint,court,diffuseColor.rgb,surfaceKind);
-        }else if(surfaceKind>3.5){
+          diffuseColor.rgb=block(facePoint,court,diffuseColor.rgb,surfaceKind,craftGrain);
+        }else if(surfaceKind>3.5 && surfaceKind<7.5){
           vec3 slope=normalize(cross(dFdx(facePoint),dFdy(facePoint)));
           vec3 axis=abs(slope);
           vec2 uv=axis.y>max(axis.x,axis.z)?facePoint.xz:
@@ -92,9 +96,11 @@ export function craft(material,kind='building') {
           vec3 dye=mottling(uv*1.79+.41);
           if(surfaceKind<4.5){
             vec2 grain=surfaceKind>4.12?uv.yx:uv;
+            craftGrain=vec3(grain.yx*vec2(2.7,.31)+tint.gr*.07,4.);
             vec3 cut=mottling(grain*vec2(.31,2.7)+tint.rg*.07);
             diffuseColor.rgb*=1.14+.62*cut.r+.55*cut.g+.47*dye.r+.19*cut.b;
           }else if(surfaceKind<5.5){
+            craftGrain=vec3(uv*.68,2.);
             float row=floor(uv.y*11.36);
             float joint=uv.x*4.7+row*.43+tint.g*.035;
             float w=min(.35,max(.04,fwidth(joint)*.73));
@@ -102,28 +108,43 @@ export function craft(material,kind='building') {
             float tile=fract(sin(dot(vec2(row,floor(joint+.5)),vec2(23.623,13.752)))*1218.);
             diffuseColor.rgb*=.87+.34*tile+.46*tint.r+.27*dye.g-.5*between;
           }else if(surfaceKind<6.5){
+            craftGrain=vec3(uv*1.7,5.);
             float warp=sin(uv.x*37.+tint.r*1.74)*.085+.09*sin(uv.x*21.-uv.y);
             diffuseColor.rgb*=1.18+warp+.42*tint.g+.34*dye.b;
           }else{
+            craftGrain=vec3(uv*.72,3.);
             float glaze=.15*sin(uv.y*183.);
             diffuseColor.rgb*=1.+glaze+tint.r*.48+dye.g*.56;
           }
+        }else{
+          #ifdef USE_MAP
+            vec2 tile=floor(vMapUv*2.);
+            craftGrain=vec3(vMapUv*2.-tile,8.+tile.x+2.*tile.y);
+          #else
+            vec3 n=abs(cross(dFdx(facePoint),dFdy(facePoint)));
+            vec2 uv=n.y>max(n.x,n.z)?facePoint.xz:n.x>n.z?facePoint.zy:facePoint.xy;
+            craftGrain=vec3(uv*.72,metalness>0. || surfaceKind==8. ? 7. : ${kind==='flag'?'5.':'-1.'});
+          #endif
+        }`)
+      .replace('#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        #define SURFACE_SNOW
+        float snowCover=0.;
+        if(climate.y>.0){
+          vec3 facade=inverseTransformDirection(normal,viewMatrix);
+          vec3 flake=mottling(court.xz*.41+.14*court.y);
+          float surface=smoothstep(.436,.95,facade.y+flake.g*.31+flake.r*.4);
+          snowCover=climate.y*surface*smoothstep(.051,.24,court.y)*.93;
+          vec3 snow=vec3(.674,.78,.863)*(.96+.29*flake.g+.114*flake.b);
+          diffuseColor.rgb=mix(diffuseColor.rgb,snow,snowCover);
         }`)
       .replace('#include <opaque_fragment>',`
         vec3 facade=inverseTransformDirection(normal,viewMatrix);
-        if(climate.y>.0){
-          vec3 flake=mottling(court.xz*.41+.14*court.y);
-          float surface=smoothstep(.436,.95,facade.y+flake.g*.31+flake.r*.4);
-          float amount=surface*smoothstep(.051,.24,court.y);
-          vec3 snow=vec3(.674,.78,.863)*(.96+.29*flake.g+.114*flake.b);
-          vec3 dressed=outgoingLight/(diffuseColor.rgb+vec3(.027));
-          outgoingLight=mix(outgoingLight,snow*min(dressed,vec3(1.13)),climate.y*amount*.93);
-        }
         outgoingLight*=mix(vec3(1.),vec3(.74,.772,.81),climate.x);
         float warm=.10+.14*max(0.,dot(facade,normalize(vec3(-.69,.55,.3))));
         outgoingLight+=diffuseColor.rgb*warm*vec3(1.,.817,.57)*(1.-sunHeight);
         #include <opaque_fragment>`)
     cloudShadow(shader,'court')
   }
-  return material
+  return finishMaterial(material,'craft')
 }

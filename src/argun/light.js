@@ -1,7 +1,10 @@
 import * as T from 'three'
 import {frostSurface} from '../stand/frost.js'
+import {sunPath} from '../stand/horizon.js'
 import {passSurface} from '../passes/brush.js'
 import {Film} from './film.js'
+import {environment} from './environment.js'
+import {dressScenery,dressExtras,releaseMaterials} from './materials.js'
 import {Snowprints} from './traces.js'
 import {climateSurface,precipitation} from './seasons.js'
 import {cloudShadow,paint,terrainSurface} from './surfaces.js'
@@ -15,7 +18,8 @@ const {min,max}=Math
 const mix=T.MathUtils.lerp
 const palette=row=>row.map((v,i)=>[0,2,3,5,6,7].includes(i)?new T.Color(v):v)
 const keys=[
-  // sun, intensity, sky bounce, earth bounce, diffuse, fog, sky at horizon / zenith, direction
+  // Tint, key intensity, sky and earth bounce, diffuse, fog, horizon, zenith,
+  // then the art-directed key that keeps shadows readable on the battlefield.
   [0xffd99e,5.23,0xa3ceff,0xd3bdac,1.19,0x6a93aa,0xffbf7c,0x428db8,-23,14,-18],
   [0xfff0cc,2.52,0xc5eaff,0xf5c9a2,1.22,0x8fb2c9,0xfef1cc,0x3373b0,-11,32,8],
   [0xffab5b,4.35,0xa9c8fc,0xab7a66,1.15,0xab8985,0xffb365,0x545e95,27,12,3],
@@ -147,11 +151,12 @@ function weather(group,clock,footsteps,prints,lamps,passes,signals,scorches){
       if(passes)passSurface(shader,o.name)
       if(signals)frostSurface(shader,o.name,paint.mountainKey)
       cloudShadow(shader,'place','flecks')
-      if(!['boughs','crags'].includes(o.name))lamps.illuminate(shader)
+      if(!['boughs','crags'].includes(o.name))lamps.illuminate(shader,['timber','arch','joinery'].includes(o.name))
       if(signals&&['arch','timber','crags','joinery','standards'].includes(o.name))signals.illuminate(shader)
     }
     m.needsUpdate=true
   })
+  dressScenery(group)
 }
 
 export function daylight(view) {
@@ -159,12 +164,14 @@ export function daylight(view) {
   const passes=view.b.index===1
   const stand=view.b.index===2
   const light=stand?alpineLight:passes?passKeys:keys
-  const skyUniforms=sky(scene,stand),range=peaks(scene,view.b.index)
+  const skyUniforms=sky(scene,stand,sun.color),range=peaks(scene,view.b.index,skyUniforms)
   const fall=leaves(scene,view.land,view.b.index,view.b.water),wisps=smoke(scene)
   const flock=swifts(scene),showers=precipitation(scene)
+  const ambient=environment(view,skyUniforms,hemisphere)
+  const restoreExtras=dressExtras(view)
   const overcast=new T.Color(0xacc6df),ice=new T.Color(0xa6cfff),silver=new T.Color(0xb6cadd)
   clipScenery(scene)
-  view.film=new Film(view)
+  view.film=new Film(view,skyUniforms.sunDirection)
   const clock={value:0},prints=new Snowprints()
   const footsteps={value:Array.from({length:4},()=>new T.Vector3())}
   sun.shadow.radius=2.18
@@ -211,11 +218,11 @@ export function daylight(view) {
       paint.sunHeight.value=T.MathUtils.smoothstep(p,1.98,3.)
       dye(hemisphere.color,2)
       dye(hemisphere.groundColor,3)
-      hemisphere.intensity=value(4)
       dye(scene.fog.color,5)
       dye(skyUniforms.low.value,6)
       dye(skyUniforms.high.value,7)
       skyUniforms.phase.value=phase
+      sunPath(skyUniforms.sunDirection.value,stand,phase)
       bounce.intensity=mix(.54,.18,phase)
       view.renderer.shadowMap.needsUpdate=true
       if(rain||snow){
@@ -229,6 +236,8 @@ export function daylight(view) {
       season=rain+2*snow
       previous=p
     }
+    // Follow the arriving cloud front without filtering the panorama every frame.
+    ambient(phase,snow?2:Math.round(rain*4)/4,value(4))
     const dusk=T.MathUtils.smoothstep(phase,.56,.99)
     const key=paint.mountainKey.value, height=max(.54,key.y)
     paint.cloudLayer.value.set(key.x/height,key.z/height,time,(1-.85*dusk)*(1-.84*rain-.61*snow))
@@ -249,12 +258,17 @@ export function daylight(view) {
   // These textures reach the shaders through uniforms, outside the
   // scene graph. The lamp palette is reused when the context returns.
   illuminate.releaseTextures=()=>{
+    ambient.dispose()
+    releaseMaterials()
     prints.map.dispose()
     view.land.lamps.pools.dispose()
     paint.field.value.dispose()
     paint.surfaceAtlas.value?.dispose()
   }
   illuminate.dispose=()=>{
+    restoreExtras()
+    ambient.dispose()
+    releaseMaterials()
     prints.map.dispose()
     view.land.lamps.dispose()
   }

@@ -2,30 +2,34 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { model } from '../models.js'
 import { towers } from '../campaign.js'
-import { craft, finish } from '../argun/craft.js'
+import { buildingFinish, craft, finish } from '../argun/craft.js'
+import { dressCostume } from '../argun/materials.js'
 import { createTower, createWatchtower } from '../towers.js'
 import { paint } from '../argun/surfaces.js'
 import { roofSmoke } from '../argun/air.js'
 import { height } from './map.js'
+import { underSky } from './atmosphere.js'
 
 const roofs={gate:1.8,house:1.83,mill:1.83,tower:3.14,home:4.65}
 export const roof=site=>roofs[site.kind]+(site.upgraded?(site.kind==='house'?.83:.44):0)
-const {stone,wood,cloth,plain}=finish
+const {stone,wood,cloth,plain,metal}=finish
 
 // Batch the painted village pieces by what moves together. Never transform
 // the catalogue itself, since the campaign can be paused in the background.
 function piece(name, surface, x, y, z, w=1, h=1, d=1, yaw=0) {
-  const shape=model('aul-'+name).clone().scale(w,h,d).rotateY(yaw).translate(x,y,z)
-  const types=new Uint8Array(shape.attributes.position.count).fill(surface)
-  return shape.setAttribute('finishType',new T.BufferAttribute(types,1))
+  const source=model('aul-'+name)
+  const shape=source.clone().scale(w,h,d).rotateY(yaw).translate(x,y,z)
+  return shape.setAttribute('finishType',buildingFinish(source,surface))
 }
 
-function beam(color,x,y,z,w,h,d,angle=0) {
-  const part=piece('block',finish.wood,0,0,0,w,h,d).rotateZ(angle).translate(x,y,z)
+function beam(color,x,y,z,w,h,d,angle=0,surface=wood) {
+  // Only the shape comes from the limestone block, not its paint.
+  const part=model('aul-block').clone().scale(w,h,d).rotateZ(angle).translate(x,y,z)
   const shade=new T.Color(color)
   const rgb=part.attributes.color
   for(let i=0;i<rgb.count;i++) shade.toArray(rgb.array,3*i)
-  return part
+  const layers=new Float32Array(rgb.count).fill(surface)
+  return part.setAttribute('finishType',new T.BufferAttribute(layers,1))
 }
 
 function batch(parent,material,parts) {
@@ -40,17 +44,19 @@ function waterwheel(parent,material) {
   const parts=[]
   for(let i=0;i<10;i++) {
     const angle=i*Math.PI/5
-    const plank=(color,r,z,w,h,d)=>parts.push(beam(color,0,r,z,w,h,d).rotateZ(angle))
+    const plank=(color,r,z,w,h,d,surface)=>parts.push(beam(color,0,r,z,w,h,d,0,surface).rotateZ(angle))
     for(const z of [-.16,.16]) {
       plank(0x653421,.54,z,.38,.095,.07)
-      plank(0xd38c48,.56,z,.36,.032,.082)
+      plank(0xe4aa67,.56,z,.36,.036,.082)
       plank(0xab6434,.28,z,.056,.55,.052)
-      plank(0x484145,.54,z,.055,.055,.099)
+      // The dry outer edge of the spoke catches the light on both rims.
+      plank(0xe1a760,.31,z*1.17,.036,.398,.014)
+      plank(0x484145,.54,z,.055,.055,.099,metal)
     }
     plank(i%2 ? 0x96512a : 0xb5703f,.578,0,.058,.235,.43)
   }
-  parts.push(beam(0x69351d,0,0,-.17,.18,.18,.91),beam(0x38414b,0,0,.22,.24,.24,.09,Math.PI/4),
-    beam(0xe4b55f,0,0,.295,.13,.13,.05))
+  parts.push(beam(0x69351d,0,0,-.17,.18,.18,.91),beam(0x38414b,0,0,.22,.24,.24,.09,Math.PI/4,metal),
+    beam(0xe4b55f,0,0,.295,.13,.13,.05,0,metal))
   const wheel=batch(parent,material,parts)
   wheel.name='waterwheel'
   return wheel
@@ -68,7 +74,7 @@ function lantern(parts,lights,x,y,z) {
     colors.setXYZ(i,f,.45*f,.09*f)
   }
   glow.setAttribute('color',colors)
-  glow.setAttribute('finishType',new T.Uint8BufferAttribute(p.count,1))
+  glow.setAttribute('finishType',new T.Float32BufferAttribute(p.count,1))
   lights.push(glow.rotateX(-.72).translate(x,y+.1,z+.12))
 }
 
@@ -85,7 +91,7 @@ function house(parent,material,lights,site) {
   const parts=[
     piece('masonry',stone,0,0,0,1,1.1/1.872,.84),
     piece('portal',wood,doorX,0,.672),
-    piece('door',wood,doorX-.164,0,.719),
+    piece('door',wood+.2,doorX-.164,0,.719),
     piece('window',wood,-doorX,.55,.672),
     piece('flue',stone,-doorX,1.1,-.28),
   ]
@@ -190,12 +196,12 @@ function gate(parent,lot,material,lights) {
   for(const s of [-1,1]) {
     const center=-s*.4
     const leaf=batch(parent,material,[
-      piece('door',wood,0,-.16,0,2.46,1.94,2.45,s===1 ? Math.PI : 0),
+      piece('door',wood+.2,0,-.16,0,2.46,1.94,2.45,s===1 ? Math.PI : 0),
       beam(0x995329,center,.56,.14,.95,.1,.085,-s*.82),
       beam(0x61311f,center,1.17,0,.81,.2,.26),
       beam(0xd79c56,center,1.27,0,.81,.062,.28),
       beam(0x126164,center,1.19,0,.31,.31,.32,Math.PI/4),
-      beam(0xe4c082,center,1.19,0,.16,.16,.34,Math.PI/4),
+      beam(0xe4c082,center,1.19,0,.16,.16,.34,Math.PI/4,metal),
     ])
     leaf.position.set(s*.81,.05,0)
     leaves.push(leaf)
@@ -228,9 +234,9 @@ function gate(parent,lot,material,lights) {
 }
 
 // The campaign shares its materials between towers. Give each building an
-// independent opacity without losing the paint shaders when cloning them.
-function privateMaterials(parent) {
-  const copies=new Map()
+// independent stencil and clipping state without losing its paint shaders.
+function privateMaterials(parent,painted) {
+  const copies=new Map(),crew=new Set()
   function local(source) {
     if(!copies.has(source)) {
       const copy=source.clone()
@@ -241,12 +247,57 @@ function privateMaterials(parent) {
     return copies.get(source)
   }
   parent.traverse(node=>{
-    if(node.isMesh) node.material=Array.isArray(node.material) ? node.material.map(local) : local(node.material)
+    if(!node.isMesh) return
+    node.material=Array.isArray(node.material) ? node.material.map(local) : local(node.material)
+    // The keep and flags already carry craft hooks, only the rifleman's
+    // shared campaign material needs dressing on its private copy.
+    if(painted && node.geometry.hasAttribute('paintLayer')) crew.add(node.material)
   })
+  for(const material of crew)underSky(dressCostume(material))
   return [...copies.values()]
 }
 
-function building(root,site) {
+// Hatch only the part of the player behind masonry. Reuse nearby geometry
+// and clear the player's stencil bit on the first depth pass, so a stack
+// of roof tiles cannot darken the same hoof repeatedly.
+function behindWall(solid,wheel,level) {
+  const ink=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,stencilWrite:true,stencilRef:1,
+    stencilFunc:T.EqualStencilFunc,stencilZPass:T.ZeroStencilOp,
+    clipping:true,clippingPlanes:[level],
+    vertexShader:`
+      #include <clipping_planes_pars_vertex>
+      varying float line;
+      void main(){
+        vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        line=dot(mat3(viewMatrix)*(modelMatrix*vec4(position,1.)).xyz,vec3(7.,-4.,0.));
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader:`
+      #include <clipping_planes_pars_fragment>
+      varying float line;
+      void main(){
+        #include <clipping_planes_fragment>
+        float w=clamp(fwidth(line)*.6,.035,.16);
+        float mark=1.-smoothstep(.15-w,.15+w,abs(fract(line)-.5));
+        gl_FragColor=vec4(mix(vec3(.073,.038,.025),vec3(.69,.46,.20),mark),.31+.02*mark);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const parts=[]
+  solid.traverse(node=>{if(node.isMesh&&!node.material.transparent)parts.push(node)})
+  if(wheel)parts.push(wheel)
+  for(const part of parts){
+    const cover=new T.Mesh(part.geometry,ink)
+    cover.layers.set(1)
+    cover.renderOrder=2
+    part.add(cover)
+  }
+  return ink
+}
+
+function building(root,site,index,lamps) {
   const {kind,x,z,r}=site
   const parent=new T.Group(),solid=new T.Group(),lot=new T.Group(),ruin=new T.Group()
   parent.name=site.id
@@ -274,10 +325,18 @@ function building(root,site) {
     }
   }
   const settle=debris(ruin,material,kind==='gate')
-  const materials=privateMaterials(solid)
+  const materials=privateMaterials(solid,painted)
+  // Read the glass centres before batching, including the gate rotation,
+  // the watchtower scale and each porch's setback from the road.
+  for(const part of lights) if(part.name==='aul-glass') {
+    part.computeBoundingBox()
+    const center=part.boundingBox.getCenter(new T.Vector3())
+    lamps.push({position:solid.localToWorld(center),index})
+  }
   const glow=batch(solid,new T.MeshBasicMaterial({
     vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,
   }),lights)
+  glow.renderOrder=1
   // Reveal the courses without stretching the masonry or moving its footing.
   // The wheel, foundation and loose stones stay outside this cut.
   const level=new T.Plane(new T.Vector3(0,-1,0))
@@ -285,27 +344,21 @@ function building(root,site) {
     m.clippingPlanes=[level]
     m.clipShadows=true
   }
-  materials.push(material)
-  // Soft amber pools follow the slope. A real point light per house would
-  // light the whole map in the fragment shader, even off camera.
-  const pool=new T.RingGeometry(0,kind==='home'?3.6:2.55,20,8).rotateX(-Math.PI/2)
-  const points=pool.attributes.position, colors=new T.Float32BufferAttribute(points.count*3,3)
-  for(let i=0;i<points.count;i++){
-    const dx=points.getX(i), dz=points.getZ(i)
-    const strength=(1-Math.hypot(dx,dz)/pool.parameters.outerRadius)**2
-    const px=x+dx-(kind==='home'?1.1:0)
-    const pz=z+dz-(kind==='gate'?0:Math.sign(z)*.86)
-    points.setXYZ(i,px,height(px,pz)+.042,pz)
-    colors.setXYZ(i,strength*.76,strength*.28,strength*.048)
+  // Draw masonry after the player, with the usual depth test everywhere
+  // except on the actual silhouette. Thin reins, wheel spokes, the roof
+  // between the legs and all shadow casters retain their original shapes.
+  parent.traverse(node=>{if(node.isGroup)node.renderOrder=1})
+  for(const m of [...materials,material,glow.material]){
+    m.stencilWrite=true
+    m.stencilFunc=T.NotEqualStencilFunc
+    m.stencilRef=1
   }
-  pool.setAttribute('color',colors)
-  const spill=new T.Mesh(pool,glow.material)
-  root.add(spill)
+  const ink=behindWall(solid,wheel,level)
   const smoke=roofSmoke(parent,[new T.Vector3(0,0,0)])
   const {seconds,ages}=smoke.material.uniforms
-  let lastSite,lastTime,stage,previous,changedAt,damagedAt,spin=0,opacity=1
+  let lastSite,lastTime,stage,previous,changedAt,damagedAt,spin=0
   return (site,battle,light,selected)=>{
-    const {hero,time}=battle
+    const {time}=battle
     const reset=site!==lastSite || time<lastTime
     const dt=reset ? 0 : time-lastTime
     const intact=site.hp>0
@@ -324,6 +377,8 @@ function building(root,site) {
     const replacing=intact && age<.26 ? previous : null
     lot.visible=stage===lot || replacing===lot
     solid.visible=site.built && progress>0
+    const dz=z-battle.hero.z
+    ink.visible=solid.visible&&Math.abs(x-battle.hero.x)<r+2.25&&dz> -1.6&&dz<roof(site)+r+2
     ruin.visible=(stage===ruin && age>.08) || replacing===ruin
     if(ruin.visible) settle(intact ? Infinity : age,roof(site))
     material.emissive.setHex(site===selected && !site.built ? 0x865322 : 0)
@@ -338,6 +393,7 @@ function building(root,site) {
       spin=speed
       const tilt=stage===ruin || (intact && previous===ruin) ? 1-progress : 0
       wheel.rotation.x=-.55*tilt
+      wheel.userData.wallHeight=site.built?Math.max(0,level.constant-parent.position.y):0
       wheel.position.y=.44-.2*tilt
     }
     if(reset) damagedAt=undefined
@@ -349,33 +405,19 @@ function building(root,site) {
       ages.value.x=time-damagedAt
     } else damagedAt=undefined
 
-    // At 42° a unit behind the wall projects about a unit above its foot,
-    // including the rise of the ground. Only fade the obstructing building.
-    const dz=z-hero.z
-    const hidden=solid.visible && Math.abs(x-hero.x)<r+.22 && dz>0 && dz<roof(site)+r-.52
-    const target=hidden ? .19 : 1
-    if(opacity!==target) {
-      opacity=reset ? target : T.MathUtils.damp(opacity,target,22,dt)
-      if(Math.abs(opacity-target)<.005) opacity=target
-      for(const m of materials) {
-        if(m.transparent!==(opacity<1)) {
-          m.transparent=opacity<1
-          m.needsUpdate=true
-        }
-        m.opacity=opacity
-      }
-    }
-    glow.visible=opacity>.19 && light<1
-    glow.material.opacity=(1-light)*(opacity-.19)/.81
-    spill.visible=solid.visible && light<1
+    glow.visible=light<1
+    glow.material.opacity=1-light
   }
 }
 
 export function createBuildings(root,sites) {
-  const models=sites.map(site=>building(root,site))
-  return (battle,light,selected)=>{
+  const lamps=[]
+  const models=sites.map((site,index)=>building(root,site,index,lamps))
+  function update(battle,light,selected) {
     for(let i=0;i<models.length;i++) models[i](battle.sites[i],battle,light,selected)
   }
+  update.lamps=lamps
+  return update
 }
 
 function foundation(parent,lot,material,site) {

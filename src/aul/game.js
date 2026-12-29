@@ -126,6 +126,7 @@ export function createAul(view,leader,knife,audio,exit) {
     pause(false)
   }
   function open() {
+    view.film?.release()
     root.hidden=false
     document.body.classList.add('defending')
     controls.reset()
@@ -204,6 +205,7 @@ export function createAul(view,leader,knife,audio,exit) {
   buttons.menu.onclick=()=>{
     audio.play('click')
     controls.reset()
+    field.release()
     root.hidden=true
     document.body.classList.remove('defending')
     audio.setPaused(true)
@@ -329,12 +331,13 @@ export function createAul(view,leader,knife,audio,exit) {
     }
     const site=game.phase==='day' && game.gold?nearestSite(game):null
     update(site)
-    field.draw(motion.sample(game,elapsed),site,paused?0:dt,reduced.matches)
+    field.draw(motion.sample(game,elapsed),site,paused?0:dt,reduced.matches,game)
     if(playing())listenAul(audio,field.pan,game.hero)
     lastFrame=game.time
   }
 
   window.addEventListener('resize',()=>{lastFrame=null})
+  view.canvas.addEventListener('webglcontextlost',()=>field?.release(true))
   view.canvas.addEventListener('webglcontextrestored',()=>{lastFrame=null})
   return {open,frame,pause,get active(){return !root.hidden},get canResume(){return !!game && !ended()}}
 }

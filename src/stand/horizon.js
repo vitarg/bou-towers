@@ -37,8 +37,12 @@ export function glacierChute(geometry,matrix){
   })
 }
 
-// The sun disk and the glow at the edge of the snow share a direction.
-export const sunPath='normalize(vec3(mix(.312,-.32,phase),mix(.291,.196,phase)+.703*sin(phase*3.14159),-1.))'
+// The alpine gallery looks across the opposite side of the pass.
+export function sunPath(direction,stand,phase){
+  const altitude=Math.sin(Math.PI*phase)
+  if(stand)return direction.set(.312-.632*phase,.291-.095*phase+.703*altitude,-1).normalize()
+  return direction.set(.13+.31*phase,.15+.7*altitude,-1).normalize()
+}
 
 export const alpenglow=/*glsl*/`
   if(layer>2.5){

@@ -1,13 +1,14 @@
 import * as T from 'three'
 import {model} from '../models.js'
-import {sunPath,twilight} from '../stand/horizon.js'
+import {twilight} from '../stand/horizon.js'
 import {paint} from './surfaces.js'
 import {windGLSL} from './wind.js'
 
 // A pair of high decks with independent flow speeds. This is evaluated only
 // where the opaque geometry left the sky clear, even under a steep camera.
-export function sky(scene,stand=false) {
+export function sky(scene,stand,sunColor) {
   const uniforms={high:{value:new T.Color()},low:{value:new T.Color()},phase:{value:0},
+    sunDirection:{value:new T.Vector3()},sunTint:{value:sunColor},
     field:paint.field,seconds:paint.breeze,climate:paint.climate}
   const dome=new T.Mesh(new T.SphereGeometry(195,40,28),new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
@@ -18,7 +19,7 @@ export function sky(scene,stand=false) {
       gl_Position.z=gl_Position.w;
     }`,
     fragmentShader:`varying vec3 ray;
-    uniform vec3 high, low;
+    uniform vec3 high, low, sunDirection, sunTint;
     uniform vec2 climate;
     uniform float phase,seconds;
     uniform sampler2D field;
@@ -31,8 +32,7 @@ export function sky(scene,stand=false) {
     }
     void main(){
       vec3 d=normalize(ray);
-      vec3 sun=${stand?sunPath:'normalize(vec3(mix(.13,.44,phase),.15 + .7*sin(phase*3.14159),-1.))'};
-      float a=length(d-sun);
+      float a=length(d-sunDirection);
       float rim=exp(-a*4.2),dusk=smoothstep(.72,.99,phase);
       vec2 p=d.xz/max(.045,d.y+.14);
       vec2 q=p*vec2(.093,.14)-vec2(.00067*seconds,0.);
@@ -55,8 +55,8 @@ export function sky(scene,stand=false) {
       cloud+=warm*(edges*.31+rim*.39);
       c=mix(c,cloud,veil*smoothstep(-.05,.076,d.y)*.87);
       c=mix(c,c*vec3(.87,.86,.968),1.-dusk);
-      c+=vec3(1.,.478,.197)*(.313*rim+.49*exp(-15.*a)+.45*exp(-43.*a));
-      c+=vec3(3.2,2.7,1.72)*(1.-smoothstep(.022,.0236,a))*(1.-.67*veil);
+      c+=sunTint*vec3(1.,.71,.61)*(.313*rim+.49*exp(-15.*a)+.45*exp(-43.*a));
+      c+=3.2*mix(sunTint,vec3(1.),.3)*(1.-smoothstep(.022,.0236,a))*(1.-.67*veil);
       vec3 overcast=mix(vec3(.26,.401,.56),vec3(.061,.108,.179),blue+.11*f);
       overcast+=vec3(.95,.62,.34)*(rim+exp(-37.*a))*.47;
       overcast*=.9+.81*top+.66*f;

@@ -47,10 +47,16 @@ export function clipScenery(scene){
     if(mesh)layers.push(clipLayer(mesh.geometry,count,pad))
   }
   const frustum=new Frustum(),clip=new Matrix4(),previous=new Matrix4()
+  const guard=new Matrix4().makeScale(.994,.994,1)
   scene.onBeforeRender=(renderer,scene,camera)=>{
-    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    // The mirror has independent draw ranges. TAA moves the sampling grid
+    // by less than a pixel, not the camera or the visible terrain.
+    if(camera.userData.waterMirror)return
+    const stable=camera.userData.stableProjection
+    clip.multiplyMatrices(stable??camera.projectionMatrix,camera.matrixWorldInverse)
     if(clip.equals(previous))return
     previous.copy(clip)
+    if(stable)clip.premultiply(guard)
     frustum.setFromProjectionMatrix(clip)
     for(const update of layers)update(frustum)
   }

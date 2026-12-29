@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {cloudShadow,paint} from './surfaces.js'
+import {mirrorUniforms,waterReflection} from './reflections.js'
 
 // A periodic cellular field. Packing distances and the closest point's
 // direction lets the current pull out thin filaments, bubbles and normals
 // without a nine-cell neighbour search in every fragment.
 let cached
-function cells() {
+export function cells() {
   if(cached)return cached
   let seed=97641315
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -40,6 +41,15 @@ function cells() {
 // Stationary waves occur at shallow shelves. Their irregular edges move a
 // little while the suspended bubbles rush straight over the crest.
 const shoals=/*glsl*/`
+  uniform vec2 deepPools;
+  // The main channel deepens downstream of a span. Keep the standing
+  // waves at its shoulders and in the wakes of individual rocks and piles.
+  float scour(float u,float z,float rush){
+    float middle=1.-smoothstep(.29,.92,abs(u+.064*sin(2.1*z)));
+    vec2 gap=abs(vec2(z)-deepPools);
+    float shelter=1.-smoothstep(2.05,3.37,min(gap.x,gap.y));
+    return middle*shelter*(1.-smoothstep(.06,.84,rush));
+  }
   vec2 shoal(float u,float z,float t){
     float d=z+.28*sin(z*1.14)+.49*cos(z*.53);
     float i=floor((d+.92)/3.52);
@@ -56,7 +66,7 @@ const shoals=/*glsl*/`
 export function wakes(riverX,waterY,branch){
   const count={value:0},trails={value:Array.from({length:4},()=>new T.Vector4())}
   return {
-    count,trails,
+    count,trails,mirror:mirrorUniforms(waterY),
     update(allies,hero){
       count.value=0
       for(const ally of allies){
@@ -108,14 +118,20 @@ const surface=/* glsl */`
   float rush=clamp(vColor.g,0.,1.);
   // Channel coordinates are continuous through bends. Opposing swirls
   // shorten and part the ripples at the shoulders of an obstacle.
-  float drift=u-vColor.b*.63+.038*sin(4.5*z+3.*u);
-  vec2 flow=vec2(drift,z-1.55*t);
+  // Keep the broad current independent of the wake. At a rock the lateral
+  // deflection can nearly cancel u, stretching a whole patch into stripes.
+  float drift=u-vColor.b*.37+.038*sin(4.5*z+3.*u);
+  vec2 flow=vec2(u,z-1.55*t);
   vec3 swell=texture2D(field,flow*vec2(.21,.08)).rgb-.5;
-  vec3 curl=texture2D(field,vec2(drift+.18*swell.r,z-1.22*t)*vec2(.39,.21)).rgb-.5;
+  vec3 curl=texture2D(field,vec2(mix(u,drift,.5)+.18*swell.r,z-1.22*t)*vec2(.39,.21)).rgb-.5;
+  float deep=scour(u+.16*swell.r+.11*curl.g,z+.24*swell.g,rush);
   vec2 eddy=vec2(.31*swell.r+.142*curl.g,.44*swell.g+curl.r*.37);
   vec2 wave=vec2(drift+.052*sin(6.7*z+u),z-1.71*t)+eddy*(.64+rush*.58);
   vec4 a=texture2D(filaments,wave*vec2(.51,.255));
-  vec4 b=texture2D(filaments,(flow+eddy*.5)*vec2(.83,.94)+vec2(.54,.117*t));
+  // Rotate only the fine bubbles in current space. They still travel
+  // downstream, but no longer repeat the edges of the larger swirls.
+  vec2 bubbles=flow+.43*eddy+vec2(.07*curl.b,.12*t);
+  vec4 b=texture2D(filaments,mat2(.8,.6,-.6,.8)*(bubbles*vec2(.92,.74)));
   vec3 grain=texture2D(field,wave*vec2(.49,.69)+a.ba*.07).rgb-.5;
   vec2 bar=shoal(u,z,t);
   float layer=smoothstep(-.26,.33,swell.r*.66+curl.r*.37+grain.r*.19);
@@ -145,34 +161,74 @@ const surface=/* glsl */`
   froth+=breakWater*(.61+swirls*.54+grain.r*.61)+.45*washes;
   float wisps=pow(smoothstep(.13,.74,b.r+.28*curl.g),3.);
   froth+=rush*rush*(.32*wisps+.17*lines+.21*swirls);
-  froth=clamp(froth,0.,1.);
+  float gaps=smoothstep(.43,.88,b.g+.32*grain.b-.25*curl.r);
+  froth=clamp(froth,0.,1.)*(1.-.29*rush*gaps);
   channel+=vec3(.009,.058,.067)*(min(.54,swirls)*.61+breakWater);
   float fillet=smoothstep(.26,.64,swell.g+grain.g*.12+slip*.54)*swirls;
-  froth=min(1.,froth+.47*fillet);
+  // Keep the gliding foam moving downstream through the quieter middle.
+  float band=sin(3.9*wave.y+4.4*drift+curl.x*5.2+grain.y*.68+1.6*swell.b);
+  float eddyFront=smoothstep(.35,.97,band)*smoothstep(-.19,.25,swell.g+curl.r);
+  float thread=slip*(.36+.64*layer)*(.38+.62*lace);
+  froth=min(1.,froth+.47*fillet)*(1.-.91*deep);
+  froth+=deep*(.16*thread+.28*eddyFront*(swirls+.32*lace+.15*grain.r+.12));
+  channel=mix(channel,vec3(.007,.19,.192)*(.94+.31*swell.r+.18*curl.g),deep);
   channel*=1.-.49*shore;
 
   vec2 deflection=disturb(world.xz,grain,curl,lace,slip,froth);
-  diffuseColor.rgb=mix(channel,vec3(.84,.98,1.),froth);
+  diffuseColor.rgb=mix(channel,vec3(.68,.85,.89),froth);
 `
 
+// The distant current needs readable filaments. Up close these dissolve
+// into the foam already present in the water surface instead of floating
+// over the reflection as white slashes.
+export function foamMaterial(){
+  const mat=new T.MeshBasicMaterial({color:0xd6f6ff,transparent:true,opacity:.58,depthWrite:false})
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.dusk=paint.sunHeight
+    shader.vertexShader='varying vec4 ribbon;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      // Vary the length, curl and break along each drifting filament.
+      // The centre comes from the stream simulation, including on pause.
+      float seed=fract(float(gl_InstanceID)*.618034);
+      float twist=sin(seed*23.+instanceMatrix[3].z*2.7+uv.y*5.);
+      transformed.x+=.22*twist+(.5-seed)*transformed.z*1.35;
+      transformed.z*=.54+.46*seed;
+      #include <project_vertex>
+      ribbon=vec4(uv,-mvPosition.z,seed+.18*twist);`)
+    shader.fragmentShader='varying vec4 ribbon; uniform float dusk;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float fade=smoothstep(1.25,8.,ribbon.z);
+      float tip=1.-smoothstep(.24,.5,abs(ribbon.y-.5));
+      float edge=1.-smoothstep(.05,1.,abs(ribbon.x));
+      float broken=smoothstep(.035,.18,abs(ribbon.y-.26-.48*ribbon.w));
+      diffuseColor.a*=fade*mix(edge*tip*(.23+.77*broken),1.,smoothstep(6.,17.,ribbon.z));
+      outgoingLight*=mix(vec3(1.),vec3(.37,.48,.68),dusk);
+      #include <opaque_fragment>`)
+  }
+  return mat
+}
+
 export function rapids(settings,clock,lamps,wake,signals){
-  const mat=new T.MeshPhongMaterial({...settings,shininess:53,specular:0x152226})
+  const mat=new T.MeshPhysicalMaterial({...settings,ior:1.333,roughness:.21})
   const lampsAtSpans=lamps.bridge.length
+  // Two lanterns delimit each crossing. Centre the pool downstream of the
+  // deck even when the path crosses the river diagonally.
+  const downstream=i=>.5*(lamps.bridge[i].z+(lamps.bridge[i+1]??lamps.bridge[i]).z)+3.33
+  const deepPools=new T.Vector2(downstream(0),downstream(lampsAtSpans>2?2:0))
   mat.customProgramCacheKey=()=>(signals?'melt-':'rapids-')+lampsAtSpans
   const filaments=cells()
   mat.addEventListener('dispose',()=>filaments.dispose())
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{
-      bridgeLights:{value:lamps.bridge},lampPower:lamps.amount,
+    Object.assign(shader.uniforms,wake.mirror,{
+      bridgeLights:{value:lamps.bridge},lampPower:lamps.amount,deepPools:{value:deepPools},
       trails:wake.trails,trailCount:wake.count,
       riverTime:clock,field:paint.field,filaments:{value:filaments},sunHeight:paint.sunHeight,
     })
     shader.vertexShader=shoals+'varying vec3 world; uniform float riverTime;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
         #include <begin_vertex>
-        transformed.y+=(.014+color.g*.026)*sin(11.5*position.z+color.r*5.-riverTime*8.6);
+        float deep=scour(color.r,position.z,color.g);
+        transformed.y+=(.014+color.g*.026)*(1.-.78*deep)*sin(11.5*position.z+color.r*5.-riverTime*8.6);
         vec2 ledge=shoal(color.r,position.z,riverTime);
-        transformed.y+=.112*ledge.y*(1.-smoothstep(.02,.42,abs(ledge.x)));
+        transformed.y+=.112*ledge.y*(1.-.97*deep)*(1.-smoothstep(.02,.42,abs(ledge.x)));
         world=transformed;`)
     shader.fragmentShader=shoals+`
         varying vec3 world;
@@ -180,22 +236,31 @@ export function rapids(settings,clock,lamps,wake,signals){
         uniform float riverTime,sunHeight,lampPower;
         uniform vec3 bridgeLights[${lampsAtSpans}];
         ${disturbance}
+        ${waterReflection}
       `+shader.fragmentShader
       .replace('#include <color_fragment>',surface)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor-.094*deep,.74,froth);`)
       .replace('#include <normal_fragment_begin>',`
         #include <normal_fragment_begin>
         vec2 chop=(a.ba-.5)*.49+(b.ba-.5)*.33+curl.rg*.18+grain.rg*.12;
         chop*=.68+.72*rush;
         chop.y+=.4*breakWater*sign(bar.x);
+        // The gentle ripples lean with the slope of the moving swell.
+        float slope=-.003*cos(11.5*z+5.*u-t*8.6);
+        vec2 ripples=.129*curl.rg+.055*swell.rg+.046*(a.ba-.5)+slope*vec2(5.,11.5);
+        chop=mix(chop,ripples,deep*(.91-.112*layer-.48*eddyFront));
+        chop+=deep*eddyFront*vec2(.08*band,.12*curl.g+.053*grain.g);
         chop+=deflection;
         vec3 up=normalize(vec3(chop.x,1.,chop.y));
         normal=normalize(mat3(viewMatrix)*up);`)
       .replace('#include <opaque_fragment>',`
-        float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
         vec3 sky=mix(vec3(.19,.39,.61),${signals?'vec3(.117,.173,.398)':'vec3(.64,.36,.25)'},sunHeight);
-        outgoingLight=mix(outgoingLight,sky,min(.52,.04+fresnel*.61)*(1.-froth));
         outgoingLight+=vec3(.001,.036,.047)*(.42+layer)*(.91-.62*sunHeight);
-        outgoingLight+=mix(vec3(.18,.22,.24)*froth,vec3(.49,.72,.74),glimmer*rapid*.24)*(1.-.41*sunHeight);
+        outgoingLight+=mix(vec3(.10,.15,.17)*froth,vec3(.49,.72,.74),glimmer*rapid*.21)*(1.-.41*sunHeight);
+        outgoingLight=waterLight(outgoingLight-totalSpecular,sky,world,up,froth,deep);
+        outgoingLight+=reflectedLight.directSpecular;
         // Break the lights at both ends of the bridge into small rippling
         // highlights, using the same moving normal as the reflected sky.
         if(lampPower>0. && ${lampsAtSpans>2?'abs(abs(world.z)-6.)<5.':'abs(world.z+6.)<5.'}){

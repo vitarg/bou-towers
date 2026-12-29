@@ -13,14 +13,15 @@ async function frame(tab) {
     ctx.drawImage(image, 0, 0)
     const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
     // У улучшенной башни помост выше и лучники стоят дальше друг от друга.
-    // Ищем бирюзовый верх и тёмный мех каждой папахи при повороте к мосту.
+    // Учитываем тень от знамени и тонмаппинг. У папахи бирюзовая ткань
+    // сверху, тёмный мех снизу. Вода на пустой площадке даёт только бирюзу.
     function hat(x, y) {
       const rgba = ctx.getImageData(x, y, 16, 20).data
       let brown = 0, turquoise = 0
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i+1], b = rgba[i+2]
-        if (r < 93 && g < 74 && b < 73 && r >= g+3 && r >= b+3) brown++
-        if (i < 16*13*4 && g > 95 && g >= r+48 && b >= r+30 && b < g+14) turquoise++
+        if (i >= 16*5*4 && r < 93 && g < 74 && b < 73 && r >= g+3 && r >= b+3) brown++
+        if (i < 16*11*4 && g > 72 && g >= r+31 && b >= r+19 && b < g+19) turquoise++
       }
       return brown > 40 && turquoise >= 18
     }
@@ -37,7 +38,7 @@ async function frame(tab) {
       infantry,
       bridge: area(84, 94, 47, 30),
       river: area(55, 180, 60, 110),
-      archers: hat(151, 66) && hat(179, 53) ? 2 : Number(hat(168, 80))
+      archers: hat(152, 60) && hat(177, 50) ? 2 : Number(hat(168, 81))
     }
   }, png.toString('base64'))
   return { png, ...pixels }

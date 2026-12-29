@@ -6,6 +6,7 @@ import { t } from './language.js'
 const {min,max,sin,cos,PI}=Math
 const TAU=PI*2
 const flagTip=new Vector3()
+const capTip=new Vector3()
 
 function disc(c,x,y,r,color) {
   c.fillStyle=color
@@ -232,15 +233,79 @@ function battleFx(view) {
     c.fillText(fx.text,x,y)
     c.restore()
   }
+  healthBars(view,scale)
+}
+
+// Keep every health value visible through a bend. In a tight rank, shorten
+// neighbouring bars before lifting one over the other. The unit positions
+// and the screen coordinates used for aiming stay untouched.
+export function healthBars(view,scale){
+  const {ctx:c,b}=view,bars=[]
   for(const e of b.enemies){
     if(e.hp<=0) continue
-    const pos=view.position(e)
-    const [x,y]=view.screen(pos.x,units[e.kind].horse?2.29:1.63,pos.z)
-    const w=clampSize(scale*19,15,51)*(e.kind==='officer'?1.5:1)
+    // Use the animated cap, including the lean of a charging horse and
+    // the height of the bridge. The root can be half a body away on a bend.
+    const cap=view.models?.get(e)?.cap
+    const pos=cap?capTip.set(0,cap.geometry.boundingBox.max.y,0).applyMatrix4(cap.matrixWorld):view.position(e)
+    const [x,top]=view.screen(pos.x,cap?pos.y:units[e.kind].horse?2.29:1.63,pos.z)
+    const y=cap?top-8:top
+    const width=clampSize(scale*19,15,51)*(e.kind==='officer'?1.5:1)
+    if(x< -width||x>view.w+width||y< -8||y>view.h+28)continue
+    const bar={e,x,y,width,w:width,top,anchor:x}
+    for(const other of bars){
+      const dx=x-other.anchor,dy=Math.abs(top-other.top)
+      const gap=max(Math.abs(dx),1.45*dy)-3
+      const passing=cap&&dy<16&&!!units[e.kind].horse!==!!units[other.e.kind].horse
+      const minimum=passing?.76:.64
+      bar.w=min(bar.w,max(width*minimum,gap))
+      other.w=min(other.w,max(other.width*minimum,gap))
+      // When a rider passes a foot soldier their caps can briefly line
+      // up. Fan the labels apart but leave each tip on the correct cap.
+      if(passing){
+        const space=(bar.w+other.w)/2+9-Math.abs(dx)
+        if(space<=0)continue
+        const spread=min(1,(16-dy)/7,space/11)
+        const shift=min(14,space*.55)*clampSize(dx/3,-1,1)*min(1,(16-dy)/7)
+        bar.x+=shift
+        other.x-=shift
+        bar.y=min(bar.y,top-8-spread*7)
+        other.y=min(other.y,other.top-8-spread*7)
+      }
+    }
+    bars.push(bar)
+  }
+  bars.sort((a,b)=>b.y-a.y)
+  for(let i=0;i<bars.length;i++){
+    const bar=bars[i],{e,x}=bar
+    const w=bar.w=Math.round(bar.w),height=bar.height=w<bar.width*.9?2:3
+    const base=bar.y
+    for(let j=0;j<i;j++){
+      const other=bars[j]
+      if(Math.abs(x-other.x)<(w+other.w)/2+2)
+        bar.y=min(bar.y,other.y-height-(other.e.pace<1?10:3))
+    }
+    const y=bar.y=Math.round(max(base-14,bar.y))
+    if(bar.top>base&&(w<bar.width*.92||base-y>1||bar.anchor!==x||bar.top-base>8)){
+      const start=y+height,tip=bar.top-1
+      c.fillStyle='#32201b'
+      c.beginPath()
+      c.moveTo(x-3,start)
+      c.lineTo(bar.anchor-1.6,tip-1)
+      c.lineTo(bar.anchor,tip+1)
+      c.lineTo(bar.anchor+1.6,tip-1)
+      c.lineTo(x+3,start)
+      c.fill()
+      const tipColor=e.pace<1?'#aafffa':e.kind==='officer'?'#ffe177':'#ff9678'
+      line(c,[x,start],[bar.anchor,tip-1],1.85,tipColor)
+    }
+  }
+  // Two caps can cross at exactly the same screen coordinate. Draw the
+  // values last so neither pointer can obscure the other soldier's health.
+  for(const {e,x,y,w,height} of bars){
     c.fillStyle='#32201b'
-    c.fillRect(x-w/2-1,y-1,w+2,5)
+    c.fillRect(x-w/2-1,y-1,w+2,height+2)
     c.fillStyle=e.pace<1?'#7cebe7':e.kind==='officer'?'#ff9f37':'#f25e46'
-    c.fillRect(x-w/2,y,w*(e.hp/e.max),3)
+    c.fillRect(x-w/2,y,w*(e.hp/e.max),height)
     if(e.pace<1) {
       for(const dx of [-3,2]) {
         line(c,[x+dx-2,y-6],[x+dx,y-3],1.6,'#89fffb')

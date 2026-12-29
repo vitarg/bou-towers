@@ -1,6 +1,6 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 
-export const standLenses=['river','guard','ropes','hearth','summit','beacons','tower','highlands','yard','field','portrait']
+export const standLenses=['river','guard','ropes','water','hearth','summit','beacons','tower','highlands','yard','field','portrait']
 
 // Eye, subject and vertical field of view for landscape and portrait. The
 // third value is the plane of focus. Keep the low lenses in the river gorge

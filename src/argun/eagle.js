@@ -9,8 +9,8 @@ export function createEagle(fieldCamera){
   const coat=new MeshLambertMaterial({vertexColors:true,side:DoubleSide,alphaHash:true})
   // Keep the wings clear of the player's aim when zoomed into a tower.
   // Only the camera pass fades. The sun still sees the entire silhouette.
-  coat.onBeforeRender=(_,scene,camera)=>{
-    coat.opacity=camera===fieldCamera?MathUtils.smoothstep(root.position.distanceTo(camera.position),10,16):1
+  coat.onBeforeRender=function(_,scene,camera){
+    this.opacity=camera===fieldCamera?MathUtils.smoothstep(root.position.distanceTo(camera.position),10,16):1
   }
   function part(parent,name){
     const mesh=new Mesh(model(name),coat)

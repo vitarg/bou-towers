@@ -7,6 +7,8 @@ import { towers, units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
 import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
+import { FrameBudget } from '../src/argun/quality.js'
+import { Panorama } from '../src/argun/panorama.js'
 import { draw } from '../src/effects.js'
 import { Volley } from '../src/argun/volley.js'
 import { smoke, flash, streak } from '../src/argun/powder.js'
@@ -152,6 +154,46 @@ test('Лёгкая графика уменьшает только карту и 
     }
     sun.dispose()
   }
+})
+
+test('Повтор и облёт сохраняют адаптивное качество, снимок временно возвращает полное',()=>{
+  const view=scene(),{renderer}=view
+  const sun=new DirectionalLight(),budget=new FrameBudget()
+  const director=Object.assign(Object.create(Panorama.prototype),{
+    view,active:true,photo:true,replay:{time:1,paused:false},gallery:{notice(){}},
+  })
+  const canvas={toBlob(done){done(null)}}
+  Object.assign(view,{w:390,h:844,dpr:1.5,sun,shadowSize:1024,budget,director,canvas,hud:{classList:{toggle(){}}}})
+  renderer.setDrawingBufferSize=(w,h,ratio)=>{
+    canvas.width=Math.floor(w*ratio)
+    canvas.height=Math.floor(h*ratio)
+  }
+  view.setGraphics(false)
+  assert.ok(director.playing&&director.hold)
+  for(let i=0;i<80;i++)view.pace(1/24)
+  const quality=()=>[canvas.width,canvas.height,sun.shadow.mapSize.x,view.renderLevel,budget.level]
+  const light=[421,911,512,2,2]
+  assert.deepEqual(quality(),light)
+  director.replay.paused=true
+  assert.ok(!director.playing)
+  director.replay=null
+  director.photo=false
+  director.flight={time:2,paused:false}
+  assert.ok(director.playing)
+  view.setGraphics(false)
+  assert.deepEqual(quality(),light)
+  let captured
+  view.film={look:0,render(){captured=quality()}}
+  director.still(new PerspectiveCamera())
+  assert.deepEqual(captured,[1109,2400,1024,0,2])
+  assert.deepEqual(quality(),light)
+  director.flight.paused=true
+  assert.ok(!director.playing)
+  view.setGraphics(true)
+  director.still(new PerspectiveCamera())
+  assert.deepEqual(captured,[1109,2400,512,0,2])
+  assert.deepEqual(quality(),[390,844,512,0,2])
+  sun.dispose()
 })
 
 test('При потере WebGL общие ресурсы освобождаются один раз, герой и отряд остаются на месте',()=>{

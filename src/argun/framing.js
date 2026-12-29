@@ -4,8 +4,8 @@ import {MathUtils,Vector3} from 'three'
 const {sin,cos,min,max}=Math
 const mix=MathUtils.lerp
 const point=new Vector3()
-const argun=['tower','bridge','valley','yard','field']
-const twin=['crossings','stone','ford','falls','tower','passes','yard','field','portrait']
+const argun=['tower','bridge','water','valley','yard','field']
+const twin=['crossings','stone','water','ford','falls','tower','passes','yard','field','portrait']
 export const lenses=index=>index===2?standLenses:index===1?twin:argun
 
 // Keep the tower upright and move its image clear of the title. The offset
@@ -48,13 +48,14 @@ export function frameValley(v,cam,index,won,p,q){
   const shot=won?'tower':lenses(v.b.index)[index]
   const narrow=max(0,min(1,(1.4-v.w/v.h)*1.3))
   const wide=shot==='valley'||shot==='passes'||shot==='highlands'
-  const preset=v.b.index===2?standView(v.b,shot,won):passViews[passAngle(v,shot,won)]
+  const preset=shot==='water'?waterline[v.b.index]:
+    v.b.index===2?standView(v.b,shot,won):passViews[passAngle(v,shot,won)]
   const {fov,focus}=shot==='yard'?yardShot(v,cam,q):preset
     ?fixedShot(preset,cam,narrow,q)
     :valleyShot(v,cam,shot,won,narrow,q)
   // At the ford rise above the bank before drawing back through the
   // trees. The radius and the depth of field follow the same curve.
-  const low=['crossings','ford','river','ropes','guard','yard'].includes(shot)
+  const low=['crossings','ford','river','ropes','guard','yard','water'].includes(shot)
   const lift=low?p*(1-p)**4:0
   const travel=p-lift
   const last=won&&v.b.index===2
@@ -140,6 +141,14 @@ function passAngle(v,shot,won){
   if(shot==='falls'&&(pads[1].tower||pads[4].tower))return 'ledge'
   return shot
 }
+
+// Skim the surface from downstream. Keep the deck and its reflection
+// inside the same frame and focus past the nearest ripples.
+const waterline=[
+  [[-12.65,-.10,-.76, -11.55,-.49,-6,68],[-12.56,-.11,-.45, -11.86,-.52,-6,78],1.6],
+  [[-11.52,-.09,-.87, -12.02,-.52,-6.47,62],[-11.47,-.08,-.18, -12.04,-.55,-6.5,75],1.64],
+  [[11.03,-.12,12, 10.77,-.5,6.61,64],[10.88,-.11,12.13, 10.51,-.47,6.58,77],1.6],
+]
 
 // Eye, aiming point and vertical field of view, in landscape and portrait.
 // The close cameras stay on the water side of every possible building.

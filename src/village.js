@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { model } from './models.js'
-import { craft,finish } from './argun/craft.js'
+import { buildingFinish,craft,finish } from './argun/craft.js'
 import { gust } from './argun/wind.js'
 import { createWatchtower } from './towers.js'
 import { household, residents } from './residents.js'
@@ -67,6 +67,7 @@ function washing(root,position,start,sheets,collect) {
 function shutters(root, material, geometry, windows) {
   const mesh = new THREE.InstancedMesh(geometry,material,windows.length)
   mesh.name = 'shutters'
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.castShadow = mesh.receiveShadow = true
   root.add(mesh)
   const leaf = new THREE.Object3D()
@@ -119,7 +120,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       for (let i=0;i<color.count;i++)
         color.setXYZ(i,color.getX(i)*shade.r,color.getY(i)*shade.g,color.getZ(i)*shade.b)
     }
-    if (painted) piece.setAttribute('finishType',new THREE.BufferAttribute(new Float32Array(color.count).fill(treatment),1))
+    if (painted) piece.setAttribute('finishType',buildingFinish(source,treatment))
     parts.push(piece)
   }
 

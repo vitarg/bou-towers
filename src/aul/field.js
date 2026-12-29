@@ -7,19 +7,25 @@ import { createEffects } from './effects.js'
 import { trackingCamera } from './camera.js'
 import { hillside, hoofprints } from './atmosphere.js'
 import { createVillage } from './village.js'
+import { environment } from '../argun/environment.js'
+import { Film } from '../argun/film.js'
+import { BankReflection } from './reflections.js'
+import { paint } from '../argun/surfaces.js'
+import { releaseScene } from '../view.js'
 import { playFootfall } from './sound.js'
 
 const {clamp,smoothstep}=T.MathUtils
 const daySun=new T.Color(0xffe4ac), moon=new T.Color(0x9fc8ff)
 const sky=new T.Color(0xe4f2ff), night=new T.Color(0x718fe4)
 const stone=new T.Color(0xffccb3), shade=new T.Color(0x986bb4)
-const sunset=new T.Color(0xff8a45)
+const sunset=new T.Color(0xff8a45),twilight=new T.Color(0x97aff5)
 const point=(p,h=0)=>new T.Vector3(p.x,height(p.x,p.z)+h,p.z)
 
 export function createField(view,leader,knife,sites,audio){
   const {ctx,renderer}=view
   const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,95)
+  camera.layers.enable(1) // The occlusion hatching is only for the player.
   const tracking=trackingCamera(camera)
   const sun=new T.DirectionalLight()
   sun.position.set(-15,16,6)
@@ -35,26 +41,68 @@ export function createField(view,leader,knife,sites,audio){
   const village=createVillage(scene,sites)
   const prints=hoofprints(scene)
   const buildings=createBuildings(scene,sites)
+  const wheel=scene.getObjectByName('waterwheel')
+  // Keep the number of sources fixed through dusk, destruction and
+  // repairs. Their inverse-square falloff reaches walls, water and riders.
+  const lamps=buildings.lamps.map(({position,index})=>{
+    const lamp=new T.PointLight(0xffaf55,0,3.8,2)
+    lamp.position.copy(position)
+    if(sites[index].kind==='house')lamp.position.z+=.12
+    scene.add(lamp)
+    return lamp
+  })
   const people=createPeople(scene,leader,knife)
   const effects=createEffects(scene,sun,people)
   const picks=[]
   let shadowTime=-1
+  const image={renderer,scene,sun,camera,canvas:view.canvas,distance:40,zoom:1}
+  const lightMap={
+    sunDirection:{value:sun.position.clone().normalize()},sunTint:{value:sun.color},
+    high:{value:ambient.color},low:{value:ambient.groundColor},
+  }
+  const diffuse=environment(image,lightMap,ambient)
+  const film=new Film(image,lightMap.sunDirection)
+  film.reflections=new BankReflection(image,landscape)
+  // The atlas is shared with the paused valley, but its climate, cloud
+  // projection and direction of light belong to the current landscape.
+  const local={climate:new T.Vector2(),wetness:0,breeze:0,cloudLayer:new T.Vector4(),
+    mountainKey:lightMap.sunDirection.value,sunHeight:0}
+  function exchangeLight(){
+    for(const name in local){
+      const previous=paint[name].value
+      paint[name].value=local[name]
+      local[name]=previous
+    }
+  }
+
+  function release(lost=false){
+    diffuse.dispose()
+    if(lost){
+      film.dispose()
+      releaseScene(scene)
+    }else{
+      film.release()
+      sun.shadow.map?.dispose()
+    }
+    sun.shadow.map=null
+  }
+
   const pan=p=>clamp((p.x-camera.position.x)/camera.right,-1,1)
   const impact=(sound,point,heavy)=>audio.play(sound,pan(point),{heavy})
 
-  function draw(game,site,dt,reduced){
+  function draw(game,site,dt,reduced,source=game){
     const {w,h}=view
     const {phase,phaseTime,hero,time}=game
     const light=phase==='dusk'?1-smoothstep(phaseTime,0,2):phase==='dawn'?smoothstep(phaseTime,0,3):
       Number(phase==='day'||phase==='morning')
-    const horizon=4*light*(1-light)
-    sun.position.set(-15,16-8*horizon,6-4*horizon)
-    sun.color.lerpColors(moon,daySun,light).lerp(sunset,horizon)
-    sun.intensity=1.58+1.12*light
-    ambient.color.lerpColors(night,sky,light)
+    const gold=4*light*(1-light)
+    sun.position.set(-15,16-8*gold,6-4*gold)
+    lightMap.sunDirection.value.copy(sun.position).normalize()
+    sun.color.lerpColors(moon,daySun,light).lerp(sunset,gold*.89)
+    sun.intensity=1.67+.88*light+.44*gold
+    ambient.color.lerpColors(night,sky,light).lerp(twilight,gold*.54)
     ambient.groundColor.lerpColors(shade,stone,light)
-    ambient.intensity=1.32+.22*light
-    weather(game,light,sun.position,reduced,view.lowDetail)
+    weather(game,light,reduced,view.lowDetail)
     village(game,light,reduced,view.lowDetail)
     landscape.userData.update?.(reduced?0:time)
     const span=tracking.frame(game,w/h,dt,reduced)
@@ -67,21 +115,45 @@ export function createField(view,leader,knife,sites,audio){
     const muzzle=people(game,dt>0?footprint:null,dt>0?step:null)
     prints.update(dt,light,reduced || view.lowDetail)
     effects.update(time,muzzle,light,w/span,reduced,view.lowDetail || view.renderLevel===2,dt>0?impact:null)
-    if(dt>0)view.pace(dt)
+    for(let i=0;i<lamps.length;i++){
+      const {index}=buildings.lamps[i]
+      const {kind,hp}=game.sites[index]
+      const power=kind==='house'?1.64:kind==='mill'?3.25:5.25
+      lamps[i].intensity=hp>0&&!view.lowDetail?(1-light)*power*(1+.028*Math.sin(6.7*time+i)):0
+    }
+    if(dt>0&&view.painted)view.pace(dt)
     sun.castShadow=!view.lowDetail
     // Shadows move much less than the camera. Avoid redrawing the entire
     // map in the shadow pass on every high refresh frame.
-    const size=Math.min(view.shadowSize,[1536,1024,768][view.renderLevel]??1536)
+    const size=Math.min(view.sun.shadow.mapSize.x,[1536,1024,768][view.renderLevel]??1536)
     if(sun.shadow.mapSize.x!==size){
       sun.shadow.mapSize.setScalar(size)
-      sun.shadow.map?.setSize(size,size)
-      shadowTime=-1
+      // Rebuild both attachments together in the main pass. The mirror
+      // would otherwise sample the old depth texture before it is resized.
+      sun.shadow.map?.dispose()
+      sun.shadow.map=null
     }
-    if(time-shadowTime>=1/(view.renderLevel?24:60)-1e-6 || dt===0){
+    if(!sun.shadow.map||time<shadowTime||time-shadowTime>=1/(view.renderLevel?24:60)-1e-6 || dt===0){
       renderer.shadowMap.needsUpdate=true
       shadowTime=time
     }
-    renderer.render(scene,camera)
+    image.lowDetail=view.lowDetail||!view.painted
+    image.renderLevel=view.renderLevel
+    image.b=source
+    image.phase=1-light
+    image.sceneryTime=time
+    landscape.userData.flow(game,image.sceneryTime,wheel)
+    diffuse(image.phase,0,1.24+.24*light)
+    film.setLook(view.film?.look??0)
+    local.sunHeight=image.phase
+    local.breeze=reduced?0:image.sceneryTime
+    local.cloudLayer.set(sun.position.x/sun.position.y,sun.position.z/sun.position.y,local.breeze,view.lowDetail?0:light*.68)
+    exchangeLight()
+    try{
+      film.render(camera)
+    }finally{
+      exchangeLight()
+    }
 
     ctx.save()
     ctx.setTransform(view.dpr,0,0,view.dpr,0,0)
@@ -242,6 +314,6 @@ export function createField(view,leader,knife,sites,audio){
       return found
     },
     strike:effects.strike,
-    draw
+    draw,release
   }
 }

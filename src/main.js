@@ -810,8 +810,9 @@ function frame(now) {
     dirty=true
   }
   const running=!battle.paused && !battle.ended && !ui.modal && !view.director?.hold
+  // Replays and flyovers draw continuously while the simulation stands still.
+  if(view.director?.active ? view.director.playing : running) view.pace(delta)
   if(running) {
-    view.pace(delta)
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
     const advanced=elapsed>=step
     const moving=battle.hero?.speed

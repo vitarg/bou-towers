@@ -2,6 +2,7 @@ import * as T from 'three'
 import {WaterGrid} from '../argun/water-grid.js'
 import {ramp} from '../terrain.js'
 import {disturbance} from '../argun/rapids.js'
+import {waterReflection} from '../argun/reflections.js'
 import {paint} from '../argun/surfaces.js'
 import {axis,reach} from './basin.js'
 
@@ -27,9 +28,9 @@ export function lake(scene,waterY,riverTime,hits,wake){
       point(x,y,z,u,foam,d)
     }
   }
-  const mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x1d3432,shininess:63})
+  const mat=new T.MeshPhysicalMaterial({vertexColors:true,side:T.DoubleSide,ior:1.333,roughness:.17})
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{
+    Object.assign(shader.uniforms,wake.mirror,{
       riverTime,field:paint.field,sunHeight:paint.sunHeight,
       trails:wake.trails,trailCount:wake.count,
     })
@@ -44,6 +45,7 @@ export function lake(scene,waterY,riverTime,hits,wake){
       uniform sampler2D field;
       uniform float riverTime,sunHeight;
       ${disturbance}
+      ${waterReflection}
     `+shader.fragmentShader
       .replace('#include <color_fragment>',`
         float t=riverTime;
@@ -51,6 +53,7 @@ export function lake(scene,waterY,riverTime,hits,wake){
         float wave=vColor.b;
         float bank=smoothstep(.72,1.04,abs(vColor.r));
         float bend=smoothstep(3.9,6.54,-world.x);
+        float deep=(1.-bank)*(1.-bend)*(1.-fall);
         vec2 flow=mix(vec2(.63*world.x+.14*world.z,wave*1.17-.84*t),vec2(vColor.r,-world.x-1.42*t),bend);
         vec3 pool=texture2D(field,world.xz*.096).rgb-.5;
         vec3 curl=texture2D(field,flow*vec2(.23,.36)+.18*pool.rg).rgb-.5;
@@ -65,9 +68,13 @@ export function lake(scene,waterY,riverTime,hits,wake){
         vec3 jade=mix(vec3(.002,.047,.067),vec3(.014,.455,.37),clamp(.61+pool.r*.91+curl.r*.47-.91*bank,0.,1.));
         diffuseColor.rgb=mix(jade,vec3(.83,.96,1.),foam);
       `)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.73,foam);`)
       .replace('#include <normal_fragment_begin>',`
         #include <normal_fragment_begin>
         vec2 drift=(curl.rg*.44+grains.rb*.39+pool.rg*.11)*(.67+fall*1.6);
+        drift*=1.-.7*deep;
         drift+=deflection;
         vec3 up=normalize(vec3(drift.x,1.,drift.y+.046*swell));
         normal=normalize(mat3(viewMatrix)*up);
@@ -75,14 +82,14 @@ export function lake(scene,waterY,riverTime,hits,wake){
       .replace('#include <opaque_fragment>',`
         vec3 dir=normalize(world-cameraPosition);
         vec3 reflected=reflect(dir,up);
-        float fresnel=pow(1.-clamp(-dot(dir,up),0.,1.),2.);
         float reach=clamp((-9.-world.z)/min(-.02,reflected.z),0.,5.);
         float ridge=world.x+reach*reflected.x;
         float ribbon=1.-smoothstep(.23,1.68,abs(ridge+2.42+.41*grains.g));
         vec3 sky=mix(vec3(.048,.116,.14),vec3(.39,.75,.9),ribbon*(1.-bend));
         vec3 glint=(.016+.069*flecks+.079*lace)*vec3(.47,.99,1.);
-        outgoingLight=mix(outgoingLight,sky*(1.-.64*sunHeight),(.134+.46*fresnel)*(1.-foam));
         outgoingLight+=(glint+vec3(.005,.041,.067)+foam*vec3(.19,.27,.25))*(1.-.52*sunHeight);
+        outgoingLight=waterLight(outgoingLight-totalSpecular,sky*(1.-.64*sunHeight),world,up,foam,.48*deep);
+        outgoingLight+=reflectedLight.directSpecular;
         #include <opaque_fragment>`)
   }
   water.mesh(scene,mat,'plunge-pool')

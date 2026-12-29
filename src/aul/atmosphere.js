@@ -4,18 +4,26 @@ import { smoke } from '../argun/air.js'
 import { height } from './map.js'
 import { inShallows } from './landscape.js'
 
+// Project the same drifting shadow onto each surface, retaining the
+// material's original paint, normals, wetness and moving water.
+export function underSky(material){
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-aul-clouds'
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    if(!shader.uniforms.field){
+      shader.uniforms.field=paint.field
+      shader.fragmentShader='uniform sampler2D field;\n'+shader.fragmentShader
+    }
+    cloudShadow(shader,'cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz')
+  }
+  return material
+}
+
 // Use the valley's cloud texture and chimney plumes, but never advance
 // its weather while a campaign is paused behind this game.
 export function hillside(scene,landscape){
-  const layer=new T.Vector4()
-  for(const mesh of landscape.children){
-    mesh.material.onBeforeCompile=shader=>{
-      shader.uniforms.field=paint.field
-      shader.fragmentShader='uniform sampler2D field;\n'+shader.fragmentShader
-      cloudShadow(shader,'cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz')
-      shader.uniforms.cloudLayer={value:layer}
-    }
-  }
+  for(const mesh of landscape.children)underSky(mesh.material)
   const chimneys=smoke(scene)
   const mist=scene.getObjectByName('chimney-smoke')
   const clock={value:0}, evening={value:0}
@@ -24,11 +32,10 @@ export function hillside(scene,landscape){
   scene.fog=new T.Fog(0xb4dae7,43,61)
   scene.background=scene.fog.color
   let vents=-1
-  return ({sites,time},light,sun,reduced,low)=>{
+  return ({sites,time},light,reduced,low)=>{
     const t=reduced?0:time
     clock.value=t
     evening.value=1-light
-    layer.set(sun.x/sun.y,sun.z/sun.y,t,low?0:light*.68)
     scene.fog.color.lerpColors(blue,sky,light).lerp(ember,3.55*light*(1-light))
     let key=0
     for(const s of sites)if(s.kind==='house')key=key*3+(!s.hp?0:s.upgraded?2:1)

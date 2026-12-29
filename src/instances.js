@@ -28,6 +28,7 @@ export class Instances extends Group {
           }
           const capacity = MathUtils.ceilPowerOfTwo(Math.max(8, matrices.length))
           mesh = batch.mesh = new InstancedMesh(geometry, material, capacity)
+          mesh.motionKeys = []
           mesh.instanceMatrix.setUsage(DynamicDrawUsage)
           mesh.castShadow = mesh.receiveShadow = true
           // The matrices are already in world space. A moving group has no fixed bounds.
@@ -39,8 +40,14 @@ export class Instances extends Group {
         // Keep the persistent batches keyed by the original material, so
         // a scene-specific palette can be detached without rebuilding them.
         mesh.material = palette?.get(material) ?? material
+        // A hit can transfer a part to a different batch. Follow the actual
+        // joint across palette changes, never the slot vacated by another unit.
+        mesh.motionKeys.length = mesh.count
         if (!mesh.visible) continue
-        for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrices[i])
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.motionKeys[i] = matrices[i]
+          mesh.setMatrixAt(i, matrices[i])
+        }
         mesh.instanceMatrix.needsUpdate = true
         matrices.length = 0
       }

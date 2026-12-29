@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {dressCostume,standard} from './materials.js'
 import {model} from '../models.js'
 import {cloudShadow,paint} from './surfaces.js'
 
@@ -25,10 +26,32 @@ function lightmap(lamps) {
   return tex
 }
 
-// Use the very small projected area of the figures for these lights.
+// Evaluate the same microfacet lobe as the sun, only in lit patches.
+// Faces away from the source receive a little bounced diffuse light.
+function lamplight(count){
+  return /*glsl*/`
+    vec3 here=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+    vec3 viewDir=normalize(vViewPosition);
+    vec3 reflected=vec3(0.);
+    for(int i=0;i<${count};i++){
+      vec3 ray=lampPositions[i]-here;
+      float d=dot(ray,ray);
+      if(d>=9.)continue;
+      vec3 dir=mat3(viewMatrix)*ray*inversesqrt(max(d,.0001));
+      float reach=1.-d/9.;
+      float power=reach*reach/(1.+d*1.35);
+      float cosine=max(0.,dot(normal,dir));
+      vec3 gloss=BRDF_GGX(dir,viewDir,normal,material);
+      reflected+=power*((.14+.86*cosine)*material.diffuseContribution
+                          +min(vec3(1.48),PI*cosine*gloss));
+    }
+    outgoingLight+=reflected*lampPower*vec3(2.85,1.26,.372);
+  `
+}
+
 // Adding scene lights would also shade every tree and every mountain face.
 function litCostume(base,positions,power,hit){
-  const copy=base.clone()
+  const copy=base.isMeshLambertMaterial?standard(base):base.clone()
   if(hit)copy.emissiveIntensity=0
   copy.customProgramCacheKey=()=>'roadside-'+positions.length
   copy.onBeforeCompile=shader=>{
@@ -48,22 +71,11 @@ function litCostume(base,positions,power,hit){
           outgoingLight+=warmth*(.082+.41*rim*rim+.58*diffuseColor.rgb+.42*outgoingLight);
         }
         if(lampPower>0.){
-          vec3 here=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
-          vec3 facing=(vec4(normal,0.)*viewMatrix).xyz;
-          float glow=0.;
-          for(int i=0;i<${positions.length};i++){
-            vec3 ray=lampPositions[i]-here;
-            float d=dot(ray,ray);
-            float reach=max(0.,1.-d/9.);
-            float surface=max(.0,dot(facing,ray)*inversesqrt(d+.003));
-            glow+=reach*reach*(.15+.85*surface)/(1.+d*1.35);
-          }
-          vec3 reflectance=diffuseColor.rgb+vec3(.041);
-          outgoingLight+=glow*lampPower*reflectance*vec3(2.85,1.26,.372);
+          ${lamplight(positions.length)}
         }
         #include <opaque_fragment>`)
   }
-  return copy
+  return dressCostume(copy)
 }
 
 export function lanterns(scene,wood,posts,spanLights) {
@@ -97,16 +109,21 @@ export function lanterns(scene,wood,posts,spanLights) {
       amount.value=level*(1+.024*Math.sin(6.7*seconds)+.019*Math.sin(11.25*seconds))
       glass.emissiveIntensity=amount.value*4.9
     },
-    illuminate(shader) {
+    illuminate(shader,structure=false) {
       shader.uniforms.lampField={value:pools}
       shader.uniforms.lampPower=amount
+      if(structure){
+        shader.uniforms.lampPositions={value:positions}
+        shader.fragmentShader=`uniform vec3 lampPositions[${positions.length}];\n`+shader.fragmentShader
+      }
       shader.fragmentShader='uniform sampler2D lampField;uniform float lampPower,strike;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>',`
-          if(lampPower>0. && place.y<1.6){
+          if(lampPower>0. && place.y<${structure?'4.':'1.6'}){
             float light=texture2D(lampField,place.xz/40.+.5).r*lampPower;
-            float facing=1.-.91*smoothstep(.22,.62,place.y);
-            light*=1.-.55*climate.y;
-            outgoingLight+=(diffuseColor.rgb+vec3(.132))*vec3(1.63,.67,.193)*light*facing;
+            ${structure?`if(light>.001){${lamplight(positions.length)}}`:`
+              float facing=1.-.91*smoothstep(.22,.62,place.y);
+              light*=1.-.55*climate.y;
+              outgoingLight+=(diffuseColor.rgb+vec3(.132))*vec3(1.63,.67,.193)*light*facing;`}
           }
           #include <opaque_fragment>`)
     },

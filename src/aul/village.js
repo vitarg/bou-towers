@@ -1,4 +1,6 @@
-import { Group, MathUtils, Sphere, Vector3 } from 'three'
+import { BufferAttribute, Group, MathUtils, Sphere, Vector3 } from 'three'
+import { dressCostume, finishMaterial, standard } from '../argun/materials.js'
+import { underSky } from './atmosphere.js'
 import { createFlock } from '../argun/sheep.js'
 import { household } from '../residents.js'
 import { Layer, tint } from '../terrain.js'
@@ -29,6 +31,7 @@ function stream(group,person) {
   const water=new Layer()
   water.box(0,-.5,0,.034,1,.034,0,tint(0x9fe5ec))
   const line=water.mesh(group,jug.material,false)
+  line.geometry.setAttribute('paintLayer',new BufferAttribute(new Int8Array(line.geometry.attributes.position.count).fill(-1),1))
   const down=new Vector3(0,-1,0), delta=new Vector3()
   return (amount,x,y,z)=>{
     line.visible=amount>.84
@@ -76,15 +79,20 @@ function chores(group,carrier,grower) {
 function mason(scene,sites) {
   const {root,animate}=household(scene)('mason',true)
   const tool=root.getObjectByName('water-jug')
+  underSky(dressCostume(tool.material))
   const hammer=new Layer(), bench=new Layer()
   hammer.box(0,0,0,.24,.036,.036,0,tint(0xa56530))
   hammer.box(0,0,.096,.037,.036,.2,0,tint(0xe4b16a))
   hammer.box(0,0,.19,.16,.12,.1,0,tint(0x674129))
   tool.geometry=hammer.geometry()
+  const layers=new Int8Array(tool.geometry.attributes.position.count).fill(4)
+  layers.fill(7,layers.length/3,2*layers.length/3)
+  tool.geometry.setAttribute('paintLayer',new BufferAttribute(layers,1))
   tool.name='mallet'
   for(const s of [-1,1]) bench.box(.1*s,.106,.37,.06,.212,.14,0,tint(0x864320))
   bench.box(0,.222,.37,.32,.052,.17,0,tint(0xd99850))
-  bench.mesh(root,tool.material)
+  const seat=bench.mesh(root,tool.material)
+  seat.geometry.setAttribute('paintLayer',new BufferAttribute(new Int8Array(seat.geometry.attributes.position.count).fill(4),1))
   const prices=sites.map(s=>s.price)
   let start=-Infinity
   return (game,reduced)=>{
@@ -125,7 +133,9 @@ function mason(scene,sites) {
 
 export function createVillage(scene,sites) {
   const flock=createFlock({markerY:height},true,meadow)
+  const wool=underSky(finishMaterial(standard(flock.root.children[0].material),'fabric'))
   for(const mesh of flock.root.children) {
+    mesh.material=wool
     mesh.boundingSphere=new Sphere(new Vector3(11.5,1,3),2.65)
     mesh.frustumCulled=true
   }
@@ -133,6 +143,7 @@ export function createVillage(scene,sites) {
   scene.add(group)
   group.add(flock.root)
   const carrier=resident('water-carrier'), grower=resident('grower',true)
+  underSky(dressCostume(carrier.root.children[0].material))
   const work=chores(group,carrier,grower), build=mason(scene,sites)
   const materials=[carrier.root.children[0].material,flock.root.children[0].material]
   let last,previousExit

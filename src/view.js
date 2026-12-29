@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { model } from './models.js'
 import { FrameBudget } from './argun/quality.js'
+import { markCostume, setMaterialDetail } from './argun/materials.js'
 import { clipScenery } from './argun/visibility.js'
 import { Panorama } from './argun/panorama.js'
 import { frameTitle } from './argun/framing.js'
@@ -85,7 +86,7 @@ function flagstones(pads) {
 
 // Shared geometry, materials and maps register their own GPU cleanup
 // listeners. Release each only once, without detaching any of the models.
-function releaseScene(scene) {
+export function releaseScene(scene) {
   const resources=new Set()
   function material(m) {
     resources.add(m)
@@ -98,7 +99,10 @@ function releaseScene(scene) {
     if(Array.isArray(o.material)) o.material.forEach(material)
     else if(o.material) material(o.material)
   })
-  for(const item of resources) item.dispose()
+  for(const item of resources){
+    item.dispose()
+    if(item.isLight&&item.shadow)item.shadow.map=null
+  }
 }
 
 export class View {
@@ -107,7 +111,7 @@ export class View {
     this.heroes=Object.fromEntries(heroKinds.map(kind=>[kind,createHero(kind,zelimkhan,shalta)]))
     this.canvas=document.querySelector('#world')
     this.hud=document.querySelector('#hud')
-    this.renderer=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+    this.renderer=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'})
     this.renderer.localClippingEnabled=true
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.autoUpdate=false
@@ -194,7 +198,10 @@ export class View {
     this.hud.classList.toggle('argun',painted)
     this.camera.far=painted?240:160
     if(this.heroRing)this.heroRing.visible=this.destination.visible=false
-    for(const tower of this.buildings??[]) tower?.setPainted(painted)
+    for(const tower of this.buildings??[]) if(tower){
+      tower.setPainted(painted)
+      tower.dressCrew=true
+    }
 
     this.land=landscape(this.b,!painted)
     this.approach=new Approach(painted,this.b.roads)
@@ -230,7 +237,8 @@ export class View {
     if(!model.clothes){
       model.clothes=[]
       model.root.traverse(o=>{
-        if(o.material?.isMeshStandardMaterial)model.clothes.push([o,o.material])
+        if(o.material?.name==='Pigment')markCostume(o.geometry,'Pigment')
+        if(o.material?.isMeshStandardMaterial||o.name==='arrow')model.clothes.push([o,o.material])
       })
     }
     for(const [mesh,base] of model.clothes)mesh.material=lamps?.tint(base)??base
@@ -269,27 +277,31 @@ export class View {
     this.move()
   }
 
-  setGraphics(lowDetail){
+  setGraphics(lowDetail,stillScale){
     if(lowDetail!==this.lowDetail)this.renderer.shadowMap.needsUpdate=true
     this.lowDetail=lowDetail
-    const level=this.director?.active || lowDetail ? 0 : this.budget?.level??0
+    const level=stillScale || lowDetail ? 0 : this.budget?.level??0
     this.renderLevel=level
+    setMaterialDetail(!lowDetail && level!==2)
     this.land?.setDetail?.(lowDetail || level===2)
     // Only the 3D surface scales. Never resample health bars or pointer coordinates.
     const ratio=lowDetail?min(1,this.dpr*.75):this.dpr*[1,.88,.72][level]
-    this.renderer.setDrawingBufferSize(this.w,this.h,ratio)
+    this.renderer.setDrawingBufferSize(this.w,this.h,stillScale??ratio)
     const shadow=this.sun.shadow
     const size=lowDetail || level===2 ? this.shadowSize/2 : level===1 ? this.shadowSize*.75 : this.shadowSize
     if(shadow.mapSize.x!==size){
       shadow.mapSize.set(size,size)
+      // The reflection can sample the light before the main pass. Flag the
+      // resized depth texture so its first consumer renders the shadow first.
       shadow.map?.setSize(size,size)
+      shadow.needsUpdate=true
       this.renderer.shadowMap.needsUpdate=true
     }
     this.hud.classList.toggle('low-detail',lowDetail)
   }
 
   pace(dt){
-    if(this.budget && !this.lowDetail && !this.director.active && this.budget.add(dt)){
+    if(this.budget && !this.lowDetail && this.budget.add(dt)){
       this.setGraphics(false)
     }
   }
@@ -530,6 +542,8 @@ export class View {
     }
     if(name==='spawn') {
       const model=createUnit(data.kind,data.id)
+      model.cap=model.meshes.find(m=>m.name===data.kind+'-head')
+      if(!model.cap.geometry.boundingBox)model.cap.geometry.computeBoundingBox()
       model.road=b.roads[data.path]
       model.pose={}
       model.root.scale.setScalar(1.09)
@@ -548,6 +562,7 @@ export class View {
       if(data.tower){
         const model=createTower(data.tower.kind,data.tower.level===1,data.id,standard(b,data))
         if(this.painted)model.setPainted(true)
+        model.dressCrew=this.painted
         model.root.position.set(data.x,.259,data.z)
         model.startConstruction(b.time,data.tower.shots)
         if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
@@ -688,11 +703,18 @@ export class View {
       if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range,t.cd,readyTime)){
         constructing=true
         this.renderer.shadowMap.needsUpdate=true
-      }else if(!model.meshes && t.kind!=='archer') {
-        // Only batch the finished geometry. Archers keep their mirrored bowstrings.
-        this.actors.remove(model.root)
-        model.meshes=[]
-        model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
+      }else {
+        // The last defender uses a temporary clipping plane until the hatch closes.
+        if(model.dressCrew){
+          for(const defender of model.crew)this.dress(defender)
+          model.dressCrew=false
+        }
+        if(!model.meshes && t.kind!=='archer'){
+          // Only batch the finished geometry. Archers keep their mirrored bowstrings.
+          this.actors.remove(model.root)
+          model.meshes=[]
+          model.root.traverse(o=>{if(o.isMesh) model.meshes.push(o)})
+        }
       }
       if(model.meshes) this.instances.collect(model)
     }

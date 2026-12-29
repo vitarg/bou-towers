@@ -45,6 +45,7 @@ export class Fragments extends T.InstancedMesh {
     this.frustumCulled=false
     this.receiveShadow=true
     this.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.motionKeys=[]
     this.setColorAt(0,chips.earth[0])
     this.instanceColor.setUsage(T.DynamicDrawUsage)
     this.count=0
@@ -67,6 +68,7 @@ export class Fragments extends T.InstancedMesh {
       const r=p.r*min(1,(1.69-u)*2.8,(1.12-age)*6)
       scale.set(r*p.length,r*p.depth,r)
       matrix.compose(position,spin,scale)
+      this.motionKeys[this.count]=p
       this.setMatrixAt(this.count,matrix)
       this.setColorAt(this.count++,colors[p.shade])
     }
