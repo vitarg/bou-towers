@@ -10,7 +10,8 @@ const weapons = {
 }
 const combat = {
   shield: .076, land: .073, skitter: .078, leak: .24,
-  'hoof-stone': .042, 'hoof-wood': .042, 'hoof-earth': .087,
+  'hoof-stone': .093, 'hoof-wood': .093, 'hoof-earth': .109,
+  'step-stone': .19, 'step-wood': .19, 'step-earth': .215,
 }
 
 const classicRiver = {level: .11, pan: -.16, hz: 5100}
@@ -24,7 +25,6 @@ export class GameAudio {
     this.gust = null
     this.currents = []
     this.sites = new Map()
-    this.setBattle(0, 0)
   }
 
   unlock() {
@@ -187,7 +187,7 @@ export class GameAudio {
     this.nextRipple = c.currentTime + random(.65, 1.85)
     this.nextSpray = c.currentTime + random(.65, 1.85)
     this.nextBird ??= c.currentTime + 1.5
-    this.nextGust = this.nextBoot = this.nextHoof = 0
+    this.nextGust = 0
     this.weapons = this.gain(this.battle, .8)
     this.update()
   }
@@ -334,11 +334,6 @@ export class GameAudio {
     this.firePan = pan
   }
 
-  setBattle(infantryCount, horseCount) {
-    this.infantry = infantryCount
-    this.horses = horseCount
-  }
-
   // A single, distant group behind the bend. Its last few contacts fade
   // together as the visible horses take over, even on a quick pause/resume.
   setApproach(level, pan = 0) {
@@ -363,10 +358,8 @@ export class GameAudio {
     group.volume = volume
     group.side = side
     if (now < group.next) return
-    this.layer(group.road, now, 'lowpass', random(310, 460), 94, random(.4, .58), .28, .008)
-    this.layer(group.road, now + random(.06, .12), 'lowpass', random(380, 600), 135, random(.25, .4), .21)
-    if (Math.random() < .6) this.layer(group.road, now + random(.15, .22), 'lowpass', 370, 110, .28, .23)
-    group.next = now + random(.26, .43)
+    this.sample('approach', group.road, .19, random(.9, 1.06))
+    group.next = now + random(.43, .56)
   }
 
   // A short transient followed by an exponential decay, with a pitch or filter sweep.
@@ -439,25 +432,6 @@ export class GameAudio {
       }
       this.nextBird = now + random(7, 17)
     }
-    // Schedule footfalls slightly ahead of the timer so the gait stays regular.
-    if (this.infantry && this.nextBoot <= now + .13) {
-      const t = Math.max(now, this.nextBoot)
-      const out = this.pan(this.battle, random(-.34, .34))
-      const g = Math.min(.13, .045 + this.infantry * .009)
-      this.layer(out, t, 'lowpass', 460, 100, g * 2, .22)
-      this.layer(out, t + .02, 'bandpass', 1550, 540, g, .19, .024)
-      this.nextBoot = t + random(.33, .39)
-    }
-    if (this.horses && this.nextHoof <= now + .13) {
-      const t = Math.max(now, this.nextHoof)
-      const out = this.pan(this.battle, random(-.4, .4))
-      const g = Math.min(.12, .052 + this.horses * .013)
-      for (const dt of [0, .076, .182]) {
-        this.layer(out, t + dt, 'triangle', random(160, 260), 80, g, .132)
-        this.layer(out, t + dt, 'bandpass', random(550, 940), 330, g * 2, .115)
-      }
-      this.nextHoof = t + random(.39, .44)
-    }
   }
 
   // Keep the replay's echoes and rate limits separate from the live mix.
@@ -470,7 +444,7 @@ export class GameAudio {
 
   action(f, pan, shot, volume) {
     const name = f.type === 'fire' ? f.weapon ?? f.kind
-      : f.type === 'hoof' ? 'hoof-' + f.surface
+      : f.type === 'hoof' || f.type === 'step' ? f.type + '-' + f.surface
       : f.arrow?.glance ? 'shield' : f.type
     this.play(name, pan, shot ?? f.sound, volume === undefined ? 1 : .25, f.surface, volume)
   }
@@ -500,21 +474,38 @@ export class GameAudio {
     const group = slow ? this.replay : this
     const now = this.ctx.currentTime
     // Merge volleys on each side, keeping hero and upgrade follow-ups.
-    // In a replay, a distant hoofbeat mustn't silence a close one.
-    const hooves = slow && name.startsWith('hoof-')
+    // In a replay, a distant footfall mustn't silence a close one.
+    const boot = name.startsWith('step-')
+    const footfall = boot || name.startsWith('hoof-')
     const clip = name === 'impact' && shot?.tower?.kind === 'archer' ? 'arrow' : name
     const key = weapon ? clip + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right')
-      : hooves && gain >= .42 ? name + 'Near' : name
+      : footfall && gain >= .42 ? name + 'Near' : name
     const last = group.last[key]
     const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
     if (last && !followUp && now - last.at < (interval ?? .04)) return
+    if (footfall && !slow) {
+      // Across two roads a crowd can otherwise trigger all three surfaces at once.
+      const gait = boot ? 'lastBoot' : 'lastHoof'
+      if (now - group[gait] < (boot ? .117 : .069)) return
+      group[gait] = now
+    }
     group.last[key] = {at:now, tower:shot?.tower, time:shot?.time}
-    let level = hooves ? 1 + gain : 1
+    let level = 1
     const bus = slow ? group.field : weapon ? this.weapons : combat[name] ? this.field : this.mix
     // The clips already contain stereo reflections. Keep the centre clear when
     // an entire wave approaches along one side of the map.
     const width = slow ? .52 + .26 * gain : weapon ? .48 : .78
     const out = this.pan(bus, pan * width)
+    if (footfall) {
+      // Cap overlapping contacts without taking headroom from the weapons.
+      const recent = group.steps ? group.steps * Math.exp((group.lastStep - now) / .16) : 0
+      group.steps = recent + (gain ?? 1)
+      group.lastStep = now
+      const weight = boot ? .137 : name === 'hoof-earth' ? .207 : .26
+      const volume = weight * (slow ? gain * (1 + gain) : 1) / Math.sqrt(1 + .6 * recent)
+      this.sample(name, out, volume, random(.92, 1.08) * (slow ? .74 : 1))
+      return
+    }
     if (weapon) {
       // Leave room for signals and footsteps without ducking the entire mix.
       const recent = group.pressure ? group.pressure * Math.exp((group.lastShot - now) / .132) : 0
@@ -559,21 +550,6 @@ export class GameAudio {
       case 'land':
         strike('lowpass', 1520, 196, .36, .116)
         strike('bandpass', 3430, 830, .17, .082, .006)
-        break
-      case 'hoof-wood':
-        strike('bandpass', 1780, 610, .33, .075)
-        strike('triangle', 197, 91, .104, .141, .004)
-        strike('lowpass', 520, 135, .34, .206, .007)
-        strike('bandpass', 739, 317, .15, .076, .031)
-        break
-      case 'hoof-stone':
-        strike('bandpass', 3690, 907, .34, .057)
-        strike('lowpass', 1580, 326, .42, .108, .002)
-        strike('bandpass', 2710, 430, .19, .053, .023)
-        break
-      case 'hoof-earth':
-        strike('lowpass', 548, 136, .33, .149)
-        strike('bandpass', 955, 418, .138, .128, .008)
         break
       case 'blast': {
         // A few small fragments land on the actual road or bridge.

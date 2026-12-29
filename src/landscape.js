@@ -125,6 +125,7 @@ export function landscape(battle,classic=false) {
   }
 
   const road=new Layer(true)
+  const bridges=[]
   const approaches=[]
   const distanceToMain=roads.length>1 ? trackDistance([roads[0]]) : null
   roads.forEach((path,k)=>{
@@ -165,6 +166,9 @@ export function landscape(battle,classic=false) {
         }
       }
       if(deck) {
+        const lip=masonry?0:.129
+        if(!bridge) bridges[k]={from:s-lip,material:masonry?'stone':'wood'}
+        bridges[k].to=s+lip
         // Keep the map's seeded colour sequence identical on both routes.
         const wood=tint('#955d32',range(.75,1.22))
         if(!masonry) {
@@ -254,5 +258,5 @@ export function landscape(battle,classic=false) {
     return max(waterY+.08,height(x,z,b,d)+.04)
   }
   const markerY=markerHeight(terrainMesh,land,groundY,waterY)
-  return {scene, stream, chimneys, heroY, groundY, markerY, yard:village.yard}
+  return {scene, stream, chimneys, heroY, groundY, markerY, bridges, yard:village.yard}
 }

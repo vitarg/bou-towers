@@ -79,6 +79,22 @@ test('При смене освещения всадники сохраняют �
   for (const [i,mesh] of people.children.entries()) assert.equal(mesh.material,normal[i])
 })
 
+test('У пехоты и гвардии шаг совпадает с опорой ноги даже на редких кадрах',()=>{
+  for(const kind of ['infantry','guard'])for(const fps of [9,30,60]){
+    const soldier=createUnit(kind),steps=[]
+    for(let i=0;i<=fps;i++){
+      const step=(reach,side,age)=>steps.push({at:i/fps-age,side,reach})
+      soldier.animate(i/fps,.782,0,0,step)
+      soldier.animate(i/fps,.782,0,0,step)
+    }
+    assert.equal(steps.length,2)
+    assert.ok(steps[0].side>0&&steps[1].side<0)
+    assert.ok(steps.every(({at,reach},i)=>Math.abs(at-.25-i*.5)<1e-6&&reach>.17))
+    soldier.animate(1.5,0,0,0,()=>assert.fail('стоит'))
+    soldier.animate(2,.782,0,.2,()=>assert.fail('повержен'))
+  }
+})
+
 test('Стук копыт следует за четырьмя ногами и не повторяется на паузе',()=>{
   for(const kind of ['cavalry','officer'])for(const fps of [30,60,120]){
     const rider=createUnit(kind,2)

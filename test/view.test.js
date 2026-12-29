@@ -576,7 +576,7 @@ test('На повороте пыль и след у копыта совпада�
   const view=scene(0),{b}=view
   const strikes=[]
   Object.assign(view,{camera:new PerspectiveCamera(),painted:true,director:{active:false},
-    options:{hoof:surface=>strikes.push(surface)}})
+    options:{footfall:(type,surface)=>{assert.equal(type,'hoof');strikes.push(surface)}}})
   view.land.groundY=(x,z)=>.16+.024*(x+8)-.01*z
   view.land.bridges=[{from:6,to:9,material:'wood'}]
   b.spawn({kind:'cavalry',path:0})

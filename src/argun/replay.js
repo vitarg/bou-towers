@@ -246,7 +246,7 @@ export class Replay {
     this.cues=[]
     for(const f of scene.effects){
       if(f.from)this.arrivals.set(f.from,f.t)
-      if(f.type==='fire'?(f.shot||f.sound):['impact','blast','hoof'].includes(f.type))this.cues.push(f)
+      if(f.type==='fire'?(f.shot||f.sound):['impact','blast','hoof','step'].includes(f.type))this.cues.push(f)
       if(f.arrow){
         const {air,flat,end}=f.arrow
         this.cues.push({type:flat?'skitter':'land',t:f.t+air,x:end.x,y:end.y,z:end.z})

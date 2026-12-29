@@ -274,7 +274,7 @@ function infantry(parent, kind) {
     });
     return {s, thigh, calf, foot};
   });
-  return (phase, movement, hit, death) => {
+  return (phase, movement, hit, death, advance, contact) => {
     const wave = Math.sin(phase);
     const y = .39 - .048*wave*wave*movement - .12*death;
     body.position.y = y;
@@ -290,6 +290,9 @@ function infantry(parent, kind) {
       const z = s * (.138*wave + .04*wave**3) * movement;
       stride(thigh,calf,.187,.173,y-.032-.095*swing,z,1);
       foot.rotation.x = .27*swing - thigh.rotation.x - calf.rotation.x;
+      // The forward foot touches down as its half-cycle of lift ends.
+      const since = (phase/tau + (s>0 ? .75 : .25) + 1e-8) % 1;
+      if (since < advance && !death) contact?.(.178*movement,thigh.position.x,since);
     }
   };
 }

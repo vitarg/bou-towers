@@ -513,8 +513,11 @@ test('У моста флаг стоит сбоку от обоих лучник�
 })
 
 test('Звук повтора учитывает положение камеры и не дублирует залп при остановке и перемотке',()=>{
-  const v=battle(),calls=[]
-  v.options.replaySound=(f,pan,level)=>calls.push({type:f?.type,pan,level})
+  const v=battle(),calls=[],steps=[]
+  v.options.replaySound=(f,pan,level)=>{
+    if(f?.type==='step')steps.push(f)
+    else calls.push({type:f?.type,pan,level})
+  }
   const scene=v.reel.scene(),hit=scene.subject
   const r=new Replay(v,scene)
   const camera=new PerspectiveCamera()
@@ -527,8 +530,11 @@ test('Звук повтора учитывает положение камеры
     r.listen(previous,camera)
   }
   listen(hit.launch+.01)
+  const count=steps.length
+  assert.ok(count>0 && steps.every(f=>f.surface==='earth'))
   listen(hit.launch+.01)
   listen(hit.launch)
+  assert.equal(steps.length,count)
   assert.deepEqual(calls.map(c=>c.type),['fire'])
   assert.ok(calls[0].pan>0&&calls[0].level>0)
   camera.position.set(hit.x+8,hit.y,hit.z)

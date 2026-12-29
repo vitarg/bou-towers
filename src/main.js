@@ -31,7 +31,7 @@ setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'r
 const audio=new GameAudio()
 const graphics={
   weather:0,
-  hoof(material,pan){ audio.play('hoof-'+material,pan) },
+  footfall(type,material,pan){ audio.play(type+'-'+material,pan) },
   landing(name,pan){ audio.play(name,pan) },
   replaySound(f,pan,level){
     if(f)audio.action(f,pan,f.shot,level)
@@ -101,7 +101,7 @@ tutorials.forEach((key,index)=>{
   ui[key]=saved===null ? done<=index : saved==='1'
 })
 const keys=new Set()
-let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
+let battle, skillDrag, toastTimer, lastFrame, elapsed=0
 let pointer=null, dirty=true, statsDirty=false
 let sectorPress, dialogTap
 let menuTime=0, menuFrame=0, departure=0
@@ -231,8 +231,7 @@ function load(index,opening,menu=false) {
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
   audio.resetAmbience()
-  audio.setBattle(0,0)
-  nextAudio=elapsed=0
+  elapsed=0
   if(menu)return home(false)
   modal(null)
   if(view.director && !introduced.has(index) && !opening){
@@ -276,7 +275,6 @@ function onBattle(event,data) {
     }
     const tutorial=tutorials[battle.index]
     if(event==='win' && tutorial && ui[tutorial])setTutorial(tutorial,false)
-    audio.setBattle(0,0)
     clear()
     if(event==='win' && view.director) {
       resetInput()
@@ -745,12 +743,6 @@ function frame(now) {
     while(elapsed>=step) { battle.tick();elapsed-=step }
     if(moving && !battle.hero.speed && battle.hero.kind==='idris' && ui.idrisTutorial && !battle.wave) statsDirty=true
     if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
-    if(battle.time>=nextAudio){
-      const n=battle.enemies.filter(e=>units[e.kind].horse).length
-      // In the painted landscapes the same hoof contact produces dust and sound.
-      audio.setBattle(battle.enemies.length-n,view.painted?0:n)
-      nextAudio=battle.time+.25
-    }
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
     dirty=true
   }

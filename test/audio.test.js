@@ -275,6 +275,7 @@ test('Порыв слышен вместе с ветром в долине, в �
 
 test('Топот за поворотом приближается с одной стороны, заканчивается у дороги и не переходит на паузу',()=>{
   const {sound,layers}=valley()
+  sound.sample=(name,out,level,pitch)=>layers.push({name,out,level,pitch})
   sound.setApproach(.16,-.7)
   const {bus,road}=sound.approach
   const far=bus.gain.value
@@ -283,8 +284,9 @@ test('Топот за поворотом приближается с одной 
     sound.ctx.currentTime=1+i/120
     sound.setApproach(.16+.84*i/120,.8)
   }
-  assert.ok(layers.length>=6&&layers.length<=12)
-  assert.ok(layers.every(l=>l.out===road && l.type==='lowpass' && l.hz<=600))
+  assert.ok(layers.length>=2&&layers.length<=3)
+  assert.ok(layers.every(l=>l.out===road && l.name==='approach' && l.level>0 && l.pitch<1.1))
+  assert.ok(takes('approach').buffer.duration/3>.56)
   assert.ok(bus.gain.value>far && road.pan.value>0)
   assert.equal(road.pan.calls.length,1)
   sound.setApproach(0)
@@ -416,26 +418,49 @@ test('Всплески чередуются с передышками, вдал�
   assert.ok(starts.every(s=>Math.abs(s.length-1.6)<.001))
 })
 
-test('Разные покрытия на мостах звучат отдельно и молчат при паузе',()=>{
-  const sound=new GameAudio()
-  sound.ctx={currentTime:3}
-  const strokes=[]
-  sound.pan=(_,side)=>side
-  sound.layer=(side,_,type,hz)=>strokes.push({side,type,hz})
-  sound.play('hoof-wood',-.8)
-  const wood=strokes.splice(0)
-  assert.ok(wood.length>0&&wood.every(s=>s.side<0))
-  sound.play('hoof-stone',.7)
-  const stone=strokes.splice(0)
-  assert.ok(stone.length>0&&stone.every(s=>s.side>0))
-  assert.ok(Math.max(...stone.map(s=>s.hz))>Math.max(...wood.map(s=>s.hz)))
-  sound.play('hoof-stone')
-  sound.play('hoof-wood')
-  sound.ctx.currentTime+=.15
+test('Шаги и копыта меняют звук на мосту, чередуют касания и молчат на паузе',()=>{
+  const {sound,heard}=arsenal()
+  for(const type of ['step','hoof'])for(const surface of ['earth','wood','stone']){
+    const name=type+'-'+surface
+    sound.samples[name]=takes(name)
+    const pan=surface==='wood'?-.8:.7
+    const n=heard.length
+    for(let i=0;i<5;i++){
+      sound.play(name,pan)
+      sound.play(name,pan)
+      sound.ctx.currentTime+=.24
+    }
+    const group=heard.slice(n)
+    assert.equal(group.length,5)
+    assert.ok(group.every(s=>s.name===name&&s.out.channel.side*pan>0&&s.length>.15&&s.length<.28))
+    assert.ok(group.every((s,i)=>!i||s.offset!==group[i-1].offset))
+    sound.paused=true
+    sound.play(name)
+    sound.paused=false
+    assert.equal(heard.length,n+5)
+  }
+  assert.notDeepEqual(readFileSync(new URL('../art/audio/hoof-stone.wav',import.meta.url)),
+    readFileSync(new URL('../art/audio/hoof-wood.wav',import.meta.url)))
+})
+
+test('Учащённые шаги не перебивают выстрел и сохраняют сторону в повторе',()=>{
+  const {sound,heard}=arsenal()
+  sound.samples['step-wood']=takes('step-wood')
+  const foot={type:'step',surface:'wood'}
+  for(let i=0;i<90;i++){
+    sound.action(foot,-.6)
+    sound.ctx.currentTime+=1/60
+  }
+  assert.ok(heard.length>=7&&heard.length<=8)
+  assert.ok(heard.at(-1).out.level<heard[0].out.level)
+  sound.play('rifle',.3)
+  assert.equal(heard.at(-1).out.level,1)
   sound.paused=true
-  sound.play('hoof-stone')
-  sound.play('hoof-earth')
-  assert.equal(strokes.length,0)
+  sound.action(foot,.8,null,.9)
+  const replay=heard.at(-1)
+  assert.equal(replay.name,'step-wood')
+  assert.ok(replay.rate<.82 && replay.out.channel.side>0)
+  assert.equal(replay.out.channel.bus,sound.replay.field)
 })
 
 test('В повторе дальний топот не заглушает копыта рядом с камерой',()=>{
@@ -449,7 +474,7 @@ test('В повторе дальний топот не заглушает коп
     beats.push(beat)
     return beat
   }
-  sound.layer=(beat,_,type,hz,end,level)=>{beat.peak=Math.max(beat.peak,level)}
+  sound.sample=(name,beat,level)=>{beat.peak=level}
   const hoof={type:'hoof',surface:'earth'}
   sound.action(hoof,-1,null,.2)
   sound.ctx.currentTime+=.01

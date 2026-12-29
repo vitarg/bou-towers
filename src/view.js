@@ -615,10 +615,16 @@ export class View {
     return this.models.get(person)?.root.position ?? person
   }
 
-  hoof(person,model,time,along,across,age){
-    // Interpolate the horse, then offset its hoof in the local frame.
-    // The leg stays straight out from the body even on a sharp bend.
+  footfall(person,model,time,along,across,age){
+    const type=units[person.kind].horse?'hoof':'step'
     const {root,step:speed}=model
+    if(!this.painted){
+      const s=person.progress+units[person.kind].speed*person.pace*(time-this.b.time-age)+root.scale.x*along
+      const pan=v.copy(root.position).project(this.camera).x
+      this.options.footfall(type,footing(this.land,person.path,s),clamp(pan,-1,1))
+      return
+    }
+    // Keep the landing under the moving foot even on a sharp bend.
     const t=time-age,scale=root.scale.x
     const yaw=root.rotation.y-model.spin*age
     const x=root.position.x-model.vx*age+scale*(along*sin(yaw)+across*cos(yaw))
@@ -626,10 +632,10 @@ export class View {
     const s=model.distance-model.forward*age+scale*(along*cos(model.turn)-across*sin(model.turn))
     const surface=footing(this.land,person.path,s)
     const y=this.land.groundY(x,z)
-    this.fx.push({type:'hoof',x,y,z,t,yaw,surface,speed})
-    if(surface==='wood')this.land.crossing?.hoof(s)
+    this.fx.push({type,x,y,z,t,yaw,surface,speed})
+    if(type==='hoof'&&surface==='wood')this.land.crossing?.hoof(s)
     const pan=v.set(x,y,z).project(this.camera).x
-    this.options.hoof?.(surface,clamp(pan,-1,1))
+    this.options.footfall?.(type,surface,clamp(pan,-1,1))
   }
 
   animate(time){
@@ -687,8 +693,8 @@ export class View {
       m.root.rotation.y=yaw
       const mounted=units[e.kind].horse&&m.fell===undefined
       const pace=this.painted?m.step??speed:speed
-      const contact=mounted&&this.painted&&!this.director.active&&!b.paused
-        ? (along,across,age)=>this.hoof(e,m,time,along,across,age)
+      const contact=m.fell===undefined&&!this.director?.active&&!b.paused&&(this.painted||this.options?.footfall)
+        ? (along,across,age)=>this.footfall(e,m,time,along,across,age)
         : null
       const floor=mounted&&this.painted?(along,across)=>{
         const k=m.root.scale.x,c=cos(yaw)*k,s=sin(yaw)*k

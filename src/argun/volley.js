@@ -8,7 +8,7 @@ import {particles,smoke,flash,streak,soil,powder} from './powder.js'
 const {min,max,sin,cos,sqrt,PI}=Math
 const TAU=2*PI
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')??{matches:false}
-const lifespan={text:1,impact:.22,blast:1.12,fire:1,dust:.743,hoof:1.36}
+const lifespan={text:1,impact:.22,blast:1.12,fire:1,dust:.743,hoof:1.36,step:.3}
 // After this instant the same shaft belongs to the persistent road marks.
 export const spentLife=2.45
 const mix=T.MathUtils.lerp
