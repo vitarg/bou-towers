@@ -294,7 +294,6 @@ function pause() {
   battle.paused=!battle.paused
   if(!battle.paused) resetClock()
   audio.setPaused(battle.paused)
-  audio.play('click')
   refresh()
 }
 
@@ -315,6 +314,7 @@ function build(pad,kind) {
     deny(battle.paused?t('Снимите паузу для строительства', 'Resume to build'):t('Недостаточно монет', 'Not enough coins'))
     return
   }
+  audio.play('buy',pad.x/21)
   clear()
   refresh()
 }
@@ -333,7 +333,7 @@ function choose(kind) {
   }
   ui.selected=null
   ui.kind=ui.kind===kind ? null : kind
-  audio.play('click')
+  audio.play(ui.kind?'select':'click')
   refresh()
 }
 
@@ -384,13 +384,14 @@ function pick(x,y) {
   if(!pad.tower)view.markersDirty=true
   ui.kind=null
   ui.inspect=null
-  audio.play('click')
+  audio.play(ui.selected?'select':'click',pad.x/21)
   refresh()
 }
 
 function upgrade() {
   if(!ui.selected?.tower || ui.selected.tower.level) return
-  if(!battle.upgrade(ui.selected.id)) deny(battle.paused?t('Снимите паузу для улучшения', 'Resume to upgrade'):t('Недостаточно монет', 'Not enough coins'))
+  if(battle.upgrade(ui.selected.id)) audio.play('buy',ui.selected.x/21)
+  else deny(battle.paused?t('Снимите паузу для улучшения', 'Resume to upgrade'):t('Недостаточно монет', 'Not enough coins'))
   ui.showUpgrade=false
   refresh()
 }
@@ -456,7 +457,11 @@ function clickAction(id) {
     case 'fit': view.reset();break
     case 'archer': case 'rifle': case 'cannon': choose(id);return
     case 'upgrade': upgrade();return
-    case 'sell': if(battle.sell(ui.selected.id)) clear();break
+    case 'sell':
+      if(battle.sell(ui.selected.id)) clear()
+      else audio.play('deny')
+      refresh()
+      return
     case 'deselect': case 'cancel': clear();break
   }
   audio.play('click')

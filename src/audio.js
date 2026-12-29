@@ -14,6 +14,7 @@ const combat = {
   'step-stone': .19, 'step-wood': .19, 'step-earth': .215,
 }
 
+const controls = {click:.31, select:.36, buy:.39, sell:.43, deny:.36}
 const classicRiver = {level: .11, pan: -.16, hz: 5100}
 
 export class GameAudio {
@@ -496,6 +497,10 @@ export class GameAudio {
     // an entire wave approaches along one side of the map.
     const width = slow ? .52 + .26 * gain : weapon ? .48 : .78
     const out = this.pan(bus, pan * width)
+    if (controls[name]) {
+      this.sample(name, out, controls[name], random(.976, 1.024))
+      return
+    }
     if (footfall) {
       // Cap overlapping contacts without taking headroom from the weapons.
       const recent = group.steps ? group.steps * Math.exp((group.lastStep - now) / .16) : 0
@@ -566,18 +571,6 @@ export class GameAudio {
       case 'flag':
         strike('bandpass', 880, 2300, .34, .27, 0, .065)
         strike('triangle', 300, 127, .19, .16, .15)
-        break
-      case 'sell':
-        strike('bandpass', 1370, 290, .22, .39)
-        strike('sine', 2410, 2390, .09, .3, .11)
-        strike('sine', 2100, 2095, .07, .27, .16)
-        break
-      case 'click':
-        strike('triangle', 890, 440, .13, .079)
-        strike('bandpass', 2280, 1620, .12, .06)
-        break
-      case 'deny':
-        strike('triangle', 176, 88, .18, .27)
         break
       case 'wave':
         for (const dt of [0, .11, .38]) {

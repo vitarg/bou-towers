@@ -88,6 +88,30 @@ function arsenal() {
   return {sound,heard}
 }
 
+test('Кнопка, выбор, покупка, продажа и отказ различимы и не зависят от громкости боя',()=>{
+  const {sound,heard}=arsenal()
+  sound.mix={}
+  const names=['click','select','buy','sell','deny']
+  for(const name of names)sound.samples[name]=takes(name)
+  for(const name of names){
+    sound.play(name,-.6)
+    sound.play(name,-.6)
+  }
+  assert.deepEqual(heard.map(s=>s.name),names)
+  assert.ok(heard.every(s=>s.out.channel.bus===sound.mix && s.out.channel.side<0 && s.length<=.45))
+  assert.ok(heard[0].length<heard[1].length && heard[2].length<heard[3].length)
+  sound.ctx.currentTime+=.2
+  sound.paused=true
+  sound.play('click')
+  sound.play('deny')
+  assert.notEqual(heard[0].offset,heard[5].offset)
+  assert.equal(heard[6].name,'deny')
+  sound.ctx.currentTime+=.2
+  sound.muted=true
+  for(const name of names)sound.play(name)
+  assert.equal(heard.length,7)
+})
+
 test('У башен свои стройка и улучшение, при ускорении удары сближаются без скачка высоты',()=>{
   const {sound,heard}=arsenal()
   for(const name of ['build','build-fast','upgrade','upgrade-fast'])sound.samples[name]=takes(name)
