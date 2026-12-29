@@ -32,6 +32,7 @@ const audio=new GameAudio()
 const graphics={
   weather:0,
   footfall(type,material,pan){ audio.play(type+'-'+material,pan) },
+  yard(f){ audio.play('yard',0,f,battle.state==='active'?ui.speed:1) },
   landing(name,pan){ audio.play(name,pan) },
   replaySound(f,pan,level){
     if(f)audio.action(f,pan,f.shot,level)
@@ -760,6 +761,7 @@ function frame(now) {
     else draw(view,ui,elapsed)
     if(!arrival.classList.contains('ready'))arrival.classList.add('ready')
     if(audio.ctx)audio.setApproach(running?view.approach.level:0,view.approach.pan)
+    if(audio.ctx)audio.listenYard(view.director?.camera||view.camera)
     if(audio.ctx&&!view.director)audio.classic()
     if(audio.ctx&&view.director){
       const camera=view.director.camera||view.camera

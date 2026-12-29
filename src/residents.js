@@ -18,7 +18,7 @@ export function residents(root, door, lowerDoor) {
   const water = door ? waterTrip(resident('water-carrier'), door) : null
   const pots = tendPots(resident('potter'), lowerDoor)
   let lastTime, lastStart, lastEnd, previousEnd
-  return (time, alarm) => {
+  return (time, alarm, sound) => {
     if (time < alarm?.start) alarm = undefined
     if (time === lastTime && alarm?.start === lastStart && alarm?.end === lastEnd
       && alarm?.previousEnd === previousEnd) return false
@@ -26,14 +26,16 @@ export function residents(root, door, lowerDoor) {
     lastStart = alarm?.start
     lastEnd = alarm?.end
     previousEnd = alarm?.previousEnd
-    const moved = water?.(time, alarm)
-    return pots(time, alarm) || !!moved
+    const moved = water?.(time, alarm, sound)
+    return pots(time, alarm, sound) || !!moved
   }
 }
 
-function threshold(root, door, visible, opening) {
+function threshold(root, door, visible, opening, sound) {
   const angle = opening ? -1.45 * opening : 0
   if (root.visible === visible && door.rotation.y === angle) return false
+  if (!door.rotation.y && angle) sound?.('door',door.position)
+  if (door.rotation.y && !angle) sound?.('latch',door.position)
   door.rotation.y = angle
   root.visible = visible
   return true
@@ -46,7 +48,8 @@ function waterTrip({root, animate}, door) {
     [-.64, -.085], [-.412, -.041], [-.368, .217], [-.44, .96], [-.44, 1.174],
   ].map(([x,z]) => new THREE.Vector3(x,0,z)))
   const tangent = new THREE.Vector3()
-  return (time, alarm) => {
+  let filling = false
+  return (time, alarm, sound) => {
     // Even an immediate all-clear leaves time to reach the house and shut the door.
     const hiding = alarm && time < alarm.end + 3.4
     const end = hiding ? alarm.previousEnd : alarm?.end
@@ -64,7 +67,11 @@ function waterTrip({root, animate}, door) {
       leg = leg < 1 ? leg - elapsed*2 : Math.min(leg,6.5) - 2.4*Math.max(0,elapsed-pivot)
     }
     const opening = smoothstep(leg,.25,.95) * (1-smoothstep(leg,2.1,2.8))
-    const moved = threshold(root,door,leg >= 1,opening)
+    const moved = threshold(root,door,leg >= 1,opening,sound)
+    if (filling !== (dip > .45)) {
+      filling = dip > .45
+      sound?.('well',root.position,!filling)
+    }
     if (!root.visible) return moved
     const progress = clamp((leg-1)/5.5,0,1)
     const pos = path.getPointAt(progress,root.position)
@@ -89,18 +96,22 @@ function tendPots({root, animate}, door) {
     [.5,.037,1.909], [.476,.037,1.8],
   ].map(p => new THREE.Vector3(...p)))
   const tangent = new THREE.Vector3(), behind = new THREE.Vector3()
-  let lastPour
-  return (time, alarm) => {
+  let lastPour, pouring=false
+  return (time, alarm, sound) => {
     const hiding = alarm && time < alarm.end + 2
     const elapsed = hiding ? time - alarm.start : 0
     // Reverse the same route at double speed after a short turn towards the house.
     const leg = hiding ? 2.1 - 2*(elapsed-.42) : alarm ? time-alarm.end-2.35 : 3
     const opening = smoothstep(leg,-.35,0)*(1-smoothstep(leg,.9,1.4))
-    const moved = threshold(root,door,leg >= 0,opening)
+    const moved = threshold(root,door,leg >= 0,opening,sound)
     const t = (hiding ? alarm.start : time) % 8
     const pour = smoothstep(t,3,4)*(1-smoothstep(t,4.7,5.7))
       * (1-smoothstep(elapsed,0,.24))*smoothstep(leg,2.1,2.5)
     const working = !hiding && leg >= 2.1
+    if (pouring !== (pour > .5)) {
+      pouring = pour > .5
+      sound?.('pour',root.position,!pouring)
+    }
     if (working && pour === lastPour) return moved
     lastPour = working ? pour : undefined
     if (!root.visible) return moved

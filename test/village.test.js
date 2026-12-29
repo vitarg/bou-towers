@@ -3,6 +3,41 @@ import assert from 'node:assert/strict'
 import { Battle } from '../src/battle.js'
 import { createVillage } from '../src/village.js'
 
+test('У колодца слышен один плеск, его прерывает тревога, створки не хлопают при перемотке',()=>{
+  for(const mirrored of [false,true]){
+    const b=new Battle(mirrored?2:0)
+    const {root,yard}=createVillage(2,true,true)
+    const [x,z]=b.map.village
+    root.position.set(x,0,z)
+    root.scale.x=Math.sign(x)
+    const events=[],hear=f=>events.push(f)
+    b.alerts.push({start:7.3,end:12})
+    for(let i=1;i<=660;i++){
+      yard(i/60,b,hear)
+      yard(i/60,b,hear)
+    }
+    const cues=name=>events.filter(f=>f.name===name)
+    assert.deepEqual(cues('pour').map(f=>f.stop),[false,true])
+    assert.deepEqual(cues('well').map(f=>f.stop),[false,true])
+    const [dip,lift]=cues('well')
+    assert.ok(dip.t>6.6&&dip.t<7.3&&lift.t>7.3&&lift.t<7.6)
+    assert.ok(Math.abs(dip.x-(x-Math.sign(x)*.44))<.01&&dip.z>z+1)
+    assert.equal(cues('door').length,3)
+    assert.equal(cues('latch').length,3)
+    assert.ok(cues('shutter').length>2&&cues('shutter').every(f=>f.t>=7.85&&f.t<8.26))
+    const count=events.length
+    for(const t of [3.7,7.2,9,16,0])yard(t,b,hear)
+    assert.equal(events.length,count)
+  }
+})
+
+test('Без жителя у верхней лестницы слышен только кувшин у стены',()=>{
+  const {yard}=createVillage(3,false)
+  const events=[]
+  for(let i=0;i<100;i++)yard(i/10,undefined,f=>events.push([f.name,f.stop]))
+  assert.deepEqual(events,[['pour',false],['pour',true]])
+})
+
 test('Ставни закрываются до прорыва и открываются после волны, выбитые камни остаются', () => {
   const b=new Battle(0)
   const {root,yard}=createVillage(2,true,true)

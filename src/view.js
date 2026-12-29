@@ -668,7 +668,12 @@ export class View {
       }
     }
     this.land.stream(time)
-    const yardMoved=this.land.yard?.(time,b)
+    const yardMoved=this.land.yard?.(time,b,!b.paused && !this.director?.replay && this.options?.yard
+      ? f=>{
+          if(this.painted)this.fx.push(f)
+          this.options.yard(f)
+        }
+      : undefined)
     const bend=this.land.crossing?.update(b,time)
     if(bend && this.area?.visible)this.area.bend(this.land)
     if(bend && this.signs)this.signs.visible=false

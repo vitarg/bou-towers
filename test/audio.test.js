@@ -113,6 +113,34 @@ test('Кнопка, выбор, покупка, продажа и отказ р�
   assert.equal(heard.length,7)
 })
 
+test('Кувшин затихает вдали и при тревоге, ставни одной галереи не оглушают, повтор звучит отдельно',()=>{
+  const {sound,heard}=arsenal()
+  for(const name of ['well','pour','door','latch','shutter'])sound.samples[name]=takes(name)
+  const jug={type:'yard',name:'well',x:-3,y:.4,z:0}
+  const camera={matrixWorld:{elements:[1,0,0,0,0,1,0,0,0,0,1,0,0,5,4,1]}}
+  sound.action(jug)
+  sound.listenYard(camera)
+  const voice=sound.yard.get('well')
+  const near=voice.volume
+  assert.ok(near>.7&&voice.pan<0)
+  voice.out.pan.setTargetAtTime=value=>{voice.out.pan.value=value}
+  camera.matrixWorld.elements.splice(12,3,-12,28,30)
+  sound.listenYard(camera)
+  assert.ok(voice.volume<near/4 && voice.out.pan.value>0)
+  sound.action({...jug,stop:true})
+  assert.equal(voice.bus.gain.value,0)
+  assert.equal(sound.yard.size,0)
+  for(let i=0;i<7;i++)sound.action({...jug,name:'shutter'})
+  assert.deepEqual(heard.map(s=>s.name),['well','shutter'])
+  sound.setPaused(true)
+  sound.action(jug)
+  assert.equal(sound.yard.size,0)
+  sound.action(jug,.7,null,.52)
+  assert.equal(sound.replay.yard.get('well').bus.level,.52)
+  sound.stopReplay()
+  assert.equal(heard.length,3)
+})
+
 test('У башен свои стройка и улучшение, при ускорении удары сближаются без скачка высоты',()=>{
   const {sound,heard}=arsenal()
   for(const name of ['build','build-fast','upgrade','upgrade-fast'])sound.samples[name]=takes(name)

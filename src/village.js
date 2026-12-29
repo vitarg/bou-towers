@@ -70,13 +70,14 @@ function shutters(root, material, geometry, windows) {
   root.add(mesh)
   const leaf = new THREE.Object3D()
   let last
-  return (time, alarm) => {
+  return (time, alarm, sound) => {
     const shut = alarm ? Math.min(time-alarm.start, Math.max(alarm.start+2.6,alarm.end)-time+.94) : 0
     const t = THREE.MathUtils.clamp(shut,0,.94)
     if (t===last) return false
-    last=t
     let i=0
     for (const {hinge,angle,side,w,h,delay} of windows) {
+      // One contact for the pair, as the last leaf reaches the sill.
+      if (side===1 && last<delay+.48 && t>=delay+.48) sound?.('shutter',hinge)
       const progress=THREE.MathUtils.smoothstep(t,delay,delay+.48)
       const turn=.16+(Math.PI-.16)*progress
       leaf.position.copy(hinge)
@@ -85,6 +86,7 @@ function shutters(root, material, geometry, windows) {
       leaf.updateMatrix()
       mesh.setMatrixAt(i++,leaf.matrix)
     }
+    last=t
     mesh.instanceMatrix.needsUpdate=true
     return true
   }
@@ -551,10 +553,17 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   part(painted?dressed:cube,stone[1],0,0,0,1,1,1)
   const damage=villageDamage(root,material,parts.pop(),plan,roofs)
   const people=residents(root,door,lowerDoor)
-  function yard(time,battle) {
+  let previous
+  function yard(time,battle,listen) {
     const alarm=battle?.alerts.findLast(a=>a.start<=time)
-    const moved=people(time,alarm)
-    const changed=swing(time,alarm)
+    // Posing the scene at a replay time must not retrigger a door or pitcher.
+    const sound=listen && time>previous && time-previous<.5 ? (name,local,stop=false)=>{
+      const {x,y,z}=root.localToWorld(local.clone())
+      listen({type:'yard',name,x,y,z,t:time,stop})
+    } : undefined
+    previous=time
+    const moved=people(time,alarm,sound)
+    const changed=swing(time,alarm,sound)
     return damage(time,battle) || moved || changed
   }
   yard(0)

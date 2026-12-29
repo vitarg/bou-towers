@@ -17,6 +17,7 @@ const combat = {
 }
 
 const controls = {click:.31, select:.36, buy:.39, sell:.43, deny:.36}
+const courtyard = {door:.3, latch:.27, shutter:.21, well:.36, pour:.28}
 const classicRiver = {level: .11, pan: -.16, hz: 5100}
 
 // Delay, stereo position, level and high-frequency cutoff for each reflection.
@@ -59,6 +60,7 @@ export class GameAudio {
     this.gust = null
     this.currents = []
     this.sites = new Map()
+    this.yard = new Map()
   }
 
   unlock() {
@@ -180,6 +182,58 @@ export class GameAudio {
     this.sites.delete(pad)
   }
 
+  // Follow the moving listener even during a pour. The door hinges and
+  // pitchers are already in world space, including on the mirrored map.
+  listenYard(camera) {
+    for (const voice of this.yard.values()) {
+      const {point,bus,out} = voice
+      const m = camera.matrixWorld.elements
+      const x = point.x-m[12], y = point.y-m[13], z = point.z-m[14]
+      const distance = Math.hypot(x,y,z)
+      const side = (x*m[0]+y*m[1]+z*m[2]) / Math.max(1,distance)
+      const now = this.ctx.currentTime
+      const volume = 1 / (1 + (distance / 15)**2)
+      const pan = Math.max(-.9, Math.min(.9, side*1.9))
+      if (voice.volume === undefined) {
+        bus.gain.value = volume
+        out.pan.value = pan
+      } else {
+        if (volume !== voice.volume) bus.gain.setTargetAtTime(volume, now, .025)
+        if (pan !== voice.pan) out.pan.setTargetAtTime(pan, now, .025)
+      }
+      voice.volume = volume
+      voice.pan = pan
+    }
+  }
+
+  stopYard() {
+    for (const {bus} of this.yard.values()) bus.gain.setTargetAtTime(0, this.ctx.currentTime, .012)
+    this.yard.clear()
+  }
+
+  yardAction(group, point, speed, pan, gain) {
+    const {name,stop} = point
+    const now = this.ctx.currentTime
+    const old = group.yard.get(name)
+    // The upper gallery has several windows with the same closing time.
+    if (old && !stop && now - old.at < .095) return
+    if (old) {
+      old.bus.gain.setTargetAtTime(0, now, .023)
+      group.yard.delete(name)
+    }
+    if (stop) return
+    const slow = group !== this
+    const bus = this.gain(slow ? group.out : this.battle, slow ? gain : 0)
+    const out = this.pan(bus, pan)
+    const pitch = random(.95,1.05) * (slow ? .81 : speed === 2 ? 1.09 : 1)
+    const voice = this.sample(name, out, courtyard[name], pitch)
+    if (!voice) return
+    group.yard.set(name, {point,bus,out,at:now})
+    voice.onended = () => {
+      if (group.yard.get(name)?.bus === bus) group.yard.delete(name)
+    }
+  }
+
   echoes(out, road = 'field') {
     const field = this.gain(out, 1)
     for (const [seconds, side, level, hz] of reflections[road]) {
@@ -250,6 +304,7 @@ export class GameAudio {
     clearInterval(this.timer)
     if (this.paused || this.muted) {
       this.setApproach(0)
+      this.stopYard()
       for (const pad of this.sites.keys()) this.finishSite(pad)
     }
     if (!this.paused && !this.muted) this.timer = setInterval(() => this.ambient(), 100)
@@ -258,6 +313,7 @@ export class GameAudio {
   resetAmbience(battle) {
     this.shotRoad = battle?.index === 1 ? passAcoustics(battle.roads) : null
     this.setApproach(0)
+    this.stopYard()
     for (const pad of this.sites.keys()) this.finishSite(pad)
     this.hushUntil = 0
     this.nextBird = (this.ctx?.currentTime ?? 0) + 1.5
@@ -483,7 +539,7 @@ export class GameAudio {
     const name = f.type === 'fire' ? f.weapon ?? f.kind
       : f.type === 'hoof' || f.type === 'step' ? f.type + '-' + f.surface
       : f.arrow?.glance ? 'shield' : f.type
-    this.play(name, pan, shot ?? f.sound, volume === undefined ? 1 : .25, f.surface, volume)
+    this.play(name, pan, name === 'yard' ? f : shot ?? f.sound, volume === undefined ? 1 : .25, f.surface, volume)
   }
 
   play(name, pan = 0, shot, speed = 1, surface, gain) {
@@ -505,12 +561,13 @@ export class GameAudio {
         this.setFire()
       }
     }
-    if (!this.ctx || this.muted || (!slow && this.paused && interval)) return
+    if (!this.ctx || this.muted || (!slow && this.paused && (interval || name === 'yard'))) return
     if (slow && !this.replay) {
       const out = this.gain(this.mix, .82)
-      this.replay = {out, field:this.echoes(out), last:{}}
+      this.replay = {out, field:this.echoes(out), last:{}, yard:new Map()}
     }
     const group = slow ? this.replay : this
+    if (name === 'yard') return this.yardAction(group, shot, speed, pan, gain)
     const now = this.ctx.currentTime
     // Merge volleys on each side, keeping hero and upgrade follow-ups.
     // In a replay, a distant footfall mustn't silence a close one.
