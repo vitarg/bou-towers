@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/battle.js'
-import { tutorialStep } from '../src/tutorial.js'
+import { trackHeroAction, tutorialStep } from '../src/tutorial.js'
 
 const hint = (battle, selected) => tutorialStep(battle, { tutorial: true, selected })
 
 function playWave(battle) {
   assert.ok(battle.start())
   assert.equal(hint(battle), null)
+  finishWave(battle)
+}
+
+function finishWave(battle) {
   const limit = battle.time + 120
   while (battle.state === 'active' && battle.time < limit) battle.tick()
   assert.notEqual(battle.state, 'active')
@@ -84,4 +88,96 @@ test('Пропуск, меню, пауза, другой выбор и посл�
   game.paused = false
   assert.equal(hint(game).pad.id, 2)
   for (const index of [1, 2]) assert.equal(hint(new Battle(index)), null)
+})
+
+function heroGame() {
+  const practice = {}
+  const game = new Battle(1, (event, data) => trackHeroAction(practice, event, data))
+  const lesson = options => tutorialStep(game, { heroTutorial: true, practice, ...options })
+  return { game, practice, lesson }
+}
+
+test('На «Двух перевалах» Зелимхан идёт к метке, применяет «Рывок» в бою и бежит к Броду во второй волне', () => {
+  const { game, practice, lesson } = heroGame()
+  const [x, z] = lesson().point
+  assert.ok(game.moveHero({ x, z }))
+  practice.moved = true
+  assert.equal(lesson().button, 'findHero')
+  assert.match(lesson().title, /· G$/)
+  assert.doesNotMatch(lesson({ compact: true }).title, /· G/)
+  practice.found = true
+  assert.match(lesson().text, /башни/)
+  assert.ok(game.build(7, 'cannon'))
+  assert.equal(lesson(), null)
+  assert.ok(game.build(5, 'rifle'))
+  assert.ok(game.build(3, 'archer'))
+  assert.ok(game.start())
+  assert.equal(lesson(), null)
+  while (game.hero.lastAction < 0 && game.time < 21) game.tick()
+  assert.ok(game.hero.lastAction > 0)
+  assert.deepEqual([game.hero.x, game.hero.z], [x, z])
+  assert.equal(lesson().button, 'skill')
+  game.paused = true
+  assert.equal(lesson(), null)
+  game.paused = false
+  assert.ok(game.useSkill(0))
+  assert.equal(lesson(), null)
+  finishWave(game)
+  assert.equal(game.wave, 1)
+  assert.equal(lesson(), null)
+  assert.ok(game.start())
+  assert.equal(lesson().button, 'aim')
+  const aim = lesson({ aiming: true })
+  assert.deepEqual(aim.point, game.map.paths[1][2])
+  assert.ok(aim.guide)
+  assert.equal(game.useSkill(1, { x: 30, z: 0 }), false)
+  assert.equal(lesson().button, 'aim')
+  assert.ok(game.useSkill(1, { x: aim.point[0], z: aim.point[1] }))
+  assert.ok(game.hero.trail)
+  assert.equal(lesson(), null)
+  while (game.state === 'active' && game.time - game.started < 17) game.tick()
+  assert.equal(game.state, 'active')
+  assert.equal(game.hero.cooldowns[1], 0)
+  assert.deepEqual([game.hero.x, game.hero.z], aim.point)
+  assert.equal(lesson(), null)
+})
+
+test('Если Зелимхан далеко от обеих дорог, выход конницы напоминает про «Рывок»', () => {
+  const { game, lesson } = heroGame()
+  assert.ok(game.moveHero({ x: 15, z: 7.6 }))
+  assert.ok(game.start())
+  while (game.time < 20) game.tick()
+  assert.equal(lesson(), null)
+  while (game.time < 22) game.tick()
+  assert.equal(game.hero.lastAction, -1)
+  assert.equal(lesson().button, 'skill')
+})
+
+test('Ранее применённые умения не предлагают повторно, даже после перезарядки', () => {
+  const { game, lesson } = heroGame()
+  assert.ok(game.build(5, 'rifle'))
+  assert.ok(game.start())
+  assert.ok(game.useSkill(0))
+  assert.ok(game.useSkill(1, { x: 1, z: 0 }))
+  while (game.time < 25) game.tick()
+  assert.deepEqual(game.hero.cooldowns, [0, 0])
+  assert.equal(lesson(), null)
+  finishWave(game)
+  assert.ok(game.start())
+  assert.equal(lesson(), null)
+  assert.equal(lesson({ aiming: true }), null)
+})
+
+test('Обучение героя независимо от башен, не мешает управлению и заканчивается после второй волны', () => {
+  const { game, practice, lesson } = heroGame()
+  assert.ok(lesson({ tutorial: false }).point)
+  for (const options of [{ heroTutorial: false, tutorial: true }, { modal: 'heroes' }, { home: 'resume' },
+    { selected: game.pads[0] }, { kind: 'rifle' }]) assert.equal(lesson(options), null)
+  assert.ok(game.moveHero({ x: -7.65, z: 4.7 }))
+  assert.ok(game.start())
+  assert.deepEqual(lesson({ aiming: true }).point, game.map.paths[0][5])
+  game.wave = 2
+  assert.equal(lesson(), null)
+  assert.equal(lesson({ aiming: true }), null)
+  assert.equal(tutorialStep(new Battle(2), { practice, heroTutorial: true }), null)
 })

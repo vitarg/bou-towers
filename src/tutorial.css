@@ -26,13 +26,27 @@
 #tutorial[data-side="below"]::after {left:var(--tip);bottom:100%;transform:translateX(-50%) rotate(180deg)}
 #tutorial[data-side="left"]::after {left:100%;top:var(--tip);transform:translate(-20%,-50%) rotate(-90deg)}
 #tutorial[data-side="right"]::after {right:100%;top:var(--tip);transform:translate(20%,-50%) rotate(90deg)}
-:is(#fit,#start,#upgrade).suggested {outline:2px solid #fff4ad;outline-offset:2px}
+#tutorialPoint {
+  position:absolute;left:0;top:0;z-index:2;pointer-events:none;
+  display:grid;place-items:center;width:32px;aspect-ratio:1;border-radius:50%;
+  background:#10382d91;border:2px solid #fff4ad;
+  box-shadow:0 0 0 2px #372407,0 3px 6px #16090394;
+}
+#tutorialPoint::after {
+  content:"";width:10px;height:10px;transform:rotate(45deg);
+  background:#83f6c1;box-shadow:0 0 0 2px #102e20;
+}
+:is(#fit,#start,#upgrade,#findHero,#skill,#aim).suggested {outline:2px solid #fff4ad;outline-offset:2px}
+#party .ability.suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
+#guide.teaching {padding-left:12px}
+#guide.teaching span {display:block;max-width:24ch}
 #build .suggested path:first-child {fill:#ffbf3529}
 #build .suggested .arc {stroke:#fff4ad;stroke-width:3.6}
 #build .suggested .tip {fill:#ffe492;stroke:#431c06;stroke-width:1.6}
 #hud:has(#build:not([hidden]) #buildHint:not([hidden])) #tutorial:not(:focus-within) {opacity:0}
 #hud:has(#build:not([hidden]) #buildHint:not([hidden])) #skipTutorial {pointer-events:none}
 @media (max-width:960px), (max-height:540px), (pointer:coarse) {
+  #findHero.suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
   #tutorial {width:min(224px,86vw);font-size:13px;padding:9px 10px 0}
   #lesson h2 {font-size:16px}
   #skipTutorial {min-height:38px;margin-top:4px;font-size:12px}

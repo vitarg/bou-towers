@@ -7,7 +7,7 @@ import './tutorial.css'
 import './ideas.css'
 import './argun/panorama.css'
 import './menu.css'
-import { Battle, step, onMap } from './battle.js'
+import { Battle, step, onMap, dist } from './battle.js'
 import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
 import { prepareSurfaces } from './argun/surfaces.js'
@@ -18,7 +18,7 @@ import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
-import { tutorialStep } from './tutorial.js'
+import { trackHeroAction, tutorialStep } from './tutorial.js'
 import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen, placeBuildMenu, placeTutorial } from './interface.js'
 
 setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'ru' : 'en'))
@@ -87,8 +87,12 @@ function save(key,n) {
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
-const tutorial=loadSetting('tutorial')
-const ui={muted:!!loadNumber('muted'),speed:1,modal:null,tutorial:tutorial===null?!done:tutorial==='1'}
+const tutorials=['tutorial','heroTutorial']
+const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
+tutorials.forEach((key,index)=>{
+  const saved=loadSetting(key)
+  ui[key]=saved===null ? done<=index : saved==='1'
+})
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
@@ -122,9 +126,9 @@ function refresh() {
   stats(battle,ui)
 }
 
-function setTutorial(enabled){
-  ui.tutorial=enabled
-  save('tutorial',Number(enabled))
+function setTutorial(key,enabled){
+  ui[key]=enabled
+  save(key,Number(enabled))
 }
 
 function resetInput(){
@@ -209,6 +213,7 @@ function load(index,opening,menu=false) {
   clear()
   ui.speed=1
   ui.unlocked=null
+  ui.practice=index===1?{}:null
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
   battle=new Battle(index,onBattle,!graphics.classic)
@@ -230,6 +235,7 @@ function load(index,opening,menu=false) {
 
 function onBattle(event,data) {
   const effect=view.event(event,data)
+  if(ui.practice && trackHeroAction(ui.practice,event,data)) statsDirty=true
   if(event==='fire') audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
   else if(event==='impact'&&effect) audio.action(effect,data.target.x/21,data)
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21,data)
@@ -252,7 +258,8 @@ function onBattle(event,data) {
       ui.unlocked=heroKinds[battle.index]
       save('done',done)
     }
-    if(event==='win' && battle.index===0 && ui.tutorial)setTutorial(false)
+    const tutorial=tutorials[battle.index]
+    if(event==='win' && tutorial && ui[tutorial])setTutorial(tutorial,false)
     audio.setBattle(0,0)
     clear()
     if(event==='win' && view.director) {
@@ -336,7 +343,10 @@ function pick(x,y) {
   if(!pad) {
     if(ui.kind) deny(t('Нажмите на пустой каменный круг', 'Select an empty stone circle'))
     else {
-      if(battle.hero && !ui.selected && battle.moveHero(view.mapPoint(x,y))) audio.play('click')
+      if(battle.hero && !ui.selected && battle.moveHero(view.mapPoint(x,y))){
+        if(ui.practice && dist(battle.hero,battle.hero.goal)>.05)ui.practice.moved=true
+        audio.play('click')
+      }
       clear()
       refresh()
     }
@@ -381,7 +391,11 @@ function clickAction(id) {
       syncPause()
       break
     case 'heroes': modal('heroes');return
-    case 'findHero': view.findHero();updatePointer();break
+    case 'findHero':
+      view.findHero()
+      if(ui.practice)ui.practice.found=true
+      updatePointer()
+      break
     case 'skill':
       if(battle.useSkill(0)) refresh()
       return
@@ -400,7 +414,7 @@ function clickAction(id) {
       save('language',language)
       break
     case 'help': modal('help');break
-    case 'skipTutorial': setTutorial(false);break
+    case 'skipTutorial': setTutorial(tutorials[battle.index],false);break
     case 'graphics': modal('graphics');break
     case 'ideas': modal('ideas');break
     case 'chapter': modal('campaign');break
@@ -477,7 +491,7 @@ function clickDialog(btn) {
     return
   }
   switch(action){
-    case 'tutorial':setTutorial(!ui.tutorial);modal(null);break
+    case 'tutorial':case 'heroTutorial':setTutorial(action,!ui[action]);modal(null);break
     case 'home':load(readProgress(done,heroChoice).index,null,true);break
     case 'next':load(battle.index+1);break
     case 'retry':requestMap(battle.index);break
