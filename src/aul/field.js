@@ -3,6 +3,7 @@ import { height, onTrail, troopGoal } from './map.js'
 import { createLandscape } from './landscape.js'
 import { createBuildings, roof } from './buildings.js'
 import { createPeople } from './people.js'
+import { createEffects } from './effects.js'
 
 const {clamp,smoothstep}=T.MathUtils
 const daySun=new T.Color(0xffe6af), moon=new T.Color(0x90b9ff)
@@ -29,7 +30,7 @@ export function createField(view,leader,knife,sites){
   scene.add(sun,ambient,landscape)
   const buildings=createBuildings(scene,sites)
   const people=createPeople(scene,leader,knife)
-  const shots=[]
+  const effects=createEffects(scene,sun,people)
   let shadowTime=-1
 
   function draw(game,site,dt,reduced){
@@ -59,6 +60,7 @@ export function createField(view,leader,knife,sites){
     camera.lookAt(focus)
     buildings(game,light,site)
     const muzzle=people(game)
+    effects.update(time,muzzle,light,w/span,reduced,view.lowDetail || view.renderLevel===2)
     if(dt>0)view.pace(dt)
     sun.castShadow=!view.lowDetail
     // Shadows move much less than the camera. Avoid redrawing the entire
@@ -187,76 +189,11 @@ export function createField(view,leader,knife,sites){
       ctx.fillStyle=game.enemies.includes(a)?'#ff7557':'#8de6bd'
       ctx.fillRect(x-15,y-2,30*a.hp/a.maxHp,4)
     }
-    // Keep the muzzle fixed in the world while the camera follows the rider.
-    while(shots.length && time-shots[0].time>.44)shots.shift()
-    ctx.lineCap='round'
-    for(const s of shots){
-      const age=Math.max(0,time-s.time)
-      const [x,y]=project(s.hit.clone())
-      if(s.type==='shot'){
-        s.from??=(s.barrel?.shotPoint??muzzle).clone()
-        const [u,v]=project(s.from.clone())
-        if(age<.095){
-          const tail=smoothstep(age,.012,.095)
-          ctx.globalAlpha=1-tail
-          ctx.lineWidth=s.aimed?3.5:1.6
-          ctx.strokeStyle='#ffdf95'
-          ctx.beginPath()
-          ctx.moveTo(u+(x-u)*tail,v+(y-v)*tail)
-          ctx.lineTo(x,y)
-          ctx.stroke()
-          ctx.fillStyle='#fff4c4'
-          ctx.beginPath()
-          ctx.arc(u,v,(s.aimed?13:7)*(1-tail),0,Math.PI*2)
-          ctx.fill()
-        }
-        if(reduced)continue
-        // Powder drifts upwards after the flash has died away.
-        ctx.globalAlpha=.42*(1-smoothstep(age,.04,.43))
-        ctx.fillStyle='#d9dad2'
-        ctx.beginPath()
-        ctx.arc(u+age*12,v-age*26,3+age*21,0,Math.PI*2)
-        ctx.fill()
-      }
-      if(s.type==='built' || s.type==='ruin'){
-        if(reduced)continue
-        const t=age/.44
-        ctx.globalAlpha=1-t
-        for(let i=0;i<16;i++){
-          const spread=t*w/span*1.35
-          const px=x+Math.sin(i*2.4)*spread
-          const py=y+Math.cos(i*2.4)*spread*.38-w/span*(1-t)*t*(1+i%4*.48)
-          ctx.fillStyle=['#855339','#e3b976','#fff1bb'][i%3]
-          ctx.fillRect(px,py,6,5)
-        }
-        continue
-      }
-      const t=(time-s.contact)/.31
-      if(reduced || t<0 || t>=1)continue
-      ctx.globalAlpha=1-t*t
-      ctx.strokeStyle='#ffd38a'
-      ctx.lineWidth=2-t
-      ctx.beginPath()
-      for(let i=0;i<5;i++){
-        const dx=Math.cos(i*2.4)*(11+i*2), dy=-23+Math.sin(i*2.4)*14
-        const a=Math.max(0,t-.16)
-        ctx.moveTo(x+a*dx,y+a*(dy+27*a))
-        ctx.lineTo(x+t*dx,y+t*(dy+27*t))
-      }
-      ctx.stroke()
-    }
     ctx.restore()
   }
   return {
-    reset(hero){focus.copy(point(hero,.72));shots.length=0;shadowTime=-1},
-    strike(type,source,target,time){
-      const hit=point(target,type==='built' || type==='ruin'?.26:.8)
-      const contact=type==='hit' ? time+.1 : time
-      const barrel=type==='shot' && source.kind==='tower' ? scene.getObjectByName(source.id).getObjectByName('aul-muzzle').userData : null
-      if(barrel)barrel.aim=hit.clone()
-      if(!target.kind)people.hit(target,contact)
-      shots.push({type,hit,time,contact,barrel,aimed:source.cooldown===10})
-    },
+    reset(hero){focus.copy(point(hero,.72));effects.reset();shadowTime=-1},
+    strike:effects.strike,
     draw
   }
 }

@@ -3,7 +3,7 @@ import {units} from '../campaign.js'
 
 const {max,min,hypot,floor}=Math
 const width=1024, height=576, density=26
-const lifetime=17
+const lifetime=17,fade=9
 
 // A small top-down impression mask follows the terrain itself. No decals
 // float above the slope or span the gap between a bridge and its banks.
@@ -48,18 +48,19 @@ export class Snowprints {
     }
   }
   stamp({x,z,dx,dz,time,hoof,size},now) {
-    const cx=x*density+width*.5,cy=z*density+height*.5
-    const weight=min(1,max(0,(lifetime-(now-time))/9))*size
+    // Texel centres lie halfway between integers. Keep a blank border so
+    // clamping the texture outside the field cannot stretch a print.
+    const cx=x*density+width*.5-.5,cy=z*density+height*.5-.5
+    const weight=min(1,max(0,(lifetime-(now-time))/fade))*size
     const u=floor(cx),v=floor(cy)
-    if(u<6||u>=width-6||v<6||v>=height-6)return
-    for(let j=v-5;j<=v+5;j++)for(let i=u-5;i<=u+5;i++) {
+    const right=min(width-2,u+5),bottom=min(height-2,v+5)
+    for(let j=max(1,v-5);j<=bottom;j++)for(let i=max(1,u-5);i<=right;i++) {
       const along=((i-cx)*dx+(j-cy)*dz)/size
       const across=((i-cx)*dz-(j-cy)*dx)/size
       const side=across*across
-      const sole=side*.334+(along-1.11)**2*.171
-      const heel=side*.42+(along+2.01)**2*.62
-      const tip=hypot(across,along)
-      const curve=hoof?(tip-1.57)**2+.61*max(0,-along-1.):min(sole,heel)
+      const curve=hoof
+        ? (Math.sqrt(side+along*along)-1.57)**2+.61*max(0,-along-1.)
+        : min(side*.334+(along-1.11)**2*.171,side*.42+(along+2.01)**2*.62)
       const index=i+j*width
       const depth=min(1,max(0,(1.54-curve)*1.16))
       this.pixels[index]=max(this.pixels[index],255*depth*weight)
@@ -82,30 +83,36 @@ export class Snowprints {
       this.clear()
       this.game=view.b
       this.lastPaint=-1
+      this.paintedCount=0
       this.last=undefined
     }
     if(this.reviewAt!==undefined){
       this.reviewAt=undefined
       this.paint(this.lastPaint)
     }
-    const previous=this.last
-    if(previous===now)return
+    if(this.last===now)return
+    const previous=this.last??now
     this.last=now
-    const old=this.marks.length
+    if(now-previous>1)this.walkers=new WeakMap()
     if(view.b.hero)this.track(view.b.hero,view.allies[0].root.position,now,true)
-    for(const [person,model] of view.models){
-      if(model.fell!==undefined||view.fx&&units[person.kind]?.horse)continue
-      this.track(person,model.root.position,now)
+    if(view.fx){
+      // The sound and the impression share the foot's pose at touchdown.
+      for(const f of view.fx){
+        const hoof=f.type==='hoof'
+        if((!hoof&&f.type!=='step')||f.t<=previous||f.t>now)continue
+        this.marks.push({x:f.x,z:f.z,time:f.t,dx:Math.sin(f.yaw),dz:Math.cos(f.yaw),hoof,size:hoof?.86:.76})
+      }
+    }else for(const [person,model] of view.models){
+      if(model.fell===undefined)this.track(person,model.root.position,now)
     }
-    // One hoof contact drives the sound, snow spray and the print.
-    if(view.fx)for(const f of view.fx)if(f.type==='hoof'&&f.t>previous&&f.t<=now){
-      this.marks.push({x:f.x,z:f.z,time:f.t,dx:Math.sin(f.yaw),dz:Math.cos(f.yaw),hoof:true,size:.86})
-    }
-    if(!this.marks.length || now-this.lastPaint<.08 || (now-this.lastPaint<.2 && this.marks.length===old))return
-    const remove=max(0,this.marks.length-384)
+    const elapsed=now-this.lastPaint
+    if(!this.marks.length||elapsed<.08)return
+    if(this.paintedCount===this.marks.length&&(elapsed<.2||now-this.marks[0].time<lifetime-fade))return
+    let remove=max(0,this.marks.length-384)
+    while(remove<this.marks.length&&now-this.marks[remove].time>lifetime)remove++
     if(remove)this.marks.splice(0,remove)
-    while(this.marks.length&&now-this.marks[0].time>lifetime)this.marks.shift()
     this.paint(now)
+    this.paintedCount=this.marks.length
     this.lastPaint=now
   }
 }
@@ -118,7 +125,7 @@ export const printMask=/*glsl*/`
     float centre=texture2D(powder,uv).r;
     float rim=texture2D(powder,uv+step0).r-texture2D(powder,uv-step0).r;
     float depth=centre*smoothstep(-.19,.028,p.y+.065);
-    return light*(vec3(1.)-depth*vec3(.62,.54,.39))*(1.+.281*rim);
+    return light*(vec3(1.)-depth*vec3(.79,.71,.55))*(1.+.36*rim);
   }
 `
 

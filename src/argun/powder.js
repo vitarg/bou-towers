@@ -26,6 +26,16 @@ const vertexShader=/*glsl*/`
       vec2 crosswise=vec2(-axis.y,axis.x)/max(.0001,length(axis));
       base=mix(base,end,uv.y);
       base.xy+=crosswise*coord.x*origin.w*(.2+.8*uv.y);
+    }else if(abs(kind-1.)<.5 && style.z<0.){
+      // A muzzle flash carries the bore axis in tip.xyz. Foreshorten it
+      // when looking down the barrel, leaving a round core on axis.
+      vec2 projected=(mat3(viewMatrix)*tip.xyz).xy;
+      float span=length(projected);
+      vec2 axis=span>.0001?projected/span:vec2(0.,1.);
+      vec2 across=vec2(axis.y,-axis.x);
+      float lengthwise=coord.y+span*(.55-style.z*uv.y);
+      float crosswise=coord.x*(1.-.72*span*uv.y);
+      base.xy+=(axis*lengthwise+across*crosswise)*origin.w;
     }else{
       // A low puff spreads along the ground. Fade its bottom into the
       // surface rather than slicing a hard line across a moving cloud.
@@ -53,6 +63,7 @@ const fragmentShader=/*glsl*/`
       float strand=1.-abs(coord.x);
       float head=smoothstep(-1.,.47,coord.y)*(1.-smoothstep(.75,1.,coord.y));
       light=mix(vec3(1.,.164,.012),vec3(1.,.933,.71),mixIn);
+      if(mixIn<0.)light=vec3(.62,.85,1.);
       weight*=head*strand*strand;
     }else{
       float d=length(coord);
@@ -116,6 +127,15 @@ export function particles(limit=896){
     blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
   })
   const mesh=new T.Mesh(geo,material)
+  // Campaign and village combat share one layout and the same hard cap.
+  const {origin,tip,params}=geo.attributes
+  mesh.put=(kind,x,y,z,r,life,power,warm,salt,u=-8,v=1,w=0)=>{
+    if(power<=.001||geo.instanceCount>=origin.count)return
+    const i=geo.instanceCount++
+    origin.setXYZW(i,x,y,z,r)
+    tip.setXYZW(i,u,v,w,kind)
+    params.setXYZW(i,life,power,warm,salt)
+  }
   mesh.frustumCulled=false
   mesh.renderOrder=2
   return mesh

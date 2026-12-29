@@ -181,17 +181,20 @@ function plumes(scene,soot) {
       #endif
       void main(){
         float age=fract(outlet.w+seconds*.228);
-        float at=seconds-age*3.69+outlet.z;
+        // A pocket of denser smoke should travel with the flow. Use
+        // emission time so each chimney breathes at its own rhythm.
+        float at=seconds-age/.228+outlet.z*.73+outlet.x*1.17;
+        float swell=sin(at*2.35)+.53*cos(4.4*at);
         vec3 p=(modelMatrix*vec4(outlet.xyz,1.)).xyz;
         // The base bends first. The curl travels up the plume as it drifts.
         float push=age*gust(seconds-1.12-.94*age,p.xz);
-        p.y+=1.36*age+.32*sin(2.94*age)+.16*age*sin(2.22*at);
-        p.x+=age*age*2.88+age*(.18*sin(2.82*at)+.137*cos(3.93*at));
-        p.z+=.39*age*cos(at*1.52);
+        p.y+=1.52*age+.32*sin(2.94*age)+.19*age*swell;
+        p.x+=age*age*2.88+age*(.18*sin(2.82*at)+.14*cos(3.93*at));
+        p.z+=.46*age*cos(at*1.52);
         p.xz+=downwind*(1.86*push);
         p.y-=.38*push;
-        float size=.16+1.12*age;
-        strength=mix(.18,.31,smoothstep(10.5,13.5,abs(p.x)))*pow(1.-age,1.04)*smoothstep(.0,.061,age);
+        float size=.145+(1.27+.24*swell)*age;
+        strength=(.25+.055*swell)*pow(1.-age,1.27)*smoothstep(.0,.061,age);
         #ifdef SOOT
           p.y+=1.42*age;
           size+=.48+.65*age;
@@ -210,9 +213,10 @@ function plumes(scene,soot) {
       uniform float dusk;
       void main(){
         mat2 r=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
-        vec3 noise=texture2D(field,.119*(r*v)+turn*.04).rgb-.5;
-        float alpha=clamp(1.-dot(v,v)+noise.r*.59+noise.g*.34,0.,1.);
+        vec3 noise=texture2D(field,.161*(r*v)+turn*.04).rgb-.5;
+        float alpha=clamp(1.-dot(v,v)+noise.r*.83+noise.g*.52,0.,1.);
         vec3 steam=mix(vec3(.86,.836,.78),vec3(.615,.42,.338),dusk);
+        steam*=.92+.19*v.y+.28*noise.g;
         #ifdef SOOT
           steam=vec3(.054,.044,.036)+.069*noise.r;
         #endif

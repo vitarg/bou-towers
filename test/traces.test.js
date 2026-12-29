@@ -66,12 +66,69 @@ test('После смены погоды на снегу нет следов с 
   tracks.update(view,.4)
   assert.ok(tracks.marks.length)
   tracks.clear()
+  view.fx=[{type:'step',x:1,z:0,t:1.35,yaw:0}]
   boots.z=3.1
   tracks.update(view,1.4)
   assert.equal(tracks.marks.length,0)
   assert.ok(!tracks.pixels.some(Boolean))
   boots.z=3.6
   tracks.update(view,1.6)
+  assert.equal(tracks.marks.length,1)
+})
+
+test('На повороте носок каждого следа смотрит туда, куда шагнул солдат',()=>{
+  const pos={x:0,z:0},view={b:{},models:new Map([[{kind:'infantry'},{root:{position:pos}}]]),fx:[]}
+  const tracks=new Snowprints()
+  tracks.update(view,0)
+  pos.x=2
+  tracks.update(view,.2)
+  assert.equal(tracks.marks.length,0)
+  view.fx.push({type:'step',t:.23,x:.5,z:.5,yaw:0},{type:'step',t:.37,x:1,z:.5,yaw:-Math.PI/2})
+  tracks.update(view,.4)
+  assert.deepEqual(tracks.marks.map(m=>[m.time,m.x,m.z,m.hoof]),[[.23,.5,.5,false],[.37,1,.5,false]])
+  const {width,height}=tracks.map.image
+  const pixel=(x,z)=>tracks.pixels[width*(height/2+z)+width/2+x]
+  assert.ok(pixel(13,15)>pixel(13,10))
+  assert.ok(pixel(23,13)>pixel(28,13))
+  const both=tracks.pixels.slice()
+  tracks.review(.3)
+  assert.ok(pixel(13,13)>0)
+  assert.equal(pixel(26,13),0)
+  tracks.update(view,.4)
+  assert.deepEqual(tracks.pixels,both)
+  tracks.update(view,.6)
+  assert.equal(tracks.marks.length,2)
+})
+
+test('У края снега видна часть подошвы, край текстуры остаётся чистым',()=>{
+  const {tracks,view}=scene()
+  const {width,height}=tracks.map.image
+  view.fx=[{type:'step',x:(width/2-2)/26,z:0,t:.1,yaw:Math.PI/2}]
+  tracks.update(view,.2)
+  assert.ok(tracks.pixels[width*(height/2)+width-2]>0)
+  for(let j=0;j<height;j++)assert.equal(tracks.pixels[width*j+width-1],0)
+})
+
+test('Близкие шаги попадают в ближайшее обновление, неподвижный снег не перерисовывается',()=>{
+  const {tracks,view}=scene()
+  view.fx=[{type:'step',x:0,z:0,yaw:0,t:.1},{type:'step',x:1,z:0,yaw:0,t:.12}]
+  tracks.update(view,.1)
+  const version=tracks.map.version
+  tracks.update(view,.13)
+  assert.equal(tracks.map.version,version)
+  tracks.update(view,.19)
+  assert.equal(tracks.map.version,version+1)
+  tracks.update(view,.5)
+  assert.equal(tracks.map.version,version+1)
+})
+
+test('Редкие кадры не соединяют старую и новую позицию героя дорожкой',()=>{
+  const {tracks,boots,view}=scene()
+  boots.x=3
+  tracks.update(view,4)
+  assert.equal(tracks.marks.length,0)
+  boots.x+=.6
+  tracks.update(view,4.1)
   assert.equal(tracks.marks.length,1)
 })
 

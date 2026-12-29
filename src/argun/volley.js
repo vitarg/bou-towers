@@ -18,6 +18,7 @@ const matrix=new T.Matrix4(),rotation=new T.Quaternion(),direction=new T.Vector3
 const a=new T.Vector3(),b=new T.Vector3(),land=new T.Vector3(),normal=new T.Vector3()
 const spin=new T.Euler()
 const mud=[0x382117,0x71442b,0x523024,0x925c36,0x482d20].map(c=>new T.Color(c))
+const rubble=[0xc9a37e,0x967253,0x856042,0xdda96b].map(c=>new T.Color(c))
 
 // The tower and its target provide the same endpoints used by the battle.
 // A quadratic arc gives the shaft a tangent even at the very top of its flight.
@@ -43,15 +44,9 @@ export class Volley extends T.Group {
     this.haze=particles()
     this.add(this.darts,this.iron,this.bits,this.haze)
   }
-  put(kind,x,y,z,r,life,power,warm,salt,u=-8,v=1,w=0){
-    const g=this.haze.geometry,i=g.instanceCount
-    const {origin,tip,params}=g.attributes
-    if(i>=origin.count||power<=.001)return
+  put(kind,x,y,z,r,life,power,warm,salt,u,v,w){
     if(reduced.matches&&(kind===flash||kind===streak))power*=.31
-    origin.setXYZW(i,x,y,z,r)
-    tip.setXYZW(i,u,v,w,kind)
-    params.setXYZW(i,life,power,warm,salt)
-    g.instanceCount++
+    this.haze.put(kind,x,y,z,r,life,power,warm,salt,u,v,w)
   }
   shoot(view,shot,time){
     if(shot.tower.kind==='rifle')return
@@ -68,32 +63,36 @@ export class Volley extends T.Group {
     matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(axis,direction))
     matrix.setPosition(a)
     if(batch.count<batch.instanceMatrix.count)batch.setMatrixAt(batch.count++,matrix)
-    this.put(streak,b.x,b.y,b.z,cannon?.093:.041,t,cannon?.57:.66,.81,0,a.x,a.y,a.z)
+    // The thin shaft needs a short warm highlight at map distance.
+    const width=cannon?.093:max(.034,this.bulletWidth*.84)
+    this.put(streak,b.x,b.y,b.z,width,t,cannon?.57:1.04,cannon?.81:.66,0,a.x,a.y,a.z)
   }
 
   sparks(f,age){
     const blast=f.type==='blast',glance=f.arrow?.glance
-    const scale=blast?min(1.34,f.range/1.49):glance?.46:.31
+    const scale=blast?min(1.34,f.range/1.49):glance?.53:.31
     const life=age/(blast?.213:.085)
     const pulse=max(.0,1-life)
     const r=scale*((blast?.34:.145)+(blast?.79:.292)*sqrt(life))
     this.put(flash,f.x,f.y+min(.19,age*1.63)*scale,f.z,r,life,pulse*(blast?1.42:.93),1,f.t)
     const n=blast?(this.cheap?16:37):glance?10:4
+    const reflected=glance?f.arrow.final:null
     for(let i=0;i<n;i++){
       const roll=.5+.5*cos(i*1.14+f.t*.75)
       const angle=i*2.39996+f.t+.65*roll
       const duration=blast?.18+.32*roll:.093+.103*roll
       if(age>=duration)continue
       const speed=(.93+.47*sin(i*8.6+f.t))*scale
-      const dy=scale*(.91+.607*sin(i*34+roll))
-      const x=cos(angle)*speed,z=sin(angle)*speed
+      const dy=scale*((glance?.49:.91)+.607*sin(i*34+roll))
+      const x=cos(angle)*speed+(reflected?.x??0)*scale
+      const z=sin(angle)*speed+(reflected?.z??0)*scale
       // Only the last few milliseconds leave a trace. Use the actual
       // trajectory at both ends, including on the way back down.
-      const shutter=(i%5===0?.025:.007)+.006*sin(i+angle)
+      const shutter=(glance?.029:i%5===0?.025:.007)+.006*sin(i+angle)
       const prev=max(0,age-shutter)
       const power=1.-age/duration,tail=1.-prev/duration
       const length=.072+1.21*(1.-power*power),k=.072+1.21*(1.-tail*tail)
-      const size=scale*(.012+.012*roll)
+      const size=glance?max(.014,this.bulletWidth*.44)*(.74+.52*roll):scale*(.012+.012*roll)
       const hue=glance?.75+.24*roll:(.158+.38*roll)*power
       this.put(streak,f.x+x*k,f.y+dy*k-prev*prev*10,f.z+z*k,size,life,power*3.1,hue,i,
         f.x+x*length,f.y+dy*length-age*age*10,f.z+z*length)
@@ -105,13 +104,13 @@ export class Volley extends T.Group {
     const floor=f.y-.14,t=age/lifespan.blast
     const heat=max(0,1.-age*3.1)
     const drift=.573*age
-    const wood=f.surface==='wood'
-    const dust=this.snow?powder:f.surface==='stone'?smoke:soil
+    const wood=f.surface==='wood',stone=f.surface==='stone'
+    const dust=this.snow?powder:stone?smoke:soil
     const pressure=1-(1-min(1,age/.59))**3
     const opacity=(1-t)**1.37*min(1,t*17)
     const lift=sqrt(t)
-    // The pressure front hugs the ground and only briefly marks the
-    // extent of the hit. Break up the ring at the edges of a bridge.
+    // At the lip of a bridge the pressure vents over the water. Keep
+    // the dust on the deck, allowing solid splinters to fly past it.
     const n=this.cheap?7:13
     for(let i=0;i<n;i++){
       const angle=2.39996*i+f.t
@@ -119,8 +118,11 @@ export class Volley extends T.Group {
       const radius=scale*(.21+lift*.61+roll*.37)
       const distance=f.range*(.076+.784*pressure)*(.72+roll*.381)
       const x=f.x+cos(angle)*distance+drift*.51, z=f.z+sin(angle)*distance
-      const y=floor+scale*(.12+roll*.069+t*.28)
-      this.put(dust,x,y,z,radius,t,opacity*(wood?.294:this.rain?.31:.62),.71,f.t+i*.16,floor,.53,.41*heat)
+      const base=view.land?.groundY?.(x,z)??floor
+      if((wood||stone)&&base<floor-.27)continue
+      const y=base+scale*(.12+roll*.069+t*.28)
+      const amount=this.snow?.72:this.rain?.24:wood?.27:stone?.43:.69
+      this.put(dust,x,y,z,radius,t,opacity*amount,.71,f.t+i*.16,base,.47,.35*heat)
     }
     // A compact darker column rolls up through the warm, low dust.
     for(let i=0;i<(this.cheap?6:11);i++){
@@ -129,8 +131,8 @@ export class Volley extends T.Group {
       const spread=scale*(.082+lift*.91)*(.46+.82*roll)
       const radius=scale*(.173+lift*.69+roll*.21)
       const x=f.x+cos(angle)*spread+drift, z=f.z+sin(angle)*spread
-      const y=floor+scale*(.16+(.48+roll*1.36)*lift+.42*t)
-      this.put(smoke,x,y,z,radius,t,opacity*(.725-.125*roll),.038+.14*roll,f.t-i*.171,floor,.96,heat*heat*.719)
+      const y=floor+scale*(.16+(.48+roll*1.36)*lift+.72*t)
+      this.put(smoke,x,y,z,radius,t,opacity*(.54-.15*roll),.038+.14*roll,f.t-i*.171,floor,.96,heat*heat*.719)
     }
     this.bits.scatter(view,f,age,this.cheap)
     if(age<.51)this.sparks(f,age)
@@ -166,28 +168,49 @@ export class Volley extends T.Group {
       this.put(smoke,x,y,z,radius,t,(1-t)**1.58*min(1,age*21)*.72,.57+.4*r,f.t+i*.175,-8,1,pulse*.62)
     }
     if(power<=0)return
-    if(f.kind==='rifle'){
-      this.put(flash,f.x+.114*dx,f.y+.114*incline,f.z+.114*dz,.399,age,power*1.14,1,f.t)
-      return
-    }
-    for(let i=0;i<3;i++){
-      const d=(.072+i*.31)*scale*(1.34-power*.49)
-      this.put(flash,f.x+d*dx,f.y+incline*d,f.z+d*dz,scale*(.585-i*.072),age,power*(.827-.179*i),1,f.t+.17*i)
+    // Negative warmth stretches just this flash along the shot. Leave
+    // the other flashes (impacts, sparks) round and independent of yaw.
+    const radius=scale*(cannon?.61:.56)*(.76+.24*power)
+    this.put(flash,f.x,f.y,f.z,radius,age,power*1.61,cannon?-1.26:-1.07,f.t,dx,incline,dz)
+    if(cannon){
+      const d=.34+.32*(1-power)
+      this.put(flash,f.x+dx*d,f.y+incline*d,f.z+dz*d,.44,age,power*.76,1,f.t+.17)
     }
   }
 
   construction(f,age){
+    const upgrade=f.action==='upgrade',sold=f.action==='sell'
     const life=age/lifespan.dust
-    const power=(1.-life)*(1.-life)*min(1,life*9)
-    const fall=f.action==='upgrade'?min(f.y-.32,3.8*age*age):0
-    for(let i=0;i<13;i++){
+    const n=this.cheap?8:16
+    for(let i=0;i<n;i++){
       const angle=i*2.39996+f.t
-      const roll=.5+.5*sin(f.t*21.49+i*1.83)
-      const spread=1.07*(.73+life*.86)
-      const radius=1.07*(.26+life*.73+roll*.33)
-      const x=f.x+cos(angle)*spread+.289*age, z=f.z+sin(angle)*spread
-      const y=f.y+.364*life+(roll-.5)*.546-fall
-      this.put(smoke,x,y,z,radius,life,power*.59,.39,f.t+i*.16)
+      const dx=cos(angle),dz=sin(angle)
+      const roll=.5+.5*sin(f.t*21.49+i*1.83+f.x)
+      // Emit at the square edge of each course as it is laid. When the
+      // gallery is replaced, let mortar spill from the upper ledge.
+      const course=upgrade||sold?0:(i%4)/4
+      const delay=course*.61+.09*roll
+      if(life<=delay)continue
+      const t=(life-delay)/(1-delay)
+      const spread=(upgrade?1.06:.86)/max(Math.abs(dx),Math.abs(dz))
+      const distance=spread+(sold?1.02:.51)*(2-t)*t
+      const x=f.x+dx*distance+.21*t,z=f.z+dz*distance
+      const y=f.y+course*(f.deck??3)+.13+roll*.14+(sold?.72:.38)*t-(upgrade?2.45*t*t:0)
+      const radius=(.18+.63*sqrt(t)+.21*roll)*(sold?1.27:1)
+      const power=(1-t)**1.37*min(1,t*13)
+      this.put(sold?soil:smoke,x,y,z,radius,t,power*(sold?.78:.61),.81,f.t+i*.16,.22,.71)
+      if(!sold||reduced.matches||this.bits.count>=this.bits.instanceMatrix.count)continue
+      // The walls come down inwards, leaving the neighbouring road clear.
+      const progress=t*(1.9-.76*roll)
+      const fall=min(1,progress)
+      const bounce=max(0,min(1,(progress-1)*3.2))
+      const drift=spread*(1-.45*fall)
+      const r=(.076+.067*roll)*min(1,(1-t)*4)
+      a.set(f.x+dx*drift,.2+(1-fall*fall)*(.64+1.63*roll)+.45*bounce*(1-bounce),f.z+dz*drift)
+      rotation.setFromEuler(spin.set(angle,fall*2.7,angle+fall*4))
+      b.set(r*1.48,r*.86,r)
+      this.bits.setMatrixAt(this.bits.count,matrix.compose(a,rotation,b))
+      this.bits.setColorAt(this.bits.count++,rubble[i%rubble.length])
     }
   }
 
@@ -210,16 +233,18 @@ export class Volley extends T.Group {
       this.bits.setColorAt(this.bits.count++,mud[i])
     }
   }
-  hoof(f,age,weather){
+  footfall(f,age,weather){
+    const boot=f.type==='step'
+    if(boot&&(this.cheap||reduced.matches))return
     const choice=weather?.at(f.t)??(this.rain?1:this.snow?2:0)
     const rain=choice===1,snow=choice===2
     if(f.surface!=='earth'&&!rain&&!snow)return
     const wet=f.surface==='earth'&&!snow?weather?.wetness(f.t)??Number(rain):0
-    const t=age/(rain?.31:snow?.78:lifespan.hoof)
-    const size=.47+.53*min(1,f.speed/2.1)
+    const t=age/(boot?lifespan.step:rain?.31:snow?.78:lifespan.hoof)
+    const size=boot?.43:.47+.53*min(1,f.speed/2.1)
     const seed=.5+.5*sin(f.t*21.31+f.x*1.35)
     const dx=sin(f.yaw),dz=cos(f.yaw)
-    if(wet>.06&&age<.62)this.clods(f,age,wet,size,dx,dz,seed)
+    if(!boot&&wet>.06&&age<.62)this.clods(f,age,wet,size,dx,dz,seed)
     if(t>=1)return
     const pressure=size*sqrt(t)
     const wake=(.33+.52*seed)*pressure
@@ -229,19 +254,21 @@ export class Volley extends T.Group {
     const radius=size*(.098+(.493+.319*seed)*sqrt(t))
     const opacity=(1-t)**1.13*min(1,t*22)*size*(rain?1:(1-wet)**2)
     const type=rain||snow?powder:soil
-    this.put(type,x,y,z,radius,t,opacity*(rain?.284:.74),.54,f.t,f.y,.66)
+    this.put(type,x,y,z,radius,t,opacity*(rain?.284:boot?1.13:.74),.54,f.t,f.y,.66)
     if(this.cheap)return
-    this.put(type,x+.23*dz*pressure,y-.052,z-.23*dx*pressure,radius*.73,t,
+    if(!boot)this.put(type,x+.23*dz*pressure,y-.052,z-.23*dx*pressure,radius*.73,t,
       opacity*(rain?.21:.51),.32,seed,f.y,.56)
     if(rain||snow){
-      for(let i=0;i<4;i++){
+      for(let i=0;i<(boot?2:5);i++){
         const a=i*2.39+seed
-        const rise=(rain?2.36:1.75)+.83*cos(a)
+        const rise=((rain?2.63:2.05)+.83*cos(a))*sqrt(size)
         const height=age*(rise-age*11.4)
         if(height<=0)continue
-        const u=f.x+age*(sin(a)-dx),w=f.z+age*(cos(a)-dz)
-        this.put(streak,u,f.y+height-.045,w,.014,t,(1-t)*1.61,1.,seed,
-          u+.021*sin(a),f.y+height,w+.021*cos(a))
+        // A drop's trail changes direction after the top of the arc.
+        const prev=max(0,age-(rain?.033:.018))
+        const vx=size*(1.46*sin(a)-dx),vz=size*(1.46*cos(a)-dz)
+        this.put(streak,f.x+prev*vx,f.y+prev*(rise-prev*11.4),f.z+prev*vz,
+          boot?.023:.033,t,(1-t)*2.12,-1,seed,f.x+age*vx,f.y+height,f.z+age*vz)
       }
     }
   }
@@ -279,7 +306,8 @@ export class Volley extends T.Group {
         case 'blast':this.blast(view,f,age);break
         case 'fire':this.muzzle(view,f,age);break
         case 'dust':this.construction(f,age);break
-        case 'hoof':this.hoof(f,age,(view.view??view).aftermath?.weather);break
+        case 'step':
+        case 'hoof':this.footfall(f,age,(view.view??view).aftermath?.weather);break
         case 'impact':
           if(f.arrow)this.arrow(view,f,age)
           else this.sparks(f,age)

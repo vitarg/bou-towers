@@ -5,7 +5,8 @@ export const tau = Math.PI * 2;
 export const up = new THREE.Vector3(0, 1, 0);
 export const unitMaterials = Array.from({length: 7}, (_, i) =>
   new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88,
-    emissive: 0xff7443, emissiveIntensity: i * 0.24}));
+    // Keep the red and turquoise wool legible during a hit, even at night.
+    emissive: 0xff8545, emissiveIntensity: i * .046}));
 
 export function group(parent, x = 0, y = 0, z = 0) {
   const g = new THREE.Group();

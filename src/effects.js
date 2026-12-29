@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { towers, units, heroes } from './campaign.js'
 import { dist, heroRange } from './battle.js'
-import { bulletTrail } from './argun/ballistics.js'
+import { classicEffects } from './classic-effects.js'
 import { t } from './language.js'
 const {min,max,sin,cos,PI}=Math
 const TAU=PI*2
@@ -198,106 +198,40 @@ function buildSite(view,pad,hot,bad){
 
 function battleFx(view) {
   const {ctx:c,b}=view, scale=max(.55,view.scale/34)
-  const t=view.time
-  if(!view.painted) {
-    for(const p of view.land.chimneys) {
-      for(let i=0;i<7;i++) {
-        const a=(t*.47+i/7)%1
-        const [x,y]=view.screen(p.x+a*.75+sin(a*8+t)*.16,p.y+a*1.72,p.z)
-        disc(c,x,y,(2.3+a*8)*scale,'rgba(249,242,219,'+(1-a)*.31+')')
-      }
-    }
-    for(const shot of b.shots) {
-      const {from,target,tower}=shot
-      if(tower.kind==='rifle') continue
-      const a=min(1,(t-shot.time)/shot.flight)
-      const {x,z}=view.position(target)
-      const y=view.targetY(target)
-      const pos=u=>view.screen(from.x+(x-from.x)*u,from.y+(y-from.y)*u+sin(u*PI)*(shot.splash?1:.45),from.z+(z-from.z)*u)
-      const p=pos(a)
-      if(tower.kind==='archer') {
-        line(c,pos(max(0,a-.53)),p,3.8*scale,'#fff29199')
-        line(c,pos(max(0,a-.32)),p,2.9*scale,'#553c1b')
-        line(c,pos(max(0,a-.19)),p,1.6*scale,'#fff5b4')
-      }
-      if(shot.splash) {
-        line(c,pos(max(0,a-.18)),p,4*scale,'#fff0c490')
-        disc(c,...p,5.3*scale,'#faca67')
-        disc(c,...p,4*scale,'#27282d')
-      }
-    }
-  }
-  let live=0
+  // Argun already drew the projectiles and culled expired events in 3D.
+  if(!view.painted)classicEffects(view)
+  let labels
   for(const fx of view.fx) {
-    const age=(t-fx.t)*(fx.action==='sell'?2:1)
-    // Argun has already drawn the smoke and projectiles in 3D and culled expired events.
-    if(fx.type==='hoof'||(view.painted && fx.type!=='text')) continue
-    // Drop effects as soon as the last visible layer fades.
-    if(age>1 || (fx.type!=='text' && age>=.61/.72)) continue
-    if(fx.type==='impact' && age>=.22) continue
-    if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
-    if(!view.painted)view.fx[live++]=fx
-    if(age<0)continue
-    const [x,y]=view.screen(fx.x,fx.y,fx.z)
+    if(fx.type!=='text')continue
+    const age=view.time-fx.t
+    if(age<0||age>=1)continue
+    const [u,v]=view.screen(fx.x,fx.y,fx.z)
+    if(u<view.mapLeft||u>view.mapRight||v<view.mapTop||v>view.mapBottom)continue
+    const size=clampSize(15*scale,14,23)*(fx.bad?1.32:1)
+    const half=size*fx.text.length*.37+2,top=view.mapTop+.65*size
+    const x=clampSize(u,view.mapLeft+half,view.mapRight-half)
+    let y=max(top,v-size*(.54+(1-(1-age)**2)*2.35))
+    // Rewards from the same blast rise together. Leave a line between them.
+    labels??=[]
+    for(const other of labels){
+      if(other.t!==fx.t||Math.abs(x-other.x)>=half+other.half)continue
+      const gap=.56*(size+other.size)
+      if(Math.abs(y-other.y)<gap)y=other.y+(v<top+6*size?gap:-gap)
+    }
+    labels.push({x,y,half,size,t:fx.t})
     c.save()
-    const trail=fx.bullet&&bulletTrail(view,fx,age)
-    if(trail){
-      const {tail,tip,opacity}=trail
-      const a=view.screen(tail.x,tail.y,tail.z),b=view.screen(tip.x,tip.y,tip.z)
-      const tint=c.createLinearGradient(...a,...b)
-      tint.addColorStop(0,'#ffb64800')
-      tint.addColorStop(.7,'#ffdb83')
-      tint.addColorStop(1,'#fffbe1')
-      c.globalAlpha=opacity
-      line(c,a,b,max(1.6,2.4*scale),tint)
-      c.globalAlpha=1
-    }
-    if(fx.type==='text'){
-      const size=min(23,max(14,15*scale))*(fx.bad?1.52:1)
-      c.globalAlpha=min(1,(1-age)*3)
-      c.font='800 '+size+'px "Manrope Variable", sans-serif'
-      c.strokeStyle='#372718'
-      c.lineWidth=3.3
-      c.textAlign='center'
-      c.fillStyle=fx.bad?'#ff8864':'#ffdc76'
-      const dy=y-age*46
-      c.strokeText(fx.text,x,dy);c.fillText(fx.text,x,dy)
-    } else if(fx.type==='fire' && fx.kind==='archer') {
-      c.globalAlpha=max(0,1-age*6)
-      disc(c,x,y,4*scale,'#fff1c1')
-    } else {
-      const blast=fx.type==='blast', smoke=fx.type==='fire', dust=fx.type==='dust'
-      const falling=fx.action==='upgrade', smallArms=fx.kind==='hero'||fx.kind==='rifle'
-      const r=smallArms ? scale*(smoke?7:4) : scale*(blast?41:falling?24:dust?35:fx.kind==='cannon'?19:smoke?11:12)
-      const duration=smallArms?.13:.22
-      if(!dust && age<duration){
-        c.globalAlpha=1-age/duration
-        const flash=blast?r*min(1,.48+age*7):r
-        c.shadowBlur=flash*.92
-        c.shadowColor='#ff9f30'
-        disc(c,x,y,flash*.79,'#ff9b27ce')
-        disc(c,x,y,flash*.49,'#fff8cd')
-        c.shadowBlur=0
-        const rays=smallArms?(smoke?0:5):9
-        for(let i=0;i<rays;i++){
-          const a=i*TAU/rays
-          const reach=blast?flash*(1+.29*sin(5*i)):r
-          const point=m=>[x+cos(a)*reach*m,y+sin(a)*reach*m*.8]
-          line(c,point(.45+age*3),point(.8+age*4),2*scale,'#ffe593')
-        }
-      }
-      if(blast||dust||smoke) for(let j=0;j<8;j++){
-        const a=j*2.39
-        c.globalAlpha=max(0,.61-age*.72)
-        if(blast) c.globalAlpha*=min(1,age*6)
-        const dy=falling ? 50*age*age : -25*age
-        const spread=blast?r*(.7+.3*sin(7*j)):r
-        disc(c,x+spread*cos(a)*(.34+age),y+spread*sin(a)*(.3+age*.71)+dy*scale,r*(.17+.28*age),smoke?'#f7f4e3':dust?'#f6dfad':'#64534b')
-      }
-    }
+    c.textAlign='center'
+    c.textBaseline='middle'
+    c.lineJoin='round'
+    c.globalAlpha=min(1,(1-age)*3.3)
+    c.font='800 '+size+'px "Manrope Variable", sans-serif'
+    c.lineWidth=max(3,.19*size)
+    c.strokeStyle=fx.bad?'#481f1c':'#372718'
+    c.fillStyle=fx.bad?'#ff8c71':'#ffe18a'
+    c.strokeText(fx.text,x,y)
+    c.fillText(fx.text,x,y)
     c.restore()
   }
-  if(!view.painted)view.fx.length=live
   for(const e of b.enemies){
     if(e.hp<=0) continue
     const pos=view.position(e)

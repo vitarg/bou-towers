@@ -5,6 +5,7 @@ import {flashes} from '../src/stand/salvo.js'
 import {Silhouettes,sheltered} from '../src/stand/silhouettes.js'
 import {marchAngle,onMarch,pickSoldier} from '../src/stand/march.js'
 import {flight,Volley} from '../src/argun/volley.js'
+import {flash,smoke,soil,streak} from '../src/argun/powder.js'
 
 test('Стрела выходит из башни и достигает цели с учётом высоты берега',()=>{
   const muzzle=new Vector3(3,3.54,2),enemy=new Vector3(6,.15,9)
@@ -48,6 +49,87 @@ test('У выстрела одна поза на паузе, после расс
   assert.equal(g.instanceCount,0)
   assert.equal(view.fx.length,0)
   assert.ok(volley.children.every(o=>!o.visible))
+})
+
+test('Вспышка начинается у среза и сохраняет наклон ствола, когда дым уже отделился',()=>{
+  const volley=new Volley(),g=volley.haze.geometry
+  const {origin,tip}=g.attributes
+  for(const kind of ['rifle','cannon','hero']){
+    const f={type:'fire',kind,x:2,y:3,z:-1,yaw:Math.PI/2,pitch:-.5,t:0}
+    const view={b:{shots:[]},fx:[f]}
+    volley.update(view,.035)
+    const at=i=>new Vector3().fromBufferAttribute(origin,i)
+    const indices=Array.from({length:g.instanceCount},(_,i)=>i)
+    const core=indices.find(i=>tip.getW(i)===flash)
+    assert.ok(at(core).equals(f))
+    const axis=new Vector3().fromBufferAttribute(tip,core)
+    assert.ok(axis.distanceTo(new Vector3(Math.cos(.5),-Math.sin(.5),0))<1e-6)
+    volley.update(view,.32)
+    assert.ok(g.instanceCount>0)
+    for(let i=0;i<g.instanceCount;i++){
+      assert.equal(tip.getW(i),smoke)
+      assert.ok(at(i).x>f.x)
+    }
+  }
+})
+
+test('На сухих досках сапоги не пылят, под дождём капли поднимаются и падают',()=>{
+  const volley=new Volley(),g=volley.haze.geometry
+  const {origin,tip}=g.attributes
+  const contact={type:'step',t:1,x:0,y:.3,z:2,speed:1.6,yaw:0,surface:'wood'}
+  const view={b:{shots:[]},fx:[contact],options:{weather:0}}
+  volley.update(view,1.05)
+  assert.equal(g.instanceCount,0)
+  contact.surface='earth'
+  volley.update(view,1.05)
+  assert.equal(g.instanceCount,1)
+  assert.equal(tip.getW(0),soil)
+  view.lowDetail=true
+  volley.update(view,1.05)
+  assert.equal(g.instanceCount,0)
+  view.lowDetail=false
+  view.options.weather=1
+  const directions=new Set()
+  for(let i=1;i<=20;i++){
+    volley.update(view,1+i/100)
+    for(let j=0;j<g.instanceCount;j++)if(tip.getW(j)===streak){
+      assert.ok(origin.getY(j)>=contact.y && tip.getY(j)>=contact.y)
+      directions.add(Math.sign(tip.getY(j)-origin.getY(j)))
+    }
+  }
+  assert.ok(directions.has(1)&&directions.has(-1))
+  volley.update(view,1.31)
+  assert.equal(g.instanceCount,0)
+})
+
+test('Строительная пыль поднимается за кладкой и осыпается при улучшении',()=>{
+  const volley=new Volley(),g=volley.haze.geometry
+  const {origin}=g.attributes
+  const site={type:'dust',action:'build',deck:3.2,t:0,x:2,y:.3,z:-1}
+  const view={b:{shots:[]},fx:[site]}
+  const heights=t=>{
+    volley.update(view,t)
+    return Array.from({length:g.instanceCount},(_,i)=>origin.getY(i))
+  }
+  assert.ok(Math.max(...heights(.1))<1)
+  assert.ok(Math.max(...heights(.47))>2.65)
+  site.action='upgrade'
+  site.y=3.7
+  const start=heights(.1)
+  assert.ok(Math.min(...start)>Math.max(...heights(.53)))
+  assert.deepEqual(heights(.1),start)
+  assert.deepEqual(heights(.8),[])
+  view.fx=[{...site,y:.3,action:'sell'}]
+  heights(.1)
+  assert.ok(volley.bits.count>0)
+  const stone=new Matrix4()
+  volley.bits.getMatrixAt(0,stone)
+  const high=stone.elements[13]
+  heights(.26)
+  volley.bits.getMatrixAt(0,stone)
+  assert.ok(stone.elements[13]<high)
+  heights(.4)
+  assert.equal(volley.bits.count,0)
 })
 
 test('Орудийный огонь освещает место выстрела и разрыва только на время вспышки',()=>{

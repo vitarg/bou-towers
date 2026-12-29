@@ -550,6 +550,7 @@ export class View {
         model.root.position.set(data.x,.259,data.z)
         model.startConstruction(b.time,data.tower.shots)
         if(name==='upgrade') dust.y=model.root.position.y+model.platform.position.y-.26
+        else dust.deck=model.platform.position.y
         this.actors.add(model.root)
         this.buildings[data.id]=model
       } else this.buildings[data.id]=null
