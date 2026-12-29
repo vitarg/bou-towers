@@ -80,7 +80,7 @@ function heroMarkers(view,ui) {
   c.save()
   c.lineJoin='round'
   const size=clampSize(view.scale/32,.72,1.36)
-  const aim=ui.aiming && ui.target
+  const aim=ui.aiming && (ui.target || ui.lesson?.enemy)
   if(h.chime) {
     field(view.position(h),skills[0].range)
     for(const pad of b.pads) {
@@ -92,7 +92,8 @@ function heroMarkers(view,ui) {
         line(c,[x,y+d-5],[x+6,y+d],2.5,gold)
       }
     }
-  } else if(ui.inspectHero && !aim) field(view.position(h),heroRange,true)
+  } else if(ui.lesson?.support) field(view.position(h),skills[0].range,true)
+  else if(ui.inspectHero && !aim) field(view.position(h),heroRange,true)
   if(h.area) {
     const [x,y]=point(h.area)
     field(h.area,h.area.range)

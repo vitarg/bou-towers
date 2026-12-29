@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Battle } from '../src/battle.js'
+import { Battle, dist } from '../src/battle.js'
+import { heroes } from '../src/campaign.js'
 import { trackHeroAction, tutorialStep } from '../src/tutorial.js'
 
 const hint = (battle, selected) => tutorialStep(battle, { tutorial: true, selected })
@@ -90,10 +91,10 @@ test('Пропуск, меню, пауза, другой выбор и посл�
   for (const index of [1, 2]) assert.equal(hint(new Battle(index)), null)
 })
 
-function heroGame() {
+function heroGame(index = 1) {
   const practice = {}
-  const game = new Battle(1, (event, data) => trackHeroAction(practice, event, data))
-  const lesson = options => tutorialStep(game, { heroTutorial: true, practice, ...options })
+  const game = new Battle(index, (event, data) => trackHeroAction(game, practice, event, data))
+  const lesson = options => tutorialStep(game, { heroTutorial: true, idrisTutorial: true, practice, ...options })
   return { game, practice, lesson }
 }
 
@@ -180,4 +181,104 @@ test('Обучение героя независимо от башен, не м�
   assert.equal(lesson(), null)
   assert.equal(lesson({ aiming: true }), null)
   assert.equal(tutorialStep(new Battle(2), { practice, heroTutorial: true }), null)
+})
+
+test('На «Последнем рубеже» выбор героя добровольный, подсказки Идриса не переходят к Зелимхану', () => {
+  const { game, practice, lesson } = heroGame(2)
+  assert.equal(lesson({ heroTutorial: false }).button, 'heroes')
+  assert.equal(lesson({ idrisTutorial: false }), null)
+  assert.equal(lesson({ modal: 'heroes' }), null)
+  assert.ok(game.selectHero('idris'))
+  assert.equal(lesson().pad.id, 1)
+  assert.equal(lesson({ selected: game.pads[1] }), null)
+  assert.equal(lesson({ kind: 'cannon' }), null)
+  assert.ok(game.selectHero('zelimkhan'))
+  practice.chosen = true
+  assert.equal(lesson(), null)
+  assert.ok(game.start())
+  assert.equal(lesson(), null)
+  assert.equal(lesson({ aiming: true }), null)
+})
+
+test('Для любой первой башни метка ведёт Идриса на дорогу в пределах «Перезвона»', () => {
+  const { game, practice, lesson } = heroGame(2)
+  assert.ok(game.selectHero('idris'))
+  for (const pad of game.pads) {
+    practice.moved = false
+    assert.ok(game.build(pad.id, 'rifle'))
+    const [x, z] = lesson().point
+    assert.ok(game.moveHero({ x, z }))
+    practice.moved = true
+    for (let i = 0; i < 300; i++) game.tick()
+    assert.deepEqual([game.hero.x, game.hero.z], [x, z])
+    assert.ok(dist(game.hero, pad) <= heroes.idris.skills[0].range)
+    assert.equal(lesson().button, 'findHero')
+    assert.ok(game.sell(pad.id))
+  }
+})
+
+test('Идрис поддерживает две башни в первой волне и ставит флажок на пути отряда во второй', () => {
+  const { game, practice, lesson } = heroGame(2)
+  assert.ok(game.selectHero('idris'))
+  assert.ok(game.build(lesson().pad.id, 'cannon'))
+  const [x, z] = lesson().point
+  assert.ok(game.moveHero({ x, z }))
+  practice.moved = true
+  assert.equal(lesson().button, 'findHero')
+  practice.found = true
+  assert.match(lesson().text, /обе дороги/)
+  assert.ok(game.build(7, 'archer'))
+  assert.ok(game.build(5, 'rifle'))
+  assert.equal(lesson(), null)
+  assert.ok(game.start())
+  assert.equal(lesson(), null)
+  while (!game.pads[1].tower.shots && game.time < 20) game.tick()
+  assert.equal(lesson().button, 'skill')
+  assert.ok(lesson().support)
+  assert.doesNotMatch(lesson({ compact: true }).title, /· Q/)
+  assert.ok(game.useSkill(0))
+  assert.ok(game.hero.chime)
+  assert.equal(game.pads.filter(p => p.tower && dist(game.hero, p) <= heroes.idris.skills[0].range).length, 2)
+  assert.equal(lesson(), null)
+  finishWave(game)
+  assert.equal(lesson(), null)
+  assert.ok(game.start())
+  assert.equal(lesson(), null)
+  while (!practice.engaged && game.time - game.started < 30) game.tick()
+  assert.equal(lesson().button, 'aim')
+  const { enemy, guide } = lesson({ aiming: true })
+  assert.ok(game.enemies.includes(enemy))
+  assert.ok(guide)
+  assert.equal(game.useSkill(1, { x: 30, z: 0 }), false)
+  assert.equal(lesson().button, 'aim')
+  assert.ok(game.useSkill(1, enemy))
+  assert.equal(dist(game.hero.area, enemy), 0)
+  assert.equal(lesson(), null)
+  finishWave(game)
+  assert.equal(game.wave, 2)
+  assert.ok(game.start())
+  assert.equal(lesson({ aiming: true }), null)
+})
+
+test('Вдали от башни Идрису предлагают подойти, а заранее применённую «Метку» не повторяют', () => {
+  const { game, lesson } = heroGame(2)
+  assert.ok(game.selectHero('idris'))
+  assert.ok(game.build(1, 'cannon'))
+  assert.ok(game.build(2, 'rifle'))
+  assert.ok(game.build(3, 'archer'))
+  assert.ok(game.start())
+  while (game.time < 12) game.tick()
+  assert.ok(game.pads[1].tower.shots)
+  const [x, z] = lesson().point
+  assert.ok(game.moveHero({ x, z }))
+  while (game.time < 15) game.tick()
+  assert.equal(lesson().button, 'skill')
+  assert.ok(game.useSkill(0))
+  assert.ok(game.useSkill(1, game.enemies[0]))
+  finishWave(game)
+  assert.ok(game.start())
+  while (game.state === 'active' && game.time - game.started < 20) game.tick()
+  assert.equal(game.hero.cooldowns[1], 0)
+  assert.equal(lesson(), null)
+  assert.equal(lesson({ aiming: true }), null)
 })

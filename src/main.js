@@ -87,7 +87,7 @@ function save(key,n) {
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
-const tutorials=['tutorial','heroTutorial']
+const tutorials=['tutorial','heroTutorial','idrisTutorial']
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 tutorials.forEach((key,index)=>{
   const saved=loadSetting(key)
@@ -213,7 +213,7 @@ function load(index,opening,menu=false) {
   clear()
   ui.speed=1
   ui.unlocked=null
-  ui.practice=index===1?{}:null
+  ui.practice=index>0?{}:null
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
   battle=new Battle(index,onBattle,!graphics.classic)
@@ -235,7 +235,7 @@ function load(index,opening,menu=false) {
 
 function onBattle(event,data) {
   const effect=view.event(event,data)
-  if(ui.practice && trackHeroAction(ui.practice,event,data)) statsDirty=true
+  if(ui.practice && battle.wave<2 && trackHeroAction(battle,ui.practice,event,data)) statsDirty=true
   if(event==='fire') audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
   else if(event==='impact'&&effect) audio.action(effect,data.target.x/21,data)
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21,data)
@@ -323,6 +323,15 @@ function choose(kind) {
   refresh()
 }
 
+// A tower behind the movement marker can have a larger hit area than the road.
+function tutorialDestination(x,y){
+  const point=ui.lesson?.point
+  if(!point || ui.aiming || $('tutorialPoint').hidden)return null
+  const {left,top,width}=$('tutorialPoint').getBoundingClientRect()
+  const r=width/2
+  return Math.hypot(x-left-r,y-top-r)<=r?{x:point[0],z:point[1]}:null
+}
+
 function pick(x,y) {
   // The first tap outside the sectors only dismisses the ring.
   if(ui.selected && !ui.selected.tower) {
@@ -339,11 +348,12 @@ function pick(x,y) {
     refresh()
     return
   }
-  const pad=view.pick(x,y)
+  const destination=tutorialDestination(x,y)
+  const pad=destination?null:view.pick(x,y)
   if(!pad) {
     if(ui.kind) deny(t('Нажмите на пустой каменный круг', 'Select an empty stone circle'))
     else {
-      if(battle.hero && !ui.selected && battle.moveHero(view.mapPoint(x,y))){
+      if(battle.hero && !ui.selected && battle.moveHero(destination || view.mapPoint(x,y))){
         if(ui.practice && dist(battle.hero,battle.hero.goal)>.05)ui.practice.moved=true
         audio.play('click')
       }
@@ -461,6 +471,7 @@ function clickDialog(btn) {
   if(btn.dataset.hero) {
     if(battle.selectHero(btn.dataset.hero)) {
       heroChoice=battle.hero.kind
+      ui.practice={chosen:true}
       save('hero',heroChoice)
       modal(null)
     }
@@ -491,7 +502,7 @@ function clickDialog(btn) {
     return
   }
   switch(action){
-    case 'tutorial':case 'heroTutorial':setTutorial(action,!ui[action]);modal(null);break
+    case 'tutorial':case 'heroTutorial':case 'idrisTutorial':setTutorial(action,!ui[action]);modal(null);break
     case 'home':load(readProgress(done,heroChoice).index,null,true);break
     case 'next':load(battle.index+1);break
     case 'retry':requestMap(battle.index);break
@@ -523,7 +534,8 @@ function updatePointer(){
     ui.target=onMap(target) ? target : null
     dirty=true
   }
-  setHover(pointer&&!gestures.dragging&&!ui.aiming ? view.pick(...pointer):null)
+  const inspect=pointer && !gestures.dragging && !ui.aiming && !tutorialDestination(...pointer)
+  setHover(inspect?view.pick(...pointer):null)
 }
 
 function controls() {
@@ -713,7 +725,9 @@ function frame(now) {
     view.pace(delta)
     elapsed+=Math.max(0,delta)*(battle.state==='active'?ui.speed:1)
     const advanced=elapsed>=step
+    const moving=battle.hero?.speed
     while(elapsed>=step) { battle.tick();elapsed-=step }
+    if(moving && !battle.hero.speed && battle.hero.kind==='idris' && ui.idrisTutorial && !battle.wave) statsDirty=true
     if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
     if(battle.time>=nextAudio){
       const n=battle.enemies.filter(e=>units[e.kind].horse).length

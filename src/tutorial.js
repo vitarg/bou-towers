@@ -1,3 +1,4 @@
+import { dist, onMap } from './battle.js'
 import { heroes, towers } from './campaign.js'
 import { t } from './language.js'
 
@@ -25,23 +26,25 @@ function buildingLesson(wave) {
   }
 }
 
-export function trackHeroAction(practice, event, data) {
+export function trackHeroAction(battle, practice, event, data) {
   if (event === 'skill') {
     practice[data] = true
     return true
   }
-  // Cavalry is the last chance to try Dash if the hero has not fired yet.
-  if (!practice.engaged && (event === 'assist' || (event === 'spawn' && data.kind === 'cavalry'))) {
-    practice.engaged = true
-    return true
+  if (battle.hero.kind === 'idris') {
+    // Chime needs a firing tower within reach. A flag can help any attack.
+    if (battle.wave === 0) return event === 'fire' && data.tower.shots === 1
+    if (event !== 'fire' && event !== 'assist') return false
+  } else {
+    // Cavalry is the last chance to try Dash if the hero has not fired yet.
+    if (event !== 'assist' && !(event === 'spawn' && data.kind === 'cavalry')) return false
   }
-  return false
+  if (practice.engaged) return false
+  practice.engaged = true
+  return true
 }
 
-function heroLesson({ hero, map, pads, wave, state }, ui) {
-  const { practice, compact } = ui
-  if (!ui.heroTutorial || !practice || wave > 1 || ui.selected || ui.kind) return null
-  const key = name => compact ? '' : ' · ' + name
+function zelimkhanLesson({ hero, map, pads, wave, state }, { practice, aiming }, key) {
   const [dash, trail] = heroes.zelimkhan.skills
   const ridge = map.paths[0][5]
   if (state === 'ready') {
@@ -63,7 +66,7 @@ function heroLesson({ hero, map, pads, wave, state }, ui) {
     return null
   }
   if (state !== 'active') return null
-  if (ui.aiming) {
+  if (aiming) {
     if (practice[trail.icon]) return null
     const ford = map.paths[1][2]
     const { x, z } = hero.goal
@@ -83,12 +86,85 @@ function heroLesson({ hero, map, pads, wave, state }, ui) {
   return null
 }
 
+// The six open bends cover all ten sites. Prefer a spot that helps several towers.
+function supportPoint([pass, shortcut], built) {
+  const posts = [pass[9], pass[4], pass[13], shortcut[3], shortcut[5], shortcut[7]]
+  let best, count = 0
+  for (const point of posts) {
+    const post = { x: point[0], z: point[1] }
+    const nearby = built.filter(p => dist(post, p) <= heroes.idris.skills[0].range).length
+    if (nearby > count) {
+      count = nearby
+      best = point
+    }
+  }
+  return best
+}
+
+function idrisLesson({ hero, map, pads, enemies, wave, state }, { practice, aiming }, key) {
+  const ready = state === 'ready' && wave === 0
+  if (hero.kind !== 'idris') {
+    if (!ready || practice.chosen) return null
+    return {
+      button: 'heroes', icon: 'crest', title: t('Выбор героя', 'Choose a hero'),
+      text: t('До первой волны можно сменить героя. Нажмите на портрет и выберите Идриса.', 'You can switch heroes before the first wave. Tap the portrait and choose Idris.'),
+    }
+  }
+  const [chime, flag] = heroes.idris.skills
+  if (!ready && state !== 'active') return null
+  if (aiming) {
+    if (practice[flag.icon]) return null
+    return {
+      enemy: enemies.find(onMap),
+      guide: t('Поставьте флажок на пути отряда под огнём башен.', 'Place the flag in the path of troops under tower fire.'),
+    }
+  }
+  if (wave === 1) {
+    if (!practice.engaged || practice[flag.icon] || hero.cooldowns[1]) return null
+    return {
+      button: 'aim', icon: flag.icon, title: flag.name + key('E'),
+      text: t('Нажмите и укажите цель или перетащите флажок. Враги рядом получают на 20% больше урона в течение 5 секунд.', 'Tap and aim or drag the flag. Nearby enemies take 20% more damage for 5 seconds.'),
+    }
+  }
+  if (practice[chime.icon] || hero.cooldowns[0]) return null
+  const built = pads.filter(p => p.tower)
+  if (!built.length) return {
+    pad: pads[1], icon: 'tower', title: t('Башня у Перевала', 'Guard the Pass'),
+    text: t('Поставьте пушку на светлый круг. Идрис поможет ей стрелять чаще.', 'Build a cannon on the highlighted circle. Idris can help it fire faster.'),
+  }
+  if ((ready && !practice.moved) || !built.some(p => dist(hero.goal, p) <= chime.range)) return {
+    point: supportPoint(map.paths, built), support: true,
+    title: t('Подведите Идриса', 'Move Idris closer'),
+    text: t('Нажмите на ромб у башни. Идрис сам стреляет по врагам.', 'Tap the diamond by the tower. Idris fires on his own.'),
+  }
+  if (ready && !practice.found) return {
+    button: 'findHero', icon: 'locate', support: true,
+    title: t('Найти Идриса', 'Find Idris') + key('G'),
+    text: t('Нажмите на прицел. В круге видны башни, которым поможет Идрис.', 'Tap the crosshair. The circle shows which towers Idris can help.'),
+  }
+  if (ready && built.length === 1) return {
+    icon: 'tower', title: t('Усильте оборону', 'Cover both roads'), support: true,
+    text: t('Прикройте обе дороги. «Перезвон» ускорит огонь всех башен в круге.', 'Build more towers. Idris can speed up every tower in the circle at once.'),
+  }
+  if (!ready && built.some(p => p.tower.shots && dist(hero, p) <= chime.range)) return {
+    button: 'skill', icon: chime.icon, title: chime.name + key('Q'), support: true,
+    text: t('Нажмите на колокол. Башни в круге 6 секунд стреляют на 50% чаще.', 'Tap the bell. Towers in the circle fire 50% faster for 6 seconds.'),
+  }
+  return null
+}
+
 export function tutorialStep(battle, ui) {
   const { index, state, wave, pads, gold, paused } = battle
   const { selected, kind } = ui
   if (paused || ui.home || ui.modal) return null
-  if (index === 1) return heroLesson(battle, ui)
-  if (!ui.tutorial || index !== 0 || state !== 'ready' || wave >= 4) return null
+  if (index > 0) {
+    if (!ui.practice || wave > 1 || selected || kind) return null
+    const key = name => ui.compact ? '' : ' · ' + name
+    if (index === 1 && ui.heroTutorial) return zelimkhanLesson(battle, ui, key)
+    if (index === 2 && ui.idrisTutorial) return idrisLesson(battle, ui, key)
+    return null
+  }
+  if (!ui.tutorial || state !== 'ready' || wave >= 4) return null
 
   // Selling, restoring or building early needs no separate progress counter.
   if (wave === 3) {

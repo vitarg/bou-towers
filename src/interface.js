@@ -173,7 +173,8 @@ function write(id,html) {
   }
 }
 
-export function placeTutorial(view,{pad,point,button,guide}) {
+export function placeTutorial(view,{pad,point,button,guide,support}) {
+  if(guide && !point)return
   const card=$('tutorial')
   const left=view.mapLeft
   const landscape=view.compact && !view.vertical
@@ -202,6 +203,16 @@ export function placeTutorial(view,{pad,point,button,guide}) {
     $('fit').classList.toggle('suggested',outside)
     if(outside || guide)return
     if(!$('toast').hidden)top=Math.max(top,$('toast').getBoundingClientRect().bottom+6)
+    // Keep Idris, his destination and the supporting tower visible together.
+    if((point && support) || (landscape && pad && view.b.hero)){
+      card.dataset.side=''
+      card.style.maxWidth=landscape?Math.floor($('party').getBoundingClientRect().left-left-16)+'px':''
+      const u=view.vertical?(left+right-card.offsetWidth)/2:left
+      const below=view.h-card.offsetHeight-10
+      const v=(view.vertical || y>below-20) && y>top+card.offsetHeight+20 ? top+4 : below
+      card.style.transform=`translate3d(${Math.round(u)}px,${Math.round(v)}px,0)`
+      return
+    }
     if(point && !view.vertical && x-left>=200)side='left'
     else side=landscape?(x<view.w/2?'left':'right'):(y>view.h/2?'below':'above')
   } else if(ring) {
@@ -244,8 +255,16 @@ export function placeTutorial(view,{pad,point,button,guide}) {
   if(landscape && u+w>view.mapRight-92){
     top=Math.max($('graphics').getBoundingClientRect().bottom,$('panorama').getBoundingClientRect().bottom)+6
   }
-  const v=clamp(side==='above'?y-ry-18-h:side==='below'?y+ry+18:y-h/2,top,bottom-h)
-  card.dataset.side=ring || (landscape && button==='upgrade') || (party && (!button || !view.vertical))?'':side
+  let v=clamp(side==='above'?y-ry-18-h:side==='below'?y+ry+18:y-h/2,top,bottom-h)
+  let arrow=!ring && !(landscape && button==='upgrade') && !(party && (!button || !view.vertical))
+  if(view.vertical && support){
+    const goal=view.b.hero.goal
+    if(!button || view.screen(goal.x,0,goal.z)[1]>v-16){
+      v=top+4
+      arrow=false
+    }
+  }
+  card.dataset.side=arrow?side:''
   card.style.setProperty('--tip',clamp(horizontal?y-v:x-u,18,(horizontal?h:w)-18)+'px')
   card.style.transform=`translate3d(${Math.round(u)}px,${Math.round(v)}px,0)`
 }
@@ -379,6 +398,7 @@ export function stats(b,s){
   $('hud').querySelector('.suggested')?.classList.remove('suggested')
   $('tutorial').hidden=!s.lesson?.title
   $('tutorialPoint').hidden=!s.lesson?.point
+  if(s.lesson?.point)$('tutorialPoint').style.setProperty('--mark',heroes[b.hero.kind].color)
   if(s.lesson?.title){
     const {button,title,text,icon='flag'}=s.lesson
     if(s.selected && !$('toast').classList.contains('danger'))$('toast').hidden=true
@@ -404,7 +424,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <h2>${choose?t('Выбор героя','Choose a hero'):t('Умения','Skills')}</h2>
       <div class="roster">${roster.map(kind=>{
         const def=heroes[kind], selected=kind===b.hero.kind
-        const label=selected ? i('check')+t('В отряде','In your party') : choose ? t('Выбрать','Choose') : t('До первой волны','Before wave one')
+        const pick=kind==='idris' && s.idrisTutorial?t('Выбрать Идриса','Choose Idris'):t('Выбрать','Choose')
+        const label=selected ? i('check')+t('В отряде','In your party') : choose ? pick : t('До первой волны','Before wave one')
         return `<article data-character="${kind}" class="${selected?'current':''}">
           <div class="bust" aria-hidden="true"></div>
           <h3>${def.name}</h3>
@@ -466,7 +487,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
   if(s.modal==='help'){
     content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+
       action('tutorial',s.tutorial?t('Отключить обучение в первой главе','Disable Chapter I tutorial'):t('Включить обучение в первой главе','Enable Chapter I tutorial'),'minor')+
-      (done? action('heroTutorial',s.heroTutorial?t('Отключить обучение с Зелимханом','Disable Zelimkhan tutorial'):t('Включить обучение с Зелимханом','Enable Zelimkhan tutorial'),'minor'):'')+`
+      (done? action('heroTutorial',s.heroTutorial?t('Отключить обучение с Зелимханом','Disable Zelimkhan tutorial'):t('Включить обучение с Зелимханом','Enable Zelimkhan tutorial'),'minor'):'')+
+      (done>=2? action('idrisTutorial',s.idrisTutorial?t('Отключить обучение с Идрисом','Disable Idris tutorial'):t('Включить обучение с Идрисом','Enable Idris tutorial'),'minor'):'')+`
       <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
       <p>${t('Нажмите на пустой каменный круг. В кольце сверху — стрелки, слева — лучники, справа — пушка. Нажмите на сектор, чтобы построить башню. Чтобы закрыть кольцо, нажмите мимо него.', 'Select an empty stone circle. The ring shows riflemen at the top, archers on the left and a cannon on the right. Select a sector to build or tap outside to cancel.')}</p>
       <p>${t('Наведите мышь на сектор или задержите на нём палец, чтобы увидеть дальность без покупки. Полоски покажут, где стреляют сразу две башни. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Hover over a sector or press and hold it to see the range without buying. Stripes show where two towers can fire. Select a built tower to upgrade or sell it.')}</p>

@@ -34,10 +34,10 @@
 }
 #tutorialPoint::after {
   content:"";width:10px;height:10px;transform:rotate(45deg);
-  background:#83f6c1;box-shadow:0 0 0 2px #102e20;
+  background:var(--mark);box-shadow:0 0 0 2px #102e20;
 }
-:is(#fit,#start,#upgrade,#findHero,#skill,#aim).suggested {outline:2px solid #fff4ad;outline-offset:2px}
-#party .ability.suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
+:is(#fit,#start,#upgrade,#findHero,#heroes,#skill,#aim).suggested {outline:2px solid #fff4ad;outline-offset:2px}
+#party :is(.ability,#heroes).suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
 #guide.teaching {padding-left:12px}
 #guide.teaching span {display:block;max-width:24ch}
 #build .suggested path:first-child {fill:#ffbf3529}
