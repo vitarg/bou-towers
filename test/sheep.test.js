@@ -45,6 +45,27 @@ test('Овцы пасутся до выстрела, замирают на па�
   assert.deepEqual(frame(),start)
 })
 
+test('Овцы переступают при развороте, а опорные копыта не скользят при разгоне и остановке',()=>{
+  for(const painted of [true,false]){
+    const {root,update}=createFlock({markerY:()=>0},painted)
+    const shins=root.getObjectByName('sheep-shin')
+    let prev=points(shins,-1)
+    const lifted=new Set()
+    for(let n=1;n<=260;n++){
+      update(n/60,0)
+      const hooves=points(shins,-1)
+      for(const [i,p] of hooves.entries()){
+        if(n<36&&p.y>.01)lifted.add(i)
+        if(p.y<1e-6&&prev[i].y<1e-6)assert.ok(distance(p,prev[i])<1e-4)
+      }
+      prev=hooves
+    }
+    // The sheep facing away from the trees has to turn almost halfway round.
+    const firstLeg=4*(painted?2:4)
+    for(let i=firstLeg;i<firstLeg+4;i++)assert.ok(lifted.has(i))
+  }
+})
+
 test('На обоих склонах стадо сближается, поднимается в обход деревьев и остаётся за холмом',t=>{
   const ctx={
     createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),

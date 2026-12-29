@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { model } from '../models.js'
+import { towers } from '../campaign.js'
 import { craft, finish } from '../argun/craft.js'
 import { createTower, createWatchtower } from '../towers.js'
 import { paint } from '../argun/surfaces.js'
@@ -139,14 +140,27 @@ function keep(parent,lights,painted) {
 function watch(parent,material,lights,site,painted) {
   const tower=createTower('rifle',false,Math.abs(site.z))
   tower.setPainted(painted)
+  tower.muzzle.name='aul-muzzle'
+  const shot=tower.muzzle.userData
+  shot.shotPoint=new T.Vector3()
   parent.add(tower.root)
   parent.scale.setScalar(.63)
   const parts=[]
   lantern(parts,lights,.9,3.68,.9)
   batch(parent,material,parts)
-  return (site,{time})=>{
-    const age=time-(site.lastAttack ?? -Infinity)
-    tower.animate(time,site.yaw ?? -Math.PI/2,Math.max(0,1-age/.45),0,null,-.34,Infinity,Math.max(0,1.4-age))
+  let fired=-Infinity
+  return ({lastAttack=-Infinity,yaw=-Math.PI/2},{time})=>{
+    // A render can span several battle ticks. Capture the barrel before
+    // recoil, even when the tower was destroyed on the firing tick.
+    if(lastAttack!==-Infinity && (lastAttack!==fired || shot.aim)) {
+      tower.animate(lastAttack,yaw,1,0,shot.aim)
+      tower.muzzle.getWorldPosition(shot.shotPoint)
+      shot.aim=null
+    }
+    fired=lastAttack
+    const age=time-lastAttack
+    const cooldown=towers.rifle.levels[0].delay*Math.max(0,1-age/1.4)
+    tower.animate(time,yaw,Math.max(0,1-age/.45),0,null,0,Infinity,cooldown)
   }
 }
 
@@ -176,11 +190,13 @@ function gate(parent,lot,material,lights) {
   }
   batch(lot,material,frame)
   batch(parent,material,posts)
-  return ({x,z},{hero,guards})=>{
-    const distance=p=>p.hp ? Math.hypot(p.x-x,p.z-z)+(p.speed?0:.48) : Infinity
+  return ({x,z},{hero,guards},light,dt)=>{
+    const distance=p=>p.hp ? Math.hypot(p.x-x,p.z-z) : Infinity
     let nearest=distance(hero)
     for(const guard of guards) nearest=Math.min(nearest,distance(guard))
-    const turn=(1-T.MathUtils.smoothstep(nearest,.48,1.26))*Math.PI/2
+    // Start swinging early enough to clear the horse at a gallop.
+    const target=(1-T.MathUtils.smoothstep(nearest,1.08,2.2))*Math.PI/2
+    const turn=T.MathUtils.damp(leaves[0].rotation.y,target,16,dt)
     leaves[0].rotation.y=turn
     leaves[1].rotation.y=-turn
   }
@@ -188,8 +204,8 @@ function gate(parent,lot,material,lights) {
 
 // The campaign shares its materials between towers. Give each building an
 // independent opacity without losing the paint shaders when cloning them.
-function privateMaterials(parent,material) {
-  const copies=new Map([[material,material]])
+function privateMaterials(parent) {
+  const copies=new Map()
   function local(source) {
     if(!copies.has(source)) {
       const copy=source.clone()
@@ -232,32 +248,63 @@ function building(root,site) {
       wheel.position.set(-.16,.44,1.13)
     }
   }
-  debris(ruin,material,kind==='gate')
-  const materials=privateMaterials(parent,material)
+  const settle=debris(ruin,material,kind==='gate')
+  const materials=privateMaterials(solid)
   const glow=batch(solid,new T.MeshBasicMaterial({
     vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,
   }),lights)
+  // Reveal the courses without stretching the masonry or moving its footing.
+  // The wheel, foundation and loose stones stay outside this cut.
+  const level=new T.Plane(new T.Vector3(0,-1,0))
+  for(const m of [...materials,glow.material]) {
+    m.clippingPlanes=[level]
+    m.clipShadows=true
+  }
+  materials.push(material)
   const smoke=roofSmoke(parent,[new T.Vector3(0,0,0)])
   const {seconds,ages}=smoke.material.uniforms
-  let lastTime=0,damagedAt,obscured=false
+  let lastSite,lastTime,stage,previous,changedAt,damagedAt,spin=0,opacity=1
   return (site,battle,light,selected)=>{
     const {hero,time}=battle
-    lot.visible=!site.built
-    solid.visible=site.hp>0
-    ruin.visible=site.built && !solid.visible
-    material.emissive.setHex(site===selected && lot.visible ? 0x865322 : 0)
-    if(solid.visible) update(site,battle,light)
-    if(wheel) {
-      if(solid.visible) wheel.rotation.z+=.98*Math.max(0,time-lastTime)
-      if(!site.built) wheel.rotation.z=0
-      wheel.rotation.x=ruin.visible ? -.55 : 0
-      wheel.position.y=ruin.visible ? .24 : .44
-      lastTime=time
+    const reset=site!==lastSite || time<lastTime
+    const dt=reset ? 0 : time-lastTime
+    const intact=site.hp>0
+    const next=intact ? solid : site.built ? ruin : lot
+    if(next!==stage || reset) {
+      previous=stage
+      stage=next
+      changedAt=reset ? -Infinity : time
     }
+    lastSite=site
+    lastTime=time
+    // The defeat screen freezes the very frame the keep falls.
+    const age=battle.phase==='lost' ? Infinity : time-changedAt
+    const progress=intact ? T.MathUtils.smoothstep(age,0,.62) : 1-Math.min(1,age/.44)**2
+    level.constant=parent.position.y+(roof[kind]+.4)*progress
+    const replacing=intact && age<.26 ? previous : null
+    lot.visible=stage===lot || replacing===lot
+    solid.visible=site.built && progress>0
+    ruin.visible=(stage===ruin && age>.08) || replacing===ruin
+    if(ruin.visible) settle(intact ? Infinity : age,roof[kind])
+    material.emissive.setHex(site===selected && !site.built ? 0x865322 : 0)
+    if(intact || (kind==='tower' && changedAt===time)) update(site,battle,light,reset || age===0 ? Infinity : dt)
+    if(wheel) {
+      if(reset) wheel.rotation.z=spin=0
+      const target=intact ? .98 : 0, drag=intact ? 4 : 7
+      const step=Math.min(dt,age)
+      const speed=T.MathUtils.damp(spin,target,drag,step)
+      // Integrate the easing curve so a slow frame covers the same arc.
+      wheel.rotation.z+=target*step+(spin-speed)/drag
+      spin=speed
+      const tilt=stage===ruin || (intact && previous===ruin) ? 1-progress : 0
+      wheel.rotation.x=-.55*tilt
+      wheel.position.y=.44-.2*tilt
+    }
+    if(reset) damagedAt=undefined
     smoke.visible=site.built && site.hp<site.maxHp
     if(smoke.visible) {
       damagedAt ??= time
-      smoke.position.y=ruin.visible ? .23 : roof[kind]*.72
+      smoke.position.y=T.MathUtils.lerp(.23,roof[kind]*.72,progress)
       seconds.value=time
       ages.value.x=time-damagedAt
     } else damagedAt=undefined
@@ -266,16 +313,20 @@ function building(root,site) {
     // including the rise of the ground. Only fade the obstructing building.
     const dz=z-hero.z
     const hidden=solid.visible && Math.abs(x-hero.x)<r+.22 && dz>0 && dz<roof[kind]+r-.52
-    if(hidden!==obscured) {
-      obscured=hidden
+    const target=hidden ? .19 : 1
+    if(opacity!==target) {
+      opacity=reset ? target : T.MathUtils.damp(opacity,target,22,dt)
+      if(Math.abs(opacity-target)<.005) opacity=target
       for(const m of materials) {
-        m.transparent=hidden
-        m.opacity=hidden ? .19 : 1
-        m.needsUpdate=true
+        if(m.transparent!==(opacity<1)) {
+          m.transparent=opacity<1
+          m.needsUpdate=true
+        }
+        m.opacity=opacity
       }
     }
-    glow.visible=!hidden && light<1
-    glow.material.opacity=1-light
+    glow.visible=opacity>.19 && light<1
+    glow.material.opacity=(1-light)*(opacity-.19)/.81
   }
 }
 
@@ -305,17 +356,34 @@ function foundation(parent,lot,material,site) {
 }
 
 function debris(parent,material,gate) {
-  const parts=[]
+  const parts=[],loose=[]
+  const ground=gate ? 0 : .11
   for(const s of [-1,1]) {
     const y=gate ? -.115*s : .115
-    parts.push(piece('wall',stone,s*.67,y,0,gate ? .48 : 1.24,.69,1,Math.PI/2),
-      beam(0x603620,s*.46,y+.21,s*.17,.98,.14,.13,s*.38))
+    parts.push(piece('wall',stone,s*.67,y,0,gate ? .48 : 1.24,.69,1,Math.PI/2))
+    const stones=[beam(0x603620,s*.46,ground+.25,s*.17,.98,.14,.13,s*.38)]
     if(!gate) parts.push(piece('wall',stone,0,y,s*.64,1.22,s===1 ? .35 : 1.09,1))
     for(let i=0;i<7;i++) {
       const z=Math.cos(i*3.6+s)
-      parts.push(piece('block',stone,s*(.42+.32*Math.sin(i*2)),y+.084,z*.48,.28,.19,.24,i)
-        .rotateZ(s*.21))
+      stones.push(piece('block',stone,0,0,0,.28,.19,.24,i)
+        .rotateZ(s*.21).translate(s*(.42+.32*Math.sin(i*2)),ground+.125,z*.48))
     }
+    const pile=batch(parent,material,stones)
+    if(gate) {
+      // Unlike the level foundations, the road follows the slope.
+      const yaw=parent.parent.rotation.y
+      pile.geometry.rotateY(yaw).rotateX(Math.atan(height(0,0)-height(0,1))).rotateY(-yaw)
+    }
+    loose.push(pile)
   }
   batch(parent,material,parts)
+  return (age,h)=>{
+    for(let i=0;i<2;i++) {
+      const t=T.MathUtils.clamp((age-.08-i*.06)/.43,0,1)
+      const side=i ? 1 : -1
+      const piece=loose[i]
+      piece.position.set(side*(t-1)*.34,h*.72*(1-t*t),0)
+      piece.rotation.z=side*.51*(1-t)
+    }
+  }
 }

@@ -108,10 +108,10 @@ export function swifts(scene){
         float id=flight.z;
         float a=(seconds*.141+flight.x*.061+id*.002+.37);
         vec3 p=vec3(2.+sin(a)*17.,10.32+flight.y+sin(2.4*a+id*.58)*.54,-25.+8.*cos(a)+flight.y*1.11);
-        vec3 dir=normalize(vec3(17.*cos(a),0.,-8.*sin(a)));
+        vec3 tangent=vec3(17.*cos(a),1.296*cos(2.4*a+id*.58),-8.*sin(a));
+        vec2 acceleration=vec2(-17.*sin(a),-8.*cos(a))*.141*.141;
         float size=flight.w;
         float power=smoothstep(-.37,.33,sin(1.84*seconds+id*.34));
-        float bank=sin(a)*.37;
         if(id>=${layout.length}.){
           float t=approach-flight.x;
           if(t<=0.||t>=7.){
@@ -119,13 +119,18 @@ export function swifts(scene){
             return;
           }
           p=upstream(t,flight.y);
-          dir=normalize(upstream(t+.025,flight.y)-p);
-          bank=.59*sin(1.36*t+id*.31);
+          const float dt=.12;
+          vec3 before=upstream(t-dt,flight.y),after=upstream(t+dt,flight.y);
+          tangent=after-before;
+          acceleration=(after.xz+before.xz-2.*p.xz)/(dt*dt);
           power=mix(1.,power,smoothstep(.71,2.1,t));
           size*=1.-smoothstep(4.5,7.,t);
         }
+        // The inside wing drops as the path bends, then levels out on exit.
+        vec3 dir=normalize(tangent);
         vec3 side=normalize(vec3(-dir.z,0.,dir.x));
-        float beat=seconds*14.3+id*1.94;
+        float bank=atan(-dot(side.xz,acceleration)*.33);
+        float beat=seconds*(21.+1.9*sin(id*2.7))+id*1.94;
         float wing=.18+.86*power*sin(beat);
         float tip=-.06+1.01*power*sin(beat-.69);
         float span=abs(position.z);

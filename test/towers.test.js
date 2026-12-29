@@ -4,6 +4,7 @@ import './load-towers.js'
 import { Box3, Raycaster, Vector3 } from 'three'
 import { towers } from '../src/campaign.js'
 import { createTower } from '../src/towers.js'
+import { arrowLength } from '../src/arrow.js'
 
 test('Оба высоких орудия поворачиваются вокруг оси, выстрел начинается на срезе ствола', () => {
   for (const upgraded of [false, true]) {
@@ -28,7 +29,48 @@ test('Оба высоких орудия поворачиваются вокру
   }
 })
 
+test('Колёса прокатываются вместе с лафетом при подъёме, отдаче и возврате', () => {
+  for (const upgraded of [false, true]) {
+    const tower = createTower('cannon', upgraded)
+    const wheels = tower.root.getObjectByName('wheels')
+    tower.startConstruction(0)
+    for (const [time, kick] of [[.5, 0], [1, 1], [1.12, .74], [1.3, .33], [1.45, 0]]) {
+      tower.animate(time, .9, kick, time >= 1 ? 1 : 0)
+      const shift = wheels.parent.position.z
+      assert.ok(Math.abs(wheels.rotation.x * wheels.position.y - shift) < 1e-8)
+      if (time === 1.12 || time === .5 && !upgraded) assert.ok(shift < -.15)
+      if (time === 1 || time === 1.45) assert.equal(Math.abs(shift), 0)
+    }
+  }
+})
+
+test('Лучник достаёт следующую стрелу за хвостовик и кладёт его на тетиву', () => {
+  const tower = createTower('archer')
+  const shaft = tower.root.getObjectByName('arrow')
+  const hand = tower.root.getObjectByName('archer-draw')
+  for (const age of [0, .1, .12, .15, .19, .23, .315, .45]) {
+    tower.animate(1 + age, .7, 1 - age / .45, 1, null, .35)
+    assert.equal(shaft.visible, age >= .12)
+    if (!shaft.visible) continue
+    const nock = shaft.localToWorld(new Vector3(0, 0, -arrowLength))
+    const grip = hand.localToWorld(new Vector3(0, .224, 0))
+    assert.ok(nock.distanceTo(grip) < .022)
+  }
+})
+
 for (const kind of ['archer','rifle','cannon']) {
+  test(`${kind} · Наклон защитника над люком не зависит от числа кадров`, () => {
+    const tower = createTower(kind)
+    const { soldier } = tower.crew[0]
+    tower.startConstruction(0)
+    for (let frame = 0; frame < 5; frame++) {
+      tower.animate(.66, 0, 0)
+      assert.equal(soldier.rotation.z, .14)
+    }
+    tower.animate(.9, 0, 0)
+    assert.equal(soldier.rotation.z, 0)
+  })
+
   test(`${kind} · Кладка растёт по времени боя, затем открывается знамя. Соседняя башня не меняется`, () => {
     const tower = createTower(kind)
     const [body, flag] = tower.root.children

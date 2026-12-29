@@ -130,7 +130,8 @@ function tendPots({root, animate}, door) {
     const heading = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
     root.rotation.y = THREE.MathUtils.lerp(heading,(turn-1)*Math.PI/2,smoothstep(leg,1.88,2.1))
     const walking = 1-smoothstep(leg,1.9,2.1)
-    animate(progress*Math.PI*8,walking,tangent.y*(hiding ? -1 : 1),.48+.27*pour+.62*walking,.95*pour,true)
+    const steps = (hiding ? 1-progress : progress)*8
+    animate(steps*Math.PI,walking,tangent.y*(hiding ? -1 : 1),.48+.27*pour+.62*walking,.95*pour,true)
     return true
   }
 }

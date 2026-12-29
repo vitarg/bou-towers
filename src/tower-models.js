@@ -61,15 +61,17 @@ export function towerModel(kind, upgraded, preview) {
 
   let cannon
   if (kind === 'cannon') {
-    const gun = mesh('carriage'), tube = mesh('barrel')
+    const gun = mesh('carriage'), tube = mesh('barrel'), wheels = mesh('wheels')
     const muzzle = new T.Object3D()
     muzzle.position.z = design.length
     tube.position.y = design.axle
     tube.add(muzzle)
-    gun.add(tube)
+    // The pair of wheels shares an axle slightly ahead of the trunnions.
+    wheels.position.set(0, design.wheelRadius, .043)
+    gun.add(tube, wheels)
     const shot = mesh('shot')
     platform.add(gun, shot)
-    cannon = { gun, tube, muzzle, shot }
+    cannon = { gun, tube, wheels, muzzle, shot }
   }
 
   function setPainted(enabled) {

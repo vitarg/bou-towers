@@ -110,7 +110,8 @@ test('При наклоне пушкаря голова и папаха оста
   for (const upgraded of [false, true]) {
     const tower = createTower('cannon', upgraded)
     const carriage = tower.root.getObjectByName('carriage')
-    carriage.geometry.computeBoundingBox()
+    const wheels = tower.root.getObjectByName('wheels')
+    wheels.geometry.computeBoundingBox()
     for (const [i, {root}] of tower.crew.entries()) {
       const head = root.getObjectByName('cannon-head')
       const points = head.geometry.attributes.position
@@ -121,10 +122,10 @@ test('При наклоне пушкаря голова и папаха оста
         tower.root.updateMatrixWorld()
         for (let j = 0; j < points.count; j++) {
           vertex.fromBufferAttribute(points, j).applyMatrix4(head.matrixWorld)
-          if (side * vertex.x > carriage.geometry.boundingBox.max.x) continue
+          if (side * vertex.x > wheels.geometry.boundingBox.max.x) continue
           ray.ray.origin.set(side, vertex.y, vertex.z)
           ray.far = 1 - side * vertex.x
-          assert.equal(ray.intersectObject(carriage, false).length, 0)
+          assert.equal(ray.intersectObjects([carriage, wheels], false).length, 0)
         }
       }
     }
@@ -158,7 +159,7 @@ test('Ядра проходят между колёсами, ящиком и к�
             assert.ok(nearest.distanceTo(rotated) > .131, 'rim')
           }
         }
-        for (const mesh of [rack, carriage]) {
+        for (const mesh of [rack, carriage, tower.root.getObjectByName('wheels')]) {
           const point = mesh.worldToLocal(center.clone())
           const {attributes, index} = mesh.geometry
           for (let j = 0; j < index.count; j += 3) {

@@ -1,3 +1,4 @@
+import {MathUtils} from 'three';
 import {model} from './models.js';
 import {part, group, stride, tau, unitMaterials} from './units/rig.js';
 import {cavalry} from './units/mounted.js';
@@ -22,25 +23,44 @@ function infantry(parent, kind) {
     const foot = part(calf,'infantry-foot',[0,-.173,0]);
     return {s, thigh, calf, foot};
   });
-  return (phase, movement, hit, death, advance, contact) => {
-    const wave = Math.sin(phase);
-    const y = .39 - .048*wave*wave*movement - .12*death;
-    body.position.y = y;
-    body.rotation.set(.115*movement - hit*.28, wave*.12, wave*.042 + death*.35);
-    cap.rotation.y = Math.sin(phase*.5)*.11;
+  return (phase, movement, hit, kneel, advance, contact, strideDistance, floor, idle) => {
+    const wave = Math.sin(phase)*movement;
+    const sway = Math.cos(phase)*movement;
+    const breath = Math.sin(idle)*(1-movement)*(1-kneel);
+    const distance = strideDistance/parent.scale.z;
+    let y = .384 - .046*wave*wave + .005*breath - .024*hit - .177*kneel;
+    body.rotation.set(.105*movement + .021*breath - hit*.29 + .62*kneel,
+      wave*.13 - .058*kneel, sway*.045 + hit*.093);
+    cap.rotation.set(-.065*movement + .034*wave*sway - .12*hit + .26*kneel,
+      -.102*wave + .07*Math.sin(idle*.47)*(1-kneel), -.026*sway);
     if (shield) {
-      shield.rotation.set(-.46-.042*wave+.15*hit,-.87+.09*wave,-.14*wave);
-      shield.position.z = .216-.052*hit;
-    } else arm.rotation.x = wave*.68*movement + death*1.4;
-    for (const {s, thigh, calf, foot} of legs) {
+      arm.rotation.x = .18*hit - .08*wave;
+      shield.rotation.set(-.46-.042*wave+.15*hit+.46*kneel,-.87+.09*wave-.64*kneel,-.14*wave);
+      shield.position.set(-.268+.064*kneel,.181,.216-.027*hit);
+    } else arm.rotation.x = -.68*wave + .21*hit - .8*kneel;
+    for (const leg of legs) {
+      const {s,thigh} = leg;
+      const t = (phase/tau + (s>0 ? .75 : .25)) % 1;
+      // The planted boot travels back one half-stride at road speed.
+      // Its return arc has the same velocity at toe-off and at landing.
+      const swing = Math.max(0,2*t-1);
+      const curl = Math.sin(Math.PI*swing)**2;
+      const z = distance*(.25-t+swing*swing*(3-2*swing)) - .084*kneel;
+      const x = thigh.position.x*parent.scale.x;
+      const ground = floor ? floor(z*parent.scale.z,x)/parent.scale.y : 0;
+      leg.z = z;
+      leg.ankle = .032 + ground + .089*curl*movement + .052*kneel;
+      leg.pitch = .52*curl*Math.cos(Math.PI*swing)*movement + .54*kneel;
+      // Lower the hips on a slope instead of stretching the downhill leg.
+      y = Math.min(y,leg.ankle+Math.sqrt(.359**2-z*z));
+      const since = (t+1e-8)%1;
+      if (since < advance) contact?.(strideDistance*.25,x,since);
+    }
+    body.position.y = y;
+    for (const {thigh, calf, foot, ankle, z, pitch} of legs) {
       thigh.position.y = y;
-      const swing = Math.max(0,s*Math.cos(phase))*movement;
-      const z = s * (.138*wave + .04*wave**3) * movement;
-      stride(thigh,calf,.187,.173,y-.032-.054*swing,z,1);
-      foot.rotation.x = .27*swing - thigh.rotation.x - calf.rotation.x;
-      // The forward foot touches down as its half-cycle of lift ends.
-      const since = (phase/tau + (s>0 ? .75 : .25) + 1e-8) % 1;
-      if (since < advance && !death) contact?.(.178*movement,thigh.position.x,since);
+      stride(thigh,calf,.187,.173,y-ankle,z,1);
+      foot.rotation.x = pitch - thigh.rotation.x - calf.rotation.x;
     }
   };
 }
@@ -51,20 +71,40 @@ export function createUnit(kind, seed = 0) {
   const move = mounted ? cavalry(body, kind) : infantry(body, kind);
   const meshes = [];
   root.traverse(m => { if (m.isMesh) meshes.push(m); });
-  let phase = (seed * 2.4) % tau, lastTime, lastColor = 0;
+  const start = (seed * 2.4) % tau, strideLength = mounted ? 2.39 : .782;
+  let phase = start, lastTime, lastColor = 0, movement = 0, span = 0;
   function animate(time, speed, hit = 0, death = 0, contact, floor) {
-    const dt = lastTime === undefined ? 0 : Math.max(0,time-lastTime);
+    if (time < lastTime) {
+      phase = start;
+      movement = span = 0;
+      lastTime = undefined;
+    }
+    const dt = time-(lastTime ?? time);
+    // At a halt finish lowering the raised feet without pulling the planted
+    // ones together. At a slow pace shorten the stride, not its ground speed.
+    const walking = speed>0 && !death;
+    const pace = Math.min(1,speed/(mounted ? 1.25 : .69));
+    if (walking) {
+      const startUp = lastTime===undefined ? 1 : dt*7;
+      movement = Math.min(pace,movement+startUp);
+      span = Math.min(pace,span+startUp);
+    } else if (!death) movement = Math.max(0,movement-dt*5);
     lastTime = time;
-    const strideLength = mounted ? 2.39 : .782;
-    // Heads, tails and cloth sway over two strides. Wrapping after just
-    // one stride would snap them to the opposite side on every landing.
-    phase = (phase + dt * tau * speed / strideLength) % (2*tau);
-    const amount = Math.min(1, speed / (mounted ? 1.25 : .69)) * (1 - death);
-    const landing = move(phase, amount, hit, death, dt*speed/strideLength,
-      contact && ((along,across,t) => contact(along,across,t*strideLength/speed)),
-      strideLength/root.scale.z,floor);
-    body.rotation.z = (seed % 2 ? 1 : -1) * (death * 1.56 + hit * .087);
-    body.position.y = death * (mounted ? .239 : .142);
+    const advance = walking ? dt*speed/(strideLength*pace) : 0;
+    phase = (phase + advance*tau) % (2*tau);
+    const kneel = MathUtils.smoothstep(death,0,.62);
+    const recoil = hit*(.52+.66*Math.sin(Math.PI*hit));
+    const landing = move(phase, movement*(1-kneel), recoil, kneel, advance,
+      contact && ((along,across,t) => contact(along,across,t*strideLength*pace/speed)),
+      strideLength*span*(1-kneel)/root.scale.z,floor,time*2.7+start);
+    // The knees give way first. Roll onto the shoulder and settle after contact.
+    const roll = MathUtils.smoothstep(death,.23,.87);
+    const rebound = Math.sin(Math.PI*MathUtils.smoothstep(death,.82,1));
+    const tilt = 1.54*roll-.055*rebound;
+    body.rotation.z = (seed % 2 ? 1 : -1)*tilt;
+    const width = mounted ? .37 : kind==='guard' ? .328 : .246;
+    body.position.y = Math.max((mounted ? .2 : .14)*Math.sin(tilt),
+      width*Math.sin(tilt) - (mounted ? .23 : .084)*Math.cos(tilt)) + .019*rebound;
     const color = Math.round(hit * 6);
     if (color !== lastColor) {
       for (const mesh of meshes) mesh.material = unitMaterials[color];

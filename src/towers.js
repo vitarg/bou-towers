@@ -121,7 +121,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
   function startConstruction(start, initialShots = 0) {
     const rise = upgraded ? 0 : 0.45, close = 0.39
     deckReady = start + rise + close
-    const {root: arriving, arms} = crew.at(-1)
+    const {root: arriving, arms, soldier} = crew.at(-1)
     const uncover = clipAtHatch(arriving, root.position.y + platform.position.y)
     const hatch = mesh(model('watch-hatch'))
     hatch.position.y = 0.005
@@ -145,6 +145,10 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       hatch.visible = hatch.scale.z > 0
       arriving.visible = deck >= 0.08
       arriving.position.y = THREE.MathUtils.smoothstep(deck, 0.08, 0.28) - 1
+      // Lean through the opening, shift the weight onto the deck and stand up.
+      const climb = THREE.MathUtils.smoothstep(deck, .08, .2) - THREE.MathUtils.smoothstep(deck, .22, close)
+      soldier.rotation.x += .33 * climb
+      soldier.rotation.z += .14 * climb
       // Bring the long barrel up through the hatch before lowering it over the rail.
       if (kind === 'rifle') arms.rotation.x -= 1.18 * (1 - THREE.MathUtils.smoothstep(deck, 0.19, 0.34))
       const spread = THREE.MathUtils.smoothstep(deck, 0.05, close)
@@ -170,10 +174,11 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       banner.position.z = -setback * Math.cos(rear)
     }
     if (cannon) {
-      // The breech kicks back after the ball clears the mouth, then settles.
-      const kick = Math.min(1, (1 - recoil) * 9) * recoil * recoil
-      cannon.tube.rotation.x = -pitch - 0.052 * kick
-      cannon.gun.position.z = -0.244 * kick
+      // A sharp kick, a brief stop against the chocks and a slower return.
+      const age = 1 - recoil
+      const kick = 1 - Math.max(0, 1 - age / .21) ** 2 - THREE.MathUtils.smoothstep(age, .29, 1)
+      cannon.tube.rotation.x = -pitch - .058 * kick + .084 * age * recoil
+      cannon.gun.position.z = -.205 * kick
     }
     // Idris can shorten the reload. A frozen cooldown between waves must
     // neither stop the hands nor restart the gesture on the next wave.
@@ -206,9 +211,10 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       const check = age > 0 && !target && !kick && reload === 1 ? age % (6.35 + ((seed + i) * .79) % 1.65) : -1
       defender.animate(time, kick, target, pitch, reload, check)
     }
-    if (!construction) return false
-    construction(time, shots)
-    return true
+    const building = !!construction
+    construction?.(time, shots)
+    if (cannon) cannon.wheels.rotation.x = cannon.gun.position.z / cannon.wheels.position.y
+    return building
   }
   return { root, animate, muzzle, banner, platform, crew, startConstruction, setPainted }
 }

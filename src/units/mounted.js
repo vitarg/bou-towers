@@ -8,9 +8,9 @@ function ridingCape(rider) {
   const hem = part(fold,'commander-hem',[0,-.225,0]);
   // Sway the cloth together so the pleats stay joined across their width.
   collar.rotation.order = 'YXZ';
-  return (phase,wind) => {
+  return (phase,wind,breath) => {
     collar.rotation.x = .99 + wind*(.1+.125*Math.sin(phase)) - .78*rider.rotation.x;
-    collar.rotation.y = .076*Math.sin(phase*.5-.25);
+    collar.rotation.y = .076*wind*Math.sin(phase*.5-.25) + .043*breath;
     fold.rotation.x = .28+.26*wind*Math.sin(phase-1.1);
     hem.rotation.x = .05+.35*wind*Math.sin(phase-2.25);
   };
@@ -50,18 +50,29 @@ export function cavalry(parent, kind) {
   const sword = part(rider,'sabre-arm',[.164,.242,0],'mount-sabre-arm');
   const cape = kind === 'officer' && ridingCape(rider);
   const reins = bridle(horse,neck,rider);
-  return (phase, movement, hit, death, advance, contact, strideDistance, floor) => {
-    const nod = -Math.sin(phase), bounce = .048*nod*movement - .22*death;
+  return (phase, movement, hit, kneel, advance, contact, strideDistance, floor, idle) => {
+    const rest = 1-movement-kneel;
+    const breath = Math.sin(idle)*rest;
+    const nod = -Math.sin(phase)*movement, rise = Math.cos(phase)*movement;
+    const bounce = .048*nod + .009*breath - .038*hit - .296*kneel;
     horse.position.y = .72 + bounce;
-    horse.rotation.x = .064*Math.cos(phase)*movement;
-    neck.rotation.x = .106*nod*movement - .26*hit + .57*death;
-    tail.rotation.set(-.3+.16*nod,.24*Math.cos(phase*.5),0);
-    tuft.rotation.set(.08-.23*Math.sin(phase-1.08),.31*Math.cos(phase*.5-.83),0);
-    rider.position.y = .328 + .031*Math.cos(phase)*movement + death*.094;
-    rider.rotation.set(.16*movement-.127*nod-hit*.35+death*.74,.063*Math.cos(phase),0);
-    cap.rotation.x = .046*nod;
-    sword.rotation.x = .46 + .25*Math.sin(phase+.85) + .43*hit;
-    if (cape) cape(phase,movement);
+    horse.rotation.x = .064*rise + .24*kneel;
+    neck.rotation.set(.106*nod + .064*breath - .26*hit + .51*kneel,
+      .082*Math.sin(idle*.47)*rest,0);
+    // At rest let the tail switch independently of the frozen hoof cycle.
+    // Delay the tip so the sweep travels down the length of the hair.
+    const swish = Math.sin(idle*.86);
+    const follow = Math.sin(idle*.86-.55);
+    tail.rotation.set(-.3+.16*nod+.058*breath,
+      .24*Math.cos(phase*.5)*movement + .33*swish**3*rest,0);
+    tuft.rotation.set(.08-.23*Math.sin(phase-1.08)*movement+.083*follow*rest,
+      .31*Math.cos(phase*.5-.83)*movement + .41*follow**3*rest,0);
+    rider.position.y = .328 + .031*rise;
+    rider.rotation.set(.16*movement-.127*nod+.023*breath-hit*.35+kneel*.72,
+      .063*rise-.058*kneel, .12*hit);
+    cap.rotation.x = .046*nod-.17*hit+.21*kneel;
+    sword.rotation.x = .46 + .25*Math.sin(phase+.85)*movement + .043*breath + .43*hit + .74*kneel;
+    if (cape) cape(phase,movement,breath);
     reins();
     let landing;
     // Hind pair, fore pair, suspension. During the planted quarter of
@@ -69,13 +80,13 @@ export function cavalry(parent, kind) {
     // Ease the return at both ends and fold the legs early enough for
     // the two hooves on the same side to clear each other in midair.
     const stance = .25;
-    const distance = Math.min(2.39,strideDistance)*Math.min(1,movement*3);
+    const distance = Math.min(2.39,strideDistance);
     for (const {front,side,upper,lower,hoof} of legs) {
       const t = (phase/tau + (front ? .615 : 0) + (side < 0 ? .127 : 0)) % 1;
       const swing = Math.max(0,(t-stance)/(1-stance));
       const arc = swing*(1-swing);
       const fold = swing*swing*(3-2*swing) + 2*arc*arc*(1-2*swing);
-      const reach = distance*(stance*.5-t+fold);
+      const reach = distance*(stance*.5-t+fold) + (front ? -.14 : .12)*kneel;
       const curl = Math.sin(Math.PI*swing)**2*movement;
       const lift = .224*curl;
       const {x,z} = upper.position;
@@ -83,11 +94,11 @@ export function cavalry(parent, kind) {
       // The shoulder and hip slide within the torso. Keep the two links
       // within reach and the sole flat all the way through push-off.
       const high = sole+lift+Math.sqrt(.65*.65-reach*reach);
-      upper.position.y = Math.min(high,.661+bounce);
+      upper.position.y = Math.min(high,.661+bounce-z*horse.rotation.x);
       stride(upper,lower,.332,.321,upper.position.y-sole-lift,reach,front ? 1 : -1);
       hoof.rotation.x = .68*curl*Math.cos(Math.PI*swing) - upper.rotation.x - lower.rotation.x;
       // A slow frame can span several contacts. Keep each timestamp.
-      if ((t+1e-8)%1 < advance && !death) {
+      if ((t+1e-8)%1 < advance) {
         landing = z+distance*stance*.5;
         contact?.(landing,x,(t+1e-8)%1);
       }

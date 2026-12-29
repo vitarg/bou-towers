@@ -34,11 +34,16 @@ export function createEagle(fieldCamera){
     // Two strokes to gain height, then a long glide. The wrist follows
     // the shoulder a little later on both the downstroke and the recovery.
     const beat=(time+4.8)%10.7
-    const lift=beat<1.6?sin(PI*beat/1.6)**2:0
-    const angle=beat*PI*2.5
-    wing.rotation.z=.116+.034*sin(3*a)+.53*lift*sin(angle)
+    const power=MathUtils.smoothstep(beat,0,.21)*(1-MathUtils.smoothstep(beat,1.39,1.6))
+    const phase=beat*PI*2.5
+    const angle=phase-.18*sin(phase) // Faster downstroke, slower recovery.
+    const stroke=power*sin(angle)
+    root.position.y-=.019*stroke
+    wing.rotation.z=.116+.034*sin(3*a)+.53*stroke
     other.rotation.z=-wing.rotation.z
-    wrist.rotation.z=other.children[0].rotation.z=-.106+.29*lift*sin(angle-1.23)
+    wrist.rotation.z=-.106+.29*power*sin(angle-1.23)
+    wrist.rotation.y=.12*power*Math.max(0,cos(angle))
+    other.children[0].rotation.copy(wrist.rotation)
   }
   update(0)
   return {root,update}

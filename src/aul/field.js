@@ -167,38 +167,62 @@ export function createField(view,leader,knife,sites){
       ctx.fillStyle=game.enemies.includes(a)?'#ff7557':'#8de6bd'
       ctx.fillRect(x-15,y-2,30*a.hp/a.maxHp,4)
     }
-    while(shots.length && time-shots[0].time>.34)shots.shift()
+    // Keep the muzzle fixed in the world while the camera follows the rider.
+    while(shots.length && time-shots[0].time>.44)shots.shift()
+    ctx.lineCap='round'
     for(const s of shots){
-      const strength=1-(time-s.time)/.34
-      ctx.globalAlpha=strength
-      const [x,y]=at(s.hit,.8)
+      const age=time-s.time
+      const [x,y]=project(s.hit.clone())
       if(s.type==='shot'){
-        if(!s.from){
-          const a=s.source
-          s.from=a===hero?muzzle.clone():point(a,2.58).add(new T.Vector3(Math.sin(a.yaw),0,Math.cos(a.yaw)))
+        s.from??=(s.barrel?.shotPoint??muzzle).clone()
+        const [u,v]=project(s.from.clone())
+        if(age<.095){
+          const tail=smoothstep(age,.012,.095)
+          ctx.globalAlpha=1-tail
+          ctx.lineWidth=1.6
+          ctx.strokeStyle='#ffdf95'
+          ctx.beginPath()
+          ctx.moveTo(u+(x-u)*tail,v+(y-v)*tail)
+          ctx.lineTo(x,y)
+          ctx.stroke()
+          ctx.fillStyle='#fff4c4'
+          ctx.beginPath()
+          ctx.arc(u,v,7*(1-tail),0,Math.PI*2)
+          ctx.fill()
         }
-        const from=project(s.from.clone())
-        ctx.strokeStyle='#ffeca3'
+        // Powder drifts upwards after the flash has died away.
+        ctx.globalAlpha=.42*(1-smoothstep(age,.04,.43))
+        ctx.fillStyle='#d9dad2'
         ctx.beginPath()
-        ctx.moveTo(...from)
-        ctx.lineTo(x,y)
-        ctx.stroke()
-        ctx.beginPath()
-        ctx.arc(...from,7*strength,0,Math.PI*2)
-        ctx.fillStyle='#fff2a1'
+        ctx.arc(u+age*12,v-age*26,3+age*21,0,Math.PI*2)
         ctx.fill()
       }
-      ctx.fillStyle='#ffbc63'
+      const t=(time-s.contact)/.31
+      if(t<0 || t>=1)continue
+      ctx.globalAlpha=1-t*t
+      ctx.strokeStyle='#ffd38a'
+      ctx.lineWidth=2-t
+      ctx.beginPath()
       for(let i=0;i<5;i++){
-        const spread=(1-strength)*17
-        ctx.fillRect(x+Math.sin(i*1.25)*spread,y+Math.cos(i*1.25)*spread,3,3)
+        const dx=Math.cos(i*2.4)*(11+i*2), dy=-23+Math.sin(i*2.4)*14
+        const a=Math.max(0,t-.16)
+        ctx.moveTo(x+a*dx,y+a*(dy+27*a))
+        ctx.lineTo(x+t*dx,y+t*(dy+27*t))
       }
+      ctx.stroke()
     }
     ctx.restore()
   }
   return {
     reset(hero){focus.copy(point(hero,.72));shots.length=0},
-    strike(type,source,target,time){shots.push({type,source,hit:{x:target.x,z:target.z},time})},
+    strike(type,source,target,time){
+      const hit=point(target,.8)
+      const contact=type==='hit' ? time+.1 : time
+      const barrel=source.kind==='tower' ? scene.getObjectByName(source.id).getObjectByName('aul-muzzle').userData : null
+      if(barrel)barrel.aim=hit.clone()
+      people.hit(target,contact)
+      shots.push({type,hit,time,contact,barrel})
+    },
     draw
   }
 }

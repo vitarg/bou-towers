@@ -186,6 +186,14 @@ test('Пистолет Идриса в повторе остаётся в рук
   assert.equal(shots.length,1)
   assert.equal(shots[0].weapon,'pistol')
   assert.equal(r.allies.length,1)
+  // The hero fires between the two recorded poses. Sample the muzzle again
+  // after seeking backwards, before the next pose can pull it into recoil.
+  r.time=r.duration
+  r.sample()
+  r.time=shots[0].t-clip.start
+  r.sample()
+  const barrel=r.allies[0].root.getObjectByName('idris-gun').children[0]
+  assert.ok(barrel.getWorldPosition(new Vector3()).distanceTo(shots[0])<1e-5)
   assert.equal(r.allies[0].root.rotation.y,r.b.hero.yaw)
   assert.equal(r.b.shots.length,0)
   assert.notEqual(r.allies[0].root,v.allies[0].root)

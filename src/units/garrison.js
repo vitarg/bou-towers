@@ -50,9 +50,15 @@ function bow(arms, x) {
     const tug=gesture(check,.5,.82,.9,1.17)+.7*gesture(check,1.18,1.43,1.49,1.76);
     string.scale.z=.12+.88*pull+.88*Math.exp(-32*u)*Math.cos(37*u)-.73*inspect+.5*tug;
     const nock=.245-.239*string.scale.z;
-    shaft.position.set(x,.122,nock+arrowLength);
-    shaft.visible=u>=.68;
-    draw(x+.021+.151*reach,.122+.129*reach,.006-.113*reach+(nock-.006)*load);
+    // Carry the next shaft from the quiver by its nock, tip forward.
+    const grip=.006-.113*reach+(nock-.006)*load;
+    shaft.visible=u>=.34;
+    shaft.rotation.set(-.64*reach,.24*reach,0);
+    shaft.position.set(0,0,arrowLength).applyQuaternion(shaft.quaternion);
+    shaft.position.x+=x+.151*reach;
+    shaft.position.y+=.122+.129*reach;
+    shaft.position.z+=shaft.visible?grip:nock;
+    draw(x+.021+.151*reach,.122+.129*reach,grip);
     return shaft.position.z;
   };
 }
@@ -123,6 +129,7 @@ export function createDefender(kind, seed = 0, side = -1) {
   let pitch = 0, heading, previous = 0;
   function animate(time, recoil = 0, target, elevation = 0, reload = 1, check = -1) {
     const breath = Math.sin(time*2.7 + seed*4);
+    if (!gunner) soldier.rotation.z = 0;
     if (kind === 'rifle') {
       // Pick up the target before the shot. Each barrel converges on
       // the same mark from a different spot on the balcony.
@@ -162,10 +169,13 @@ export function createDefender(kind, seed = 0, side = -1) {
       arms.rotation.z = -.1*inspect+.12*stroke;
       return;
     }
-    const kick = Math.min(1,(1-recoil)*9)*recoil*recoil;
-    soldier.rotation.x = .015*breath - (gunner ? .28*recoil : .13*kick);
+    // The crew reacts after ignition. Stagger the two men by one frame.
+    const age=1-recoil;
+    const kick=gunner ? gesture(age,side<0?.03:.07,.26,.29,.93)
+      : Math.min(1,age*9)*recoil*recoil;
+    soldier.rotation.x = .015*breath - (gunner ? .24 : .13)*kick;
     cap.rotation.y = .036*breath + (archer ? .151 : 0);
-    arms.rotation.x = gunner ? -1.11*recoil : -.06*kick-elevation-.015*breath;
+    arms.rotation.x = gunner ? -.76*kick : -.06*kick-elevation-.015*breath;
     if (archer) {
       const inspect=gesture(check,0,.49,1.8,2.31);
       cap.rotation.x=.34*inspect;
@@ -176,11 +186,11 @@ export function createDefender(kind, seed = 0, side = -1) {
       muzzle.position.z=inspect ? tip : .006+arrowLength;
     } else {
       const bend=roll(check);
-      cap.rotation.x=.23*bend;
+      cap.rotation.x=.23*bend+.36*kick;
       cap.rotation.y+=side*.26*bend;
       cap.rotation.z=-side*.23*bend;
     }
   }
   animate(0);
-  return {root, animate, muzzle, arms};
+  return {root, animate, muzzle, arms, soldier};
 }

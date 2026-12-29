@@ -29,6 +29,22 @@ test('Орёл летит вперёд выше крыш, в полдень те
   assert.ok(distance<.2)
 })
 
+test('Перед планированием орёл делает два полных взмаха',()=>{
+  const {root,update}=createEagle()
+  const wing=root.children[1]
+  let strokes=0,raised=false
+  for(let i=0;i<180;i++){
+    update(5.8+i/60)
+    if(wing.rotation.z>.5)raised=true
+    if(raised&&wing.rotation.z<-.25){
+      strokes++
+      raised=false
+    }
+  }
+  assert.equal(strokes,2)
+  assert.ok(Math.abs(wing.rotation.z)<.2)
+})
+
 test('При приближении к башне орёл не заслоняет цель, а при перемотке повторяет взмах',()=>{
   const camera=new PerspectiveCamera()
   const {root,update}=createEagle(camera)

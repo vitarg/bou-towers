@@ -516,8 +516,8 @@ export class View {
       const yaw=Math.atan2(at.x-x,at.z-z)
       const pitch=Math.atan2(height-y,Math.hypot(at.x-x,at.z-z))
       const flash={type:'fire',kind:'hero',x,y,z,t:b.time,yaw,pitch,weapon,sound:data}
+      this.reel?.release(model,b.time)
       if(origin.kind==='zelimkhan'){
-        this.reel?.release(model,b.time)
         // Damage stays immediate. The visible reaction waits for the bullet.
         flash.bullet={flight:.06,hit}
         hit.launch=b.time
@@ -706,12 +706,11 @@ export class View {
         :advance?m.road.at(e.progress+advance,e.offset,m.pose):e
       m.root.position.set(x,this.land.groundY(x,z)-max(0,death-.65),z)
       m.root.rotation.y=yaw
-      const mounted=units[e.kind].horse&&m.fell===undefined
       const pace=this.painted?m.step??speed:speed
       const contact=m.fell===undefined&&!this.director?.active&&!b.paused&&(this.painted||this.options?.footfall)
         ? (along,across,age)=>this.footfall(e,m,time,along,across,age)
         : null
-      const floor=mounted&&this.painted?(along,across)=>{
+      const floor=this.painted&&death<.65?(along,across)=>{
         const k=m.root.scale.x,c=cos(yaw)*k,s=sin(yaw)*k
         const height=this.land.groundY(x+along*s+across*c,z+along*c-across*s)
         return (height-m.root.position.y)/k
