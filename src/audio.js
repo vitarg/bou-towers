@@ -23,8 +23,8 @@ const classicRiver = {level: .11, pan: -.16, hz: 5100}
 // Delay, stereo position, level and high-frequency cutoff for each reflection.
 const reflections = {
   field: [[.16, -.72, .21, 1450], [.32, .68, .11, 1450]],
-  ridge: [[.19, -.58, .42, 3400], [.41, .61, .27, 2450], [.67, -.32, .16, 1650]],
-  ford: [[.066, .19, .12, 980]],
+  ridge: [[.185, -.54, .414, 3240], [.369, .56, .248, 2190], [.659, -.28, .157, 1490]],
+  ford: [[.068, .15, .132, 1080]],
 }
 
 function passAcoustics(roads) {
@@ -54,6 +54,7 @@ function passAcoustics(roads) {
 export class GameAudio {
   constructor() {
     this.samples = {}
+    this.responses = {}
     this.muted = this.paused = false
     this.last = {}
     this.weather = 0
@@ -139,6 +140,10 @@ export class GameAudio {
       // The camera can enter the pass before or after decoding completes.
       this.fallBuffer = buffer
       if (this.fallTone) this.current(this.fallTone, buffer)
+    } else if (name === 'ridge' || name === 'ford') {
+      this.responses[name] = buffer
+      // Rebuild a route if the first shot came before decoding finished.
+      this[name] = null
     } else this.samples[name] = {buffer, take: -1}
   }
 
@@ -236,13 +241,30 @@ export class GameAudio {
 
   echoes(out, road = 'field') {
     const field = this.gain(out, 1)
+    // Only the reflections pass through the short stereo response. One
+    // convolver serves the entire road, even during overlapping volleys.
+    let reflected = field
+    if (this.responses[road]) {
+      reflected = this.ctx.createConvolver()
+      reflected.normalize = false
+      reflected.buffer = this.responses[road]
+      // Decoding resamples the 48 kHz impulse to the device's sample rate.
+      field.connect(this.gain(reflected, 48000 / this.ctx.sampleRate))
+    }
     for (const [seconds, side, level, hz] of reflections[road]) {
       const echo = this.ctx.createDelay()
       echo.delayTime.value = seconds
       echo.connect(this.filter(this.pan(this.gain(out, level), side), 'lowpass', hz, .45))
-      field.connect(echo)
+      reflected.connect(echo)
     }
     return field
+  }
+
+  stopPasses() {
+    // A quick resume must not reopen delays still holding a previous shot.
+    if (!this.passBus) return
+    this.passBus.gain.setTargetAtTime(0, this.ctx.currentTime, .009)
+    this.ridge = this.ford = this.passBus = null
   }
 
   setup() {
@@ -304,6 +326,7 @@ export class GameAudio {
     clearInterval(this.timer)
     if (this.paused || this.muted) {
       this.setApproach(0)
+      this.stopPasses()
       this.stopYard()
       for (const pad of this.sites.keys()) this.finishSite(pad)
     }
@@ -311,6 +334,7 @@ export class GameAudio {
   }
 
   resetAmbience(battle) {
+    this.stopPasses()
     this.shotRoad = battle?.index === 1 ? passAcoustics(battle.roads) : null
     this.setApproach(0)
     this.stopYard()
@@ -593,7 +617,11 @@ export class GameAudio {
     const width = slow ? .52 + .26 * gain : weapon ? .48 : .78
     // Share each road's reflections across a volley. Only the muzzle report
     // goes through them, never the moving projectile or its impact.
-    const launch = road ? (group[road] ??= this.echoes(slow ? group.out : bus, road)) : bus
+    let launch = bus
+    if (road) {
+      const passes = slow ? group.out : (this.passBus ??= this.gain(bus, 1))
+      launch = group[road] ??= this.echoes(passes, road)
+    }
     const out = this.pan(launch, pan * width)
     if (controls[name]) {
       this.sample(name, out, controls[name], random(.976, 1.024))

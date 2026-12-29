@@ -190,15 +190,16 @@ test('Оба выстрела слева слышны вместе, от ска�
   fire(2,1)
   assert.equal(heard.length,2)
   const [ridge,ford]=heard.map(h=>h.out.channel.bus)
-  assert.equal(ridge.channel,sound.weapons)
-  assert.equal(ford.channel,sound.weapons)
+  assert.equal(ridge.channel,sound.passBus)
+  assert.equal(ford.channel,sound.passBus)
+  assert.equal(sound.passBus.channel,sound.weapons)
   assert.equal(ridge.taps.length,3)
   assert.equal(ford.taps.length,1)
   assert.ok(ford.taps[0].delayTime.value<.1)
   assert.ok(ridge.taps[0].delayTime.value>.15 && ridge.taps.at(-1).delayTime.value>.5)
   for (const [i,tap] of ridge.taps.entries()) {
     assert.equal(tap.filter.type,'lowpass')
-    assert.equal(tap.filter.out.bus.channel,sound.weapons)
+    assert.equal(tap.filter.out.bus.channel,sound.passBus)
     if (!i) continue
     const previous=ridge.taps[i-1]
     assert.ok(tap.delayTime.value>previous.delayTime.value)
@@ -215,6 +216,58 @@ test('Оба выстрела слева слышны вместе, от ска�
   sound.play('cannon',-.4,{pad:battle.pads[0],target:{x:-7,z:5,path:1}})
   assert.equal(heard.at(-2).out.channel.bus,ridge)
   assert.equal(heard.at(-1).out.channel.bus,sound.weapons)
+})
+
+test('Залп использует один отклик скал, у воды другой, пауза и смена карты гасят прежний отзвук',async()=>{
+  const {sound,heard,battle}=passes()
+  const fire=path=>sound.play('rifle',-.4,{pad:battle.pads[path?2:0],target:{path,...battle.roads[path].at(7)}})
+  sound.ctx.sampleRate=44100
+  const responses=[]
+  sound.ctx.createConvolver=()=>{
+    const node={taps:[],connect(tap){this.taps.push(tap)}}
+    responses.push(node)
+    return node
+  }
+  fire(0)
+  assert.equal(responses.length,0)
+  for(const name of ['ridge','ford']){
+    const wav=readFileSync(new URL('../art/audio/'+name+'.wav',import.meta.url))
+    assert.equal(wav.readUInt16LE(22),2)
+    assert.equal(wav.readUInt32LE(24),48000)
+    const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28)
+    assert.ok(name==='ridge'?duration>.09&&duration<.15:duration>.02&&duration<.05)
+    sound.ctx.decodeAudioData=async data=>({name,duration,size:data.byteLength})
+    await sound.loadSample(name+'.wav','data:audio/wav;base64,'+wav.toString('base64'))
+    assert.equal(sound.responses[name].size,wav.length)
+    assert.ok(!sound.samples[name])
+  }
+  for(let i=0;i<8;i++){
+    sound.ctx.currentTime+=.12
+    fire(0)
+    fire(1)
+  }
+  assert.equal(responses.length,2)
+  for(const [i,node] of responses.entries()){
+    assert.equal(node.buffer,sound.responses[i?'ford':'ridge'])
+    assert.equal(node.normalize,false)
+    assert.equal(node.taps.length,i?1:3)
+    const dry=heard[i+1].out.channel.bus
+    assert.equal(dry.channel,sound.passBus)
+    assert.equal(dry.taps[0].channel,node)
+    assert.equal(dry.taps[0].level,48000/44100)
+  }
+  for(const stop of ['setPaused','setMuted','resetAmbience']){
+    const old=sound.passBus
+    if(stop==='resetAmbience') sound.resetAmbience(battle)
+    else sound[stop](true)
+    assert.equal(old.gain.value,0)
+    assert.equal(sound.passBus,null)
+    assert.ok(!sound.ridge&&!sound.ford)
+    sound.paused=sound.muted=false
+    sound.ctx.currentTime+=.13
+    fire(0)
+    assert.notEqual(sound.passBus,old)
+  }
 })
 
 test('У слияния дорог, в первой и третьей главах у выстрела нет эха отдельного перевала',()=>{
