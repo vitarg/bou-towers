@@ -4,7 +4,7 @@ import { icon } from './icons.js'
 import { t } from './language.js'
 
 const files=import.meta.glob('../docs/ideas/*.md',{query:'?raw',import:'default',eager:true})
-const sketches=import.meta.glob('../docs/ideas/sketches/*.{svg,webp,png,jpg,jpeg}',{query:'?url&inline',import:'default',eager:true})
+const sketches=import.meta.glob('../docs/ideas/sketches/*.{svg,webp,png,jpg,jpeg}',{query:'?url',import:'default',eager:true})
 const symbols={'*':'sketch',mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools'}
 const normalize=text=>text.toLowerCase().replaceAll('ё','е')
 

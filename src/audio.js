@@ -71,7 +71,7 @@ export class GameAudio {
       if (!this.ctx) {
         this.ctx = new AudioContext()
         this.setup()
-        const files = import.meta.glob('../art/audio/*.{wav,mp3}', {query:'?url&inline', import:'default', eager:true})
+        const files = import.meta.glob('../art/audio/*.{wav,mp3}', {query:'?url', import:'default', eager:true})
         for (const [path, url] of Object.entries(files)) {
           this.loadSample(path, url).catch(error => console.warn('Не удалось загрузить звук', path, error))
         }

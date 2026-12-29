@@ -2,12 +2,11 @@ import {Float32BufferAttribute} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
 // One copy of each pivot-local mesh, shared by the field, replay and portraits.
-// Inline in Vite so the same catalogue also works in play.html without a server.
 const meshes = new Map()
 const loader = new GLTFLoader()
 async function readModels() {
   if (import.meta.env) {
-    const assets = import.meta.glob('../art/models/*.glb', {eager:true, query:'?url&inline', import:'default'})
+    const assets = import.meta.glob('../art/models/*.glb', {eager:true, query:'?url', import:'default'})
     return Promise.all(Object.values(assets).map(src => loader.loadAsync(src)))
   }
   // The headless simulation tests use Node directly, without a Vite transform.
