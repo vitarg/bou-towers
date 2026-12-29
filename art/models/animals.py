@@ -142,83 +142,66 @@ def sheep():
             shin.place((x, .213, 1.10 + side * .240), 'Hill sheep',
                        tilt=(.13 * side, 0, 0), scale=(1, .215, 1))
 
-    # Stagger the peaks of each row of wool on a continuous skin.
-    cream = (0xFFF9E6, 0xFFF2D3, 0xFFFAEC, 0xFFEDC4)
-    flax = (0xFAE6C7, 0xFFEECD, 0xF9E8C9, 0xF5DFBD)
-    shade = (0xC5AC92, 0xD5BFA2, 0xD1B89C, 0xE2CCAF)
-    last = None
-    for band, (z, y, w, h, light) in enumerate([
-        (-.460, .033, .075, .093, .80), (-.404, .035, .187, .185, .91),
-        (-.341, .028, .240, .230, 1), (-.288, .026, .234, .221, .84),
-        (-.182, .015, .279, .267, 1), (-.102, .017, .266, .248, .89),
-        (.001, .011, .298, .274, 1), (.086, .009, .268, .249, .91),
-        (.175, .013, .282, .261, 1), (.244, .020, .239, .226, .87),
-        (.319, .017, .244, .220, 1), (.392, .006, .180, .171, .94),
-        (.440, .003, .079, .102, .88),
-    ]):
-        ring, tones = [], []
-        for i in range(16):
-            a = tau * i / 16 + .10*sin(2.42*band)
-            lock = cos(6*a + 1.87*band)
-            bulge = 1 + .065*lock
-            ring.append((cos(a)*w*bulge, y+sin(a)*h*bulge, z+.021*lock))
-            altitude = sin(a+tau/32)
-            colors = cream if altitude > .25 else shade if altitude < -.62 else flax
-            tones.append((colors[(i + band//2) % 4], light))
-        if last:
-            join(body, last, ring, tones)
-        else:
-            body.face(0xE3C9AB, *reversed(ring))
-        last = ring
-    body.face(0xF5DEB5, *last)
-    # Heavy woolly tail, tucked in at the waist.
-    body.profile(0xFFF2D4, (0, 0, -.423), [
-        (-.122, .036, .038, -.060), (-.063, .082, .076, -.047),
-        (.044, .079, .062, -.019), (.090, .051, .041, .011),
+    # Warm undercoat, large locks along the flanks and pale tips on the back.
+    body.oval(0xDCBC92, (0, .036, -.032), (.276, .212, .421), n=8, rings=4)
+
+    for s in (-1, 1):
+        body.oval(0xFADFB1, (s*.114, .048, -.212), (.214, .228, .212),
+                  tilt=(.14, -.13*s, .29*s), n=6, rings=4)
+        body.oval(0xFFE7BD, (s*.139, .032, -.019), (.201, .205, .211),
+                  tilt=(-.21, .22*s, .19*s), n=6, rings=5)
+        body.oval(0xF9DDAE, (s*.103, .066, .185), (.191, .218, .192),
+                  tilt=(-.17, -.08*s, .21*s), n=6, rings=4)
+    body.oval(0xFFEDCA, (-.025, .157, -.222), (.231, .158, .217), tilt=(.14, .23, .16), n=6)
+    body.oval(0xFFF6DD, (.041, .175, -.048), (.234, .158, .203), tilt=(.12, -.18, -.21), n=6)
+    body.oval(0xFFF0CB, (-.021, .153, .139), (.208, .149, .191), tilt=(-.25, .31, .06), n=6)
+    body.profile(0xFFF0CA, (0, 0, -.389), [
+        (-.113, .039, .043, -.086), (-.047, .092, .074, -.077),
+        (.082, .097, .082, -.045), (.136, .059, .048, -.017),
     ], n=7)
 
     # Curved neck and a dark, continuous head. No markings on the front.
-    head.profile(0xF7E1B8, (0, 0, .123), [
-        (-.195, .087, .108), (-.092, .176, .158), (.040, .185, .181),
-        (.153, .131, .134), (.175, .070, .105),
+    head.profile(0xF9DFAD, (0, 0, .158), [
+        (-.153, .080, .127), (-.091, .160, .193), (.040, .183, .203),
+        (.147, .127, .149), (.182, .069, .103),
     ], n=8)
     last = None
-    for z, w, h in [(-.146, .070, .086), (-.066, .137, .135), (.018, .139, .144),
-                    (.109, .114, .118), (.167, .084, .080), (.197, .048, .047), (.206, 0, 0)]:
-        ring = [(x, -.032 + y*cos(.81) - z*sin(.81), .331 + z*cos(.81) + y*sin(.81))
-                for x, y, z in section(z, 0, w, h, 9)]
+    for z, w, h in [(-.163, .075, .088), (-.090, .150, .148), (.010, .163, .158),
+                    (.099, .137, .132), (.148, .105, .099), (.180, .071, .069), (.191, 0, 0)]:
+        ring = [(x, .068 + y*cos(.91) - z*sin(.91), .425 + z*cos(.91) + y*sin(.91))
+                for x, y, z in section(z, 0, w, h, 8)]
         if last:
-            join(head, last, ring, (0x483633,))
+            join(head, last, ring, (0x49302A,))
         else:
-            head.face(0x483633, *reversed(ring))
+            head.face(0x49302A, *reversed(ring))
         last = ring
-    head.profile(0xFFF7E5, (0, 0, .242), [
-        (.056, .113, .106), (.103, .154, .140), (.166, .123, .101),
-        (.197, .056, .051, -.015),
-    ], n=9)
+    head.profile(0xFFF4D8, (0, 0, .302), [
+        (.126, .107, .086), (.181, .143, .121), (.239, .102, .093),
+        (.257, .065, .054, -.017),
+    ], n=8)
     for s in (-1, 1):
         # Drooping ears with a folded rim. Cross-sections run from root to tip.
         last = None
-        for x, y, z, h, d in [(.098, .051, .28, .024, .031), (.188, .047, .223, .042, .076),
-                              (.250, .009, .182, .028, .053), (.275, -.033, .172, .009, .018)]:
+        for x, y, z, h, d in [(.108, .130, .385, .032, .040), (.222, .143, .344, .050, .100),
+                              (.316, .111, .300, .036, .071), (.363, .056, .282, .009, .019)]:
             ring = [(x*s, y+h*dy, z+d*dz) for dy, dz in
                     [(1, 0), (0, 1), (-.65, .71), (-1, -.5), (.31, -1)]]
             if last:
                 first, second = (last, ring) if s > 0 else (ring, last)
-                join(head, first, second, (0x57403A, 0x49332C, 0x382927, 0x382927, 0x57403A))
+                join(head, first, second, (0x714336, 0x57342D, 0x38231F, 0x38231F, 0x4C302A))
             last = ring
         head.face(0x382927, *(last if s > 0 else reversed(last)))
 
     # Unit-length leg segments, scaled between joints by the terrain solver.
-    thigh.profile(0xE7CEA8, (0, 0, 0), [
-        (-1.04, .044, .046), (-.82, .063, .067), (-.48, .094, .090), (0, .083, .091),
+    thigh.profile(0xE3BD8C, (0, 0, 0), [
+        (-1.04, .053, .056), (-.75, .071, .074), (-.49, .096, .095), (0, .083, .091),
     ], n=6)
-    shin.profile(0x5D4639, (0, 0, 0), [
-        (-.89, .035, .041), (-.43, .033, .037, -.008), (-.11, .047, .049),
-        (.044, .042, .043),
+    shin.profile(0x57382C, (0, 0, 0), [
+        (-.89, .045, .050), (-.43, .043, .048, -.008), (-.11, .054, .057),
+        (.044, .049, .051),
     ], n=6)
-    shin.profile(0x30292A, (0, 0, .009), [
-        (-1, .050, .064, .010), (-.92, .049, .064, .009), (-.736, .037, .042, -.007),
+    shin.profile(0x302328, (0, 0, .009), [
+        (-1, .059, .074, .010), (-.90, .058, .074, .009), (-.712, .045, .051, -.007),
     ], n=6)
 
 

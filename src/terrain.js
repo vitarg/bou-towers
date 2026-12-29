@@ -274,7 +274,13 @@ export function terrain(battle,painted=false) {
     meadow.lerp(stone,clamp(max(ramp(.92,1.9,y),ramp(.86,.06,b))))
     meadow.lerp(bankColor,ramp(.3,-.6,b)*.72)
     const snow = ramp(2.42,3.32,y + (index===1?1.13:0) + .48*sin(x*1.84+z)+.36*cos(x*2.4+z*.55)+range(-.5,.5))*ramp(-6,-11,z)
-    meadow.lerp(snowColor,painted?snow*.034:snow)
+    if(!painted && snow>0){
+      // Expose the steep rock faces. Keep snow on ledges and broad shoulders.
+      const dx=height(x+stride,z,b,d)-y, dz=height(x,z+stride,b,d)-y
+      const slope=Math.hypot(dx,dz)/stride
+      meadow.lerp(shade,snow*.62)
+      meadow.lerp(snowColor,snow*ramp(1.86,.57,slope))
+    }else if(painted)meadow.lerp(snowColor,snow*.034)
     if(painted)meadow.lerp(shade,ramp(-9,-16,z)*.75)
     return {p:[x,y,z,max(ramp(.71,1.81,y),ramp(.93,.22,b)),d,b],c:meadow.multiplyScalar(range(.95,1.055))}
   }

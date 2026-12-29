@@ -94,6 +94,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
     cannon.shot.position.set(.283, 0, -1.25)
   }
   const crew = []
+  const spacing = kind === 'archer' ? .42 : .34
   for (const sign of upgraded ? [-1, 1] : [0]) {
     const side = sign || -1
     const person = createDefender(kind, seed + sign, side)
@@ -105,7 +106,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       person.root.position.set(side * 0.64, 0, -0.17)
       person.root.rotation.y = -side * 0.47
     } else {
-      person.root.position.set(sign * 0.28, 0, kind === 'rifle' ? 0.84 : 0.14)
+      person.root.position.set(sign * spacing, 0, kind === 'rifle' ? 0.84 : 0.14)
     }
     platform.add(person.root)
     crew.push(person)
@@ -135,7 +136,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
         if (!upgraded) cannon.gun.position.z -= 0.38 * (1 - THREE.MathUtils.smoothstep(deck, 0, 0.26))
       } else if (upgraded) {
         const left = crew[0].root.position
-        left.x = (kind === 'rifle' ? left.x : -0.28) * THREE.MathUtils.smoothstep(age, 0, 0.2)
+        left.x = -spacing * THREE.MathUtils.smoothstep(age, 0, 0.2)
       }
       hatch.position.x = arriving.position.x
       hatch.position.z = arriving.position.z
@@ -160,7 +161,8 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
   function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity, cooldown = Infinity, readyTime = -1) {
     platform.rotation.y = yaw
     if (target) platform.worldToLocal(target)
-    banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
+    // Keep the pennant visible from both the front and the portrait side view.
+    banner.rotation.y = -.46 + .12 * Math.sin(time * 2.6 + seed) + .06 * Math.sin(time * 4.1 + seed)
     if (kind !== 'rifle' && !socket && !preview) {
       const setback = cannon ? .86 : upgraded ? .99 : .74
       const rear = yaw + (cannon ? .51 : 1.06)
@@ -185,7 +187,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
     const rest = Math.min(time - deckReady, readyTime - (kind === 'rifle' ? delay : 1.3))
     for (const [i, defender] of crew.entries()) {
       if (kind === 'rifle') {
-        defender.root.position.x = upgraded ? (i * 2 - 1) * 0.28 : 0
+        defender.root.position.x = upgraded ? (i * 2 - 1) * spacing : 0
         atRail(defender.root)
       }
       if (kind === 'archer') {

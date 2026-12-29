@@ -17,6 +17,7 @@ UNIFORMS = {
     'rifle':  (0x4a3036, 0xad2633, 0x2a2331, .319, 0xec855a),
     'cannon': (0x6a4832, 0xe7a138, 0xc6ae83, .273, 0xffd782),
 }
+SHOULDER_CLOTH = {'archer': 0x22c9bc, 'rifle': 0xe84240, 'cannon': 0xffb52c}
 
 
 def seam(p, color, a, b):
@@ -59,6 +60,21 @@ def stance(balcony):
             (0, .05, .049), (.059, .061, .057, -.23*knee, -.006*s),
             (.107, .07, .065, -.62*knee, -.026*s), (.222, .065, .058, -knee, -.043*s)], n=8)
     return p
+
+
+def crown(p, kind, top, rim):
+    # Four panels meet at the woven diamond from the tower pennant.
+    # Stitch them straight to the uneven shearling rim, without a hidden lid.
+    cloth = SHOULDER_CLOTH[kind]
+    def diamond(r, height):
+        return [(r*sin(i*tau/4), top+height, r*cos(i*tau/4)-.009) for i in range(4)]
+    outer, inner = diamond(.072, .005), diamond(.04, .008)
+    for i, point in enumerate(outer):
+        for j in range(6*i-3, 6*i+3):
+            p.tri((cloth, 1.14 if j < 6*i else .9), rim[j], rim[j+1], point)
+        p.tri(cloth, rim[6*i-3], point, outer[i-1])
+    seam(p, BONE, outer, inner)
+    p.face(cloth, *inner)
 
 
 def face(kind):
@@ -104,13 +120,12 @@ def face(kind):
         a = i*tau/n
         locks.append([curl(i, .085, .15), curl(i, .126, .144+.004*sin(9*a)),
                       curl(i, width, .177+.012*cos(4*a)), curl(i, width-.003, top-.026+.01*cos(5*a)),
-                      curl(i, width-.015, top), curl(i, width-.043, top-.003)])
+                      curl(i, width-.015, top), curl(i, width-.032, top-.003)])
     for i, b in enumerate(locks):
         a = locks[i-1]
         for j, k in enumerate((.59, .83, 1, 1.14, .81)):
             p.quad((fleece, k*(.995+.14*sin(9*i*tau/n))), a[j], b[j], b[j+1], a[j+1])
-    lining = {'archer': 0x463027, 'rifle': 0x572a34, 'cannon': 0x92562e}[kind]
-    p.taper(lining, (0, top-.009, -.009), width-.025, width-.032, .019, .97, 12)
+    crown(p, kind, top, [lock[-1] for lock in locks])
     for i in range(0, n, 2):
         a = i*tau/n
         v = curl(i, width+.004, .191+.01*cos(4*a))
@@ -315,10 +330,21 @@ def palm(p, at, s=1):
 
 def upper(p, kind, shoulder, elbow):
     v = Vector(elbow)-Vector(shoulder)
-    d = v.length
-    p.profile(UNIFORMS[kind][0], shoulder, [
-        (-.049, .031, .03), (-.014, .069, .067), (.047, .072, .071),
-        (d*.78, .055, .059), (d, .052, .05)], n=8, tilt=along(v))
+    origin, tilt = Vector(shoulder), along(v)
+    cloth, coat = SHOULDER_CLOTH[kind], UNIFORMS[kind][0]
+    # Keep the bright shoulder and its piping on the moving sleeve.
+    previous = None
+    for y, w, depth, color in [
+            (-.049, .031, .03, cloth), (-.014, .069, .067, (cloth, 1.13)),
+            (.051, .072, .071, cloth), (.066, .071, .07, BONE),
+            (v.length, .052, .05, coat)]:
+        ring = [origin + tilt @ Vector((w*sin(i*tau/8), y, depth*cos(i*tau/8))) for i in range(8)]
+        if previous:
+            seam(p, color, previous, ring)
+        else:
+            p.face(color, *reversed(ring))
+        previous = ring
+    p.face(coat, *ring)
 
 
 def lower(p, kind, elbow, hand):

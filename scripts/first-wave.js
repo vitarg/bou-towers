@@ -12,16 +12,17 @@ async function frame(tab) {
     const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
     ctx.drawImage(image, 0, 0)
     const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
-    // У улучшенной башни помост выше. Смотрим на обе папахи
-    // при повороте лучников к мосту, над деревянной оградой.
+    // У улучшенной башни помост выше и лучники стоят дальше друг от друга.
+    // Ищем бирюзовый верх и тёмный мех каждой папахи при повороте к мосту.
     function hat(x, y) {
-      const rgba = ctx.getImageData(x, y, 9, 20).data
-      let brown = 0
+      const rgba = ctx.getImageData(x, y, 16, 20).data
+      let brown = 0, turquoise = 0
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i+1], b = rgba[i+2]
         if (r < 93 && g < 74 && b < 73 && r >= g+3 && r >= b+3) brown++
+        if (i < 16*13*4 && g > 95 && g >= r+48 && b >= r+30 && b < g+14) turquoise++
       }
-      return brown > 40
+      return brown > 40 && turquoise >= 18
     }
     // Облака двигают тени даже над пустым мостом. Проверяем ещё и полоску
     // здоровья над бойцом. После попадания лучника она меняет цвет.
@@ -36,7 +37,7 @@ async function frame(tab) {
       infantry,
       bridge: area(84, 94, 47, 30),
       river: area(55, 180, 60, 110),
-      archers: hat(160, 62) && hat(180, 53) ? 2 : Number(hat(172, 81))
+      archers: hat(151, 66) && hat(179, 53) ? 2 : Number(hat(168, 80))
     }
   }, png.toString('base64'))
   return { png, ...pixels }

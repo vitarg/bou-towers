@@ -171,44 +171,58 @@ def meadow(flowers):
             painted_face(p, (dye, 1+.08*j), (corner(v, 0), corner(v, 1), corner(w, 1), corner(w, 0)))
 
 
-def classic_pine(name, ink, lean, skirts):
+def classic_pine(name, ink, lean, width, foot):
     p = Part(name).place((lean*19, 0, 1.6), 'Classic')
-    bole(p, [((0, -.097, 0), .048), ((lean*.4, .49, 0), .012)],
-         [0x4E3425, 0x95623C, 0x583D2A, 0x62402F, 0x775033])
-    for k, (y, width, high) in enumerate(skirts):
+    bole(p, [((0, -.097, 0), .043), ((lean*.96, .96, 0), .004)],
+         [0x4E3425, 0x95623C, 0x583D2A, 0x775033])
+    # Fold each bough along its spine. Stagger their tips all the way up the
+    # trunk so the gaps between branches survive the overhead camera.
+    rand = Random(name).uniform
+    for j in range(18):
+        t = j/17
+        a = j*2.39+rand(-.14, .14)
+        y = foot+(.713-foot)*t+rand(-.022, .022)
+        r = width*(1-.55*t**1.78)*rand(.87, 1.13)
+        root = (lean*(y+.22), y+.22, 0)
         pivot = (lean*y, y, 0)
-        top = (lean*high, high, 0)
-        n = (10, 8, 8, 6)[k]
-        ring = [radial(pivot, -tau*i/n+k*1.78, width*(.74 if i%2 else 1),
-                       (.044 if i%2 else -.029)+.024*sin(i*1.9+k)) for i in range(n)]
-        for i in range(n):
-            lo, hi = ring[i], ring[(i+1) % n]
-            p.tri((ink[k], (.82, 1.25, .97, .68)[i%4]), lo, hi, top)
-            # Only the lowest tier is visible from below on the classic map.
-            if not k:
-                p.tri((ink[k], .46), hi, lo, (lean*y, y+.061, 0))
+        tip = radial(pivot, a, r, 0, r*rand(-.18, .18))
+        left = radial(pivot, a, .51*r, .044, -.61*r)
+        right = radial(pivot, a, .38*r, .066, .69*r)
+        dye = ink[j//5]
+        p._polygon(dye, (root, right, tip), (.55, 1.12, 1.62))
+        p._polygon(dye, (root, tip, left), (.48, 1.29, .77))
+    top = (lean, 1, 0)
+    rim = [radial((lean*.78, .78, 0), -tau*j/8, width*(.46 if j%2 else .25),
+                  -.053 if j%2 else .031) for j in range(8)]
+    for j in range(8):
+        p.tri((ink[-1], 1.14 if j%2 else .84), rim[j], rim[(j+1)%8], top)
 
 
-def classic_orchard(name, x, palette):
+def classic_orchard(name, x, boughs):
     p = Part(name).place((x, 0, 1.6), 'Classic')
     knee = (-.032, .32, .018)
-    bole(p, [((0, -.09, 0), .062), (knee, .042), ((.041, .72, 0), .018)],
-         [0x71402C, 0x835235, 0x57341E, 0xA96936, 0x65432F])
-    for j in range(5):
-        a = j*2.41
-        center = radial((0, .545+j*.047, 0), a, .171 if j < 4 else .033)
+    bole(p, [((0, -.09, 0), .058), (knee, .032), ((.041, .8, 0), .013)],
+         [0x71402C, 0xA96936, 0x57341E, 0x835235])
+    # A broken rim around a broad, sunlit crown. The low outer sprays carry
+    # deeper pigments than the upper ones, even on the sunward side.
+    for j, (a, y, reach, w, dye) in enumerate(boughs):
+        center = radial((0, y, 0), a, reach)
         if j < 4:
-            p.link(0x815134, knee, center, .022, 0, 3)
-        w = .15 if j < 4 else .19
-        base = radial(center, a, 0, -.154)
-        top = radial(center, a, w*.32, w*1.34)
-        low = [radial(center, a-i*tau/5, w*(1+.11*cos(i*2.41)), -.048) for i in range(5)]
-        high = [radial(center, a-(i-.33)*tau/5, w*.91, w*(.45+.23*sin(i*1.9))) for i in range(5)]
-        for i in range(5):
-            u = (i+1)%5
-            p.tri(palette[0], low[u], low[i], base)
-            p.quad((palette[1], .75+.13*((i+j)%4)), low[i], low[u], high[u], high[i])
-            p.tri((palette[2], .84+.23*(i%2)), high[i], high[u], top)
+            p.link(0x815134, knee, center, .024, 0, 3)
+        base = radial(center, a, -.23*w, -.77*w)
+        rim = [radial(center, a-i*tau/6, r*w, h*w) for i, (r, h) in enumerate(
+            ((1.14, -.24), (.72, .07), (1.06, -.06), (.99, .19), (.85, -.31), (1.09, .05)))]
+        cap = [radial(center, a-i*tau/3+.24, r*w, h*w) for i, (r, h) in enumerate(
+            ((.79, .61), (.68, .99), (.78, .64)))]
+        p.tri((dye, 1.17), *cap)
+        for i in range(3):
+            l, m, r = rim[2*i], rim[2*i+1], rim[(2*i+2)%6]
+            u, v = cap[i], cap[(i+1)%3]
+            p.tri((dye, .48), m, l, base)
+            p.tri((dye, .58), r, m, base)
+            p._polygon(dye, (l, m, u), (.63, .85, 1.19))
+            p._polygon(dye, (u, m, v), (1.22, .76, 1.14))
+            p._polygon(dye, (m, r, v), (.79, .54, 1.09))
 
 
 def classic_meadow():
@@ -289,12 +303,18 @@ birch(2, .026, .174, .465)
 scrub()
 meadow(False)
 meadow(True)
-classic_pine('woods-fir', (0x254E3E, 0x386F4D, 0x4D834C, 0x69A05D), -.038,
-             ((.19, .218, .54), (.358, .197, .711), (.548, .158, .842), (.723, .123, 1)))
-classic_pine('woods-spruce', (0x264E49, 0x336854, 0x40775C, 0x589263), .039,
-             ((.264, .211, .58), (.415, .18, .705), (.53, .141, .859), (.67, .118, 1)))
-classic_orchard('woods-orchard', -1.55, (0x768530, 0xB3B63E, 0xD3CA52))
-classic_orchard('woods-maple', 1.55, (0xAA4C1B, 0xE18B26, 0xF8B949))
+classic_pine('woods-fir', (0x275443, 0x376D4D, 0x52884F, 0x75A85A), -.038, .239, .144)
+classic_pine('woods-spruce', (0x23544C, 0x346F5B, 0x458363, 0x689D68), .039, .218, .203)
+classic_orchard('woods-orchard', -1.55,
+                ((.08, .522, .193, .139, 0xA2952E), (2.62, .56, .185, .156, 0xC48A2F),
+                 (4.39, .595, .15, .175, 0x9BA740), (1.41, .661, .144, .173, 0xD4B52E),
+                 (5.79, .676, .166, .13, 0xEDAD33), (3.49, .757, .101, .152, 0xB9C544),
+                 (.29, .825, .053, .175, 0xF2D652)))
+classic_orchard('woods-maple', 1.55,
+                ((.79, .549, .183, .157, 0xB4421D), (3.07, .593, .201, .136, 0xD75F1E),
+                 (5.37, .644, .184, .17, 0xE89726), (1.94, .706, .17, .167, 0xE4751E),
+                 (.04, .706, .191, .128, 0xF69322), (4.11, .772, .13, .169, 0xF2A832),
+                 (.37, .839, .053, .163, 0xFFC64A)))
 classic_meadow()
 leaf()
 save(__file__)

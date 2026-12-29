@@ -45,7 +45,22 @@ def foundation():
     rim.place((2.72,.05,0),'Foundation')
     floor.profile(0x765034,(0,0,0),[(-.013,1.212,1.212),(.069,1.166,1.166),(.18,.95,.95)],24)
     floor.taper(0xae865a,(0,.184,0),.97,.882,.109,1,24)
-    floor.taper(0xc69b69,(0,.236,0),.831,.819,.013,1,24)
+    # Ring of fitted pavers around a survey stone in the Classic build site.
+    # All inlays sit below the hero's feet and the base of a finished tower.
+    for i in range(12):
+        a = i*tau/12
+        def point(r,offset,y):
+            return (r*sin(a+offset),y,r*cos(a+offset))
+        def tile(r,s,span,y):
+            return [point(r,-span,y),point(s,-span,y),point(s,span,y),point(r,span,y)]
+        lower = tile(.434,.856,.257,.238)
+        upper = tile(.451,.842,.241,.248)
+        seam(floor,lower,upper,[0x986842,0xe4c18b,0x966948,0xc79962])
+        floor.face([0xc89d6a,0xd3ac77,0xc39c70,0xd2a374][i%4],*upper)
+    # Reuse the diamond pattern of the four keystones, without another draw.
+    for r,y,c in [(.414,.243,0x9b7049),(.347,.248,0xd5ad7f),(.227,.252,0x8c5c37),(.146,.255,0xeac88b)]:
+        n = 12 if r>.3 else 4
+        floor.face(c,*[(r*sin(tau*i/n),y,r*cos(tau*i/n)) for i in range(n)])
     base = Part('site-plinth').place((-2.72,0,0),'Foundation')
     base.profile(0x917456,(0,0,0),[(-.135,1.043,1.043),(.022,1,1),(.131,.973,.973)],24)
 
