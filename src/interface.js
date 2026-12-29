@@ -49,6 +49,7 @@ function buildMenu(){
         <path d="${wedge}" stroke="#210e04" stroke-width="3.8"/>
         <path d="${wedge}" stroke="url(#brass)" stroke-width="1.45"/>
         <path class="arc" d="M17.45 50.7A96.15 96.15 0 0 1 182.55 50.7"/>
+        <path class="tip" d="M87 -15 100 -11 113 -15 100 -2Z"/>
       </g>`).join('')}
     </svg>
     <div id="buildHint" role="status" hidden></div>
@@ -103,6 +104,10 @@ export function mount(portraits,hero) {
       <button id="pauseReplay" aria-keyshortcuts="V" hidden>${i('redo')}${t('Повтор','Replay')}</button>
     </div>
     <div id="toast" class="plate" hidden role="status"></div>
+    <aside id="tutorial" class="plate" hidden aria-label="${t('Обучение','Tutorial')}">
+      <div id="lesson" role="status" aria-atomic="true"></div>
+      <button id="skipTutorial">${t('Пропустить обучение','Skip tutorial')}${i('double')}</button>
+    </aside>
     ${buildMenu()}
     <div id="dock">
     <div id="guide" hidden></div>
@@ -165,6 +170,74 @@ function write(id,html) {
     el.dataset.content=html
     el.innerHTML=html
   }
+}
+
+export function placeTutorial(view,{pad,button}) {
+  const card=$('tutorial')
+  const left=view.mapLeft
+  const landscape=view.compact && !view.vertical
+  const right=view.mapRight-(landscape && pad?92:0)
+  let top=view.mapTop+6, bottom=view.mapBottom-6
+  const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
+  const ring=!!towers[button]
+  let x,y,rx=0,ry=0,side
+  if(pad) {
+    const height=pad.tower?2:view.painted?.1:.26
+    const scale=view.unit(pad.x,height,pad.z)
+    const point=view.screen(pad.x,height,pad.z)
+    x=point[0]
+    y=point[1]
+    rx=scale*1.25
+    ry=scale*(pad.tower?1.8:1)
+    const outside=x<left || x>view.mapRight || y<top || y>bottom
+    card.hidden=outside
+    $('fit').classList.toggle('suggested',outside)
+    if(outside)return
+    if(!$('toast').hidden)top=Math.max(top,$('toast').getBoundingClientRect().bottom+6)
+    side=landscape?(x<view.w/2?'left':'right'):(y>view.h/2?'below':'above')
+  } else if(ring) {
+    const menu=$('build').getBoundingClientRect()
+    rx=ry=menu.width/2
+    x=menu.x+rx
+    y=menu.y+ry
+    side={archer:'left',cannon:'right',rifle:'above'}[button]
+  } else {
+    const target=$(button).getBoundingClientRect()
+    const panel=$(button==='start'?'action':'detail').getBoundingClientRect()
+    if(!view.compact && button==='start'){
+      x=target.left
+      y=target.top+target.height/2
+      bottom=view.h-10
+      side='left'
+    }else if(landscape && button==='upgrade'){
+      x=panel.right
+      y=panel.top+panel.height/2
+      side='right'
+    }else{
+      x=target.x+target.width/2
+      y=panel.top
+      side='above'
+    }
+  }
+  // Keep the entire build wheel and the action row usable on short screens.
+  const beside=landscape && button!=='start'
+  const room=button==='upgrade'?right-x:Math.max(x-left,right-x)-rx
+  card.style.maxWidth=beside?Math.max(136,room-18)+'px':''
+  const {offsetWidth:w,offsetHeight:h}=card
+  const space={
+    left:x-rx-18-w-left, right:right-x-rx-18-w,
+    above:y-ry-18-h-top, below:bottom-y-ry-18-h,
+  }
+  if(space[side]<0 && (pad || ring))side=Object.keys(space).sort((a,b)=>space[b]-space[a])[0]
+  const horizontal=side==='left'||side==='right'
+  const u=clamp(side==='left'?x-rx-18-w:side==='right'?x+rx+18:x-w/2,left,right-w)
+  if(landscape && u+w>view.mapRight-92){
+    top=Math.max($('graphics').getBoundingClientRect().bottom,$('panorama').getBoundingClientRect().bottom)+6
+  }
+  const v=clamp(side==='above'?y-ry-18-h:side==='below'?y+ry+18:y-h/2,top,bottom-h)
+  card.dataset.side=ring || (landscape && button==='upgrade')?'':side
+  card.style.setProperty('--tip',clamp(horizontal?y-v:x-u,18,(horizontal?h:w)-18)+'px')
+  card.style.transform=`translate3d(${Math.round(u)}px,${Math.round(v)}px,0)`
 }
 
 const statLine=(lvl,next)=>{
@@ -292,6 +365,17 @@ export function stats(b,s){
   } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')}`)
   if(b.hero) party(b,s)
   detail(b,s)
+  $('hud').querySelector('.suggested')?.classList.remove('suggested')
+  $('tutorial').hidden=!s.lesson
+  if(s.lesson){
+    const {button,title,text}=s.lesson
+    if(s.selected && !$('toast').classList.contains('danger'))$('toast').hidden=true
+    if(button) {
+      const target=towers[button]?$('build').querySelector('g.'+button):$(button)
+      target.classList.add('suggested')
+    }
+    write('lesson',`<h2>${i('flag')}${title}</h2><p>${text}</p>`)
+  }
 }
 
 export function dialog(b,s,done,lowDetail,graphics) {
@@ -368,7 +452,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
     }
   }
   if(s.modal==='help'){
-    content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+`
+    content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+
+      action('tutorial',s.tutorial?t('Отключить обучение в первой главе','Disable Chapter I tutorial'):t('Включить обучение в первой главе','Enable Chapter I tutorial'),'minor')+`
       <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
       <p>${t('Нажмите на пустой каменный круг. В кольце сверху — стрелки, слева — лучники, справа — пушка. Нажмите на сектор, чтобы построить башню. Чтобы закрыть кольцо, нажмите мимо него.', 'Select an empty stone circle. The ring shows riflemen at the top, archers on the left and a cannon on the right. Select a sector to build or tap outside to cancel.')}</p>
       <p>${t('Наведите мышь на сектор или задержите на нём палец, чтобы увидеть дальность без покупки. Полоски покажут, где стреляют сразу две башни. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Hover over a sector or press and hold it to see the range without buying. Stripes show where two towers can fire. Select a built tower to upgrade or sell it.')}</p>

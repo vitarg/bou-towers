@@ -3,6 +3,7 @@ import './style.css'
 import './dialogs.css'
 import './mobile.css'
 import './build.css'
+import './tutorial.css'
 import './ideas.css'
 import './argun/panorama.css'
 import './menu.css'
@@ -17,7 +18,8 @@ import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
 import { draw } from './effects.js'
-import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen, placeBuildMenu } from './interface.js'
+import { tutorialStep } from './tutorial.js'
+import { $, mount, stats, mapTitle, markers, dialog, skillTimers, titleScreen, placeBuildMenu, placeTutorial } from './interface.js'
 
 setLanguage(loadSetting('language') || (navigator.language.startsWith('ru') ? 'ru' : 'en'))
 
@@ -85,7 +87,8 @@ function save(key,n) {
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
-const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
+const tutorial=loadSetting('tutorial')
+const ui={muted:!!loadNumber('muted'),speed:1,modal:null,tutorial:tutorial===null?!done:tutorial==='1'}
 const keys=new Set()
 let battle, skillDrag, toastTimer, lastFrame, elapsed=0, nextAudio=0
 let pointer=null, dirty=true, statsDirty=false
@@ -114,7 +117,14 @@ function refresh() {
   ui.compact=view.compact
   ui.painted=view.painted
   ui.canReplay=battle.paused&&view.painted&&!!view.reel.scene()
+  ui.lesson=tutorialStep(battle,ui)
+  if(ui.lesson) view.markersDirty=true
   stats(battle,ui)
+}
+
+function setTutorial(enabled){
+  ui.tutorial=enabled
+  save('tutorial',Number(enabled))
 }
 
 function resetInput(){
@@ -242,6 +252,7 @@ function onBattle(event,data) {
       ui.unlocked=heroKinds[battle.index]
       save('done',done)
     }
+    if(event==='win' && battle.index===0 && ui.tutorial)setTutorial(false)
     audio.setBattle(0,0)
     clear()
     if(event==='win' && view.director) {
@@ -351,7 +362,7 @@ function upgrade() {
 }
 
 function clickAction(id) {
-  if(!$('build').hidden && !towers[id] && id!=='in' && id!=='out'){
+  if(!$('build').hidden && !towers[id] && id!=='in' && id!=='out' && id!=='skipTutorial'){
     clear()
     refresh()
   }
@@ -389,6 +400,7 @@ function clickAction(id) {
       save('language',language)
       break
     case 'help': modal('help');break
+    case 'skipTutorial': setTutorial(false);break
     case 'graphics': modal('graphics');break
     case 'ideas': modal('ideas');break
     case 'chapter': modal('campaign');break
@@ -465,6 +477,7 @@ function clickDialog(btn) {
     return
   }
   switch(action){
+    case 'tutorial':setTutorial(!ui.tutorial);modal(null);break
     case 'home':load(readProgress(done,heroChoice).index,null,true);break
     case 'next':load(battle.index+1);break
     case 'retry':requestMap(battle.index);break
@@ -615,11 +628,12 @@ function controls() {
       }
       return
     }
-    if(code==='Space' && (e.target===$('home') || e.target===$('pauseReplay')))return
+    if(code==='Space' && (e.target===$('home') || e.target===$('pauseReplay') || e.target===$('skipTutorial')))return
     if(code==='Space' && e.target.classList?.contains('sector'))return
     if(code==='Tab' && !$('build').hidden){
       e.preventDefault()
       const sectors=Object.keys(towers)
+      if(!$('tutorial').hidden)sectors.push('skipTutorial')
       if(e.shiftKey) sectors.reverse()
       const next=(sectors.indexOf(e.target.id)+1)%sectors.length
       $(sectors[next]).focus({preventScroll:true})
@@ -651,7 +665,8 @@ function frame(now) {
   lastFrame=now
   // Hover follows the pointer even while the simulation is paused.
   const browsing=!ui.home && !ui.modal && !ui.selected && !ui.kind && !view.director?.active
-  if(view.highlightSite(gestures.active?null:ui.hover,browsing?Math.max(0,delta):null))dirty=true
+  const site=gestures.active?null:ui.hover||ui.lesson?.pad
+  if(view.highlightSite(site,browsing?Math.max(0,delta):null))dirty=true
   if(ui.home){
     const p=departure?Math.max(0,now-departure)/1350:0
     if(p>=1){
@@ -730,6 +745,7 @@ function frame(now) {
     }
     if(view.markersDirty) {
       markers(view)
+      if(ui.lesson)placeTutorial(view,ui.lesson)
       view.markersDirty=false
     }
     dirty=false

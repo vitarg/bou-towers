@@ -88,6 +88,8 @@ async function restore(tab) {
 async function play(file) {
   const tab = await context.newPage()
   const button = name => tab.getByRole('button', { name })
+  const tutorial = tab.getByRole('complementary', { name: 'Обучение' })
+  const lesson = name => tutorial.getByRole('heading', { name }).waitFor()
   const gold = () => tab.locator('#gold').innerText()
   const requests = []
   let step = 'загрузка «Долины Аргуна»'
@@ -129,6 +131,15 @@ async function play(file) {
     await tab.getByRole('heading', { name: 'Долина Аргуна' }).waitFor()
     assert.equal(await gold(), '260')
 
+    step = 'пропуск обучения и возврат через справку'
+    await lesson('Защитите аул')
+    await click(/^Пропустить обучение$/)
+    assert(await tutorial.isHidden())
+    await click(/^Как играть/)
+    await click(/^Включить обучение в первой главе$/)
+    await lesson('Защитите аул')
+    assert.equal(await gold(), '260')
+
     step = 'время выхода двух групп пехоты'
     await click(/^Разведка$/)
     const scout = tab.getByRole('dialog')
@@ -141,11 +152,13 @@ async function play(file) {
     assert(await wheel.isHidden())
     await click('площадка')
     await wheel.waitFor()
+    await lesson('Выберите лучников')
     assert.equal(await wheel.getByRole('button').count(), 3)
     for (const name of [/Лучники.*75/, /Стрелки.*105/, /Пушка.*130/])
       assert(await wheel.getByRole('button', { name }).isVisible(), String(name))
     await tab.keyboard.press('Escape')
     await wheel.waitFor({ state: 'hidden' })
+    await lesson('Защитите аул')
     assert.equal(await gold(), '260')
 
     // Проверяем нажатие по крыше, цене и стене. Лучников оставляем на первую волну.
@@ -167,8 +180,10 @@ async function play(file) {
       assert.equal(await gold(), '260')
     }
     step = 'выход пехоты на мост'
+    await lesson('Начните волну')
     await click(/^Начать волну/)
     await button(/В бою/).waitFor()
+    assert(await tutorial.isHidden())
     const empty = await frame(tab)
     await waitForFrame(tab, shot => shot.infantry >= 8 && changes(empty.bridge, shot.bridge) >= 100,
       'Пехота не дошла до моста', 45000)
