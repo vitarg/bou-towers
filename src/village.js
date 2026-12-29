@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { craft,finish } from './argun/craft.js'
 import { createWatchtower } from './towers.js'
-import { createVillager } from './units.js'
+import { residents } from './residents.js'
+import { villageDamage } from './village-damage.js'
 import { villagePlan } from './village-plan.js'
 
 const cube = new THREE.BoxGeometry().toNonIndexed()
@@ -17,51 +18,44 @@ const facet = new THREE.DodecahedronGeometry(.5)
 const stone = [0xac9677, 0xc3ac88, 0xd7bf99, 0xbca789, 0xd8c6a9]
 const oak = 0x78492b, beam = 0x523321, teal = 0x23726a
 
-function waterTrip(root, door) {
-  const person = createVillager()
-  // The scenery is disposed on map changes. Keep the fighters' material separate.
-  const skin=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
-  person.root.traverse(node => { if (node.isMesh) node.material = skin })
-  root.add(person.root)
-  // Follow the landing behind the washing, then the centres of the six treads.
-  const path = new THREE.CatmullRomCurve3([
-    [-1.66, -1.16], [-1.62, -.4], [-1.49, -.126], [-1.18, -.085],
-    [-.64, -.085], [-.412, -.041], [-.368, .217], [-.44, .96], [-.44, 1.174],
-  ].map(([x,z]) => new THREE.Vector3(x,0,z)))
-  const { clamp, smoothstep } = THREE.MathUtils
-  const tangent = new THREE.Vector3()
-  return time => {
-    const t = time % 26
-    const leg = Math.min(t, 16 - t)
-    if (leg <= .25 && !person.root.visible && !door.rotation.y) return false
-    door.rotation.y = -1.45 * smoothstep(leg,.25,.95) * (1-smoothstep(leg,2.1,2.8))
-    person.root.visible = leg >= 1
-    if (!person.root.visible) return true
-    const progress = clamp((leg-1)/5.5,0,1)
-    const pos = path.getPointAt(progress,person.root.position)
-    path.getTangentAt(progress,tangent)
-    const slope = .093/.195
-    pos.y = clamp(.592 - (pos.z+.085)*slope, .037,.595)
-    const turn = smoothstep(t,8.35,9.42)
-    person.root.rotation.y = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
-    const walking = 1-smoothstep(leg,6.2,6.5)
-    const lift = smoothstep(leg,5.45,6.18)
-    const dip = smoothstep(t,6.6,7.25)*(1-smoothstep(t,7.5,8.15))
-    const incline = pos.z > -.085 && pos.z < 1.085 ? (turn ? slope : -slope) : 0
-    person.animate((t-1)*Math.PI*18/5.5,walking,incline,lift,dip,t>=7.35)
+// Each pair opens away from the centre of its window. Use one draw for
+// all the leaves, including their battens on the inside and outside.
+function shutters(root, material, geometry, windows) {
+  const mesh = new THREE.InstancedMesh(geometry,material,windows.length)
+  mesh.name = 'shutters'
+  mesh.castShadow = mesh.receiveShadow = true
+  root.add(mesh)
+  const leaf = new THREE.Object3D()
+  let last
+  return (time, alarm) => {
+    const shut = alarm ? Math.min(time-alarm.start, Math.max(alarm.start+2.6,alarm.end)-time+.94) : 0
+    const t = THREE.MathUtils.clamp(shut,0,.94)
+    if (t===last) return false
+    last=t
+    let i=0
+    for (const {hinge,angle,side,w,h,delay} of windows) {
+      const progress=THREE.MathUtils.smoothstep(t,delay,delay+.48)
+      const turn=.16+(Math.PI-.16)*progress
+      leaf.position.copy(hinge)
+      leaf.rotation.y=angle+(side===1 ? -turn : turn-Math.PI)
+      leaf.scale.set(w,h,1)
+      leaf.updateMatrix()
+      mesh.setMatrixAt(i++,leaf.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate=true
     return true
   }
 }
 
 export function createVillage(seed = 0, inhabited = false, painted = false) {
   const root = new THREE.Group()
-  const parts = [], chimneys = []
+  const parts = [], chimneys = [], windows = [], roofs = []
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })
   if(painted) craft(material)
   const stonework=new Set([...stone,0x908067,0x75634e,0x8e7c63,0x96826b,0xc5ac88,0xbca27d,0x665d4f,0xddcfab,0xc3ac89,0x9f886b,0x987357,0xd9bc95,0xd0b48d,0xcaa776,0xa58967,0xbb9664,0xc29d69])
   const plaster=new Set([0xc4a67f,0xd4b997,0xe0c29a])
   const wool=new Set([0x134751,0x912e1b,0x963c28,0xd78136,0xf2c67b,0xecce8e,0xe4b86e,teal,0xf3e7cb,0xb86537,0xe5cc8d])
-  let door
+  let door, lowerDoor
   let state = 7427 + seed
   const random = () => (state = Math.imul(1664525, state) + 1013904223 >>> 0) / 4294967296
   const pick = colors => colors[Math.floor(random() * colors.length)]
@@ -92,6 +86,16 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     parts.push(piece)
   }
   const box = (...args) => part(cube, ...args)
+
+  function movable(start,name,pivot) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts.splice(start)),material)
+    mesh.name=name
+    mesh.position.copy(pivot).applyMatrix4(frame)
+    mesh.geometry.translate(-mesh.position.x,-mesh.position.y,-mesh.position.z)
+    mesh.castShadow=mesh.receiveShadow=true
+    root.add(mesh)
+    return mesh
+  }
 
   // Window panes, lamp glass and their reflected pools share one additive pass.
   // Bake the falloff into small rings so lighting costs no extra shadow maps.
@@ -167,7 +171,19 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   function house(x, y, z, angle, width, depth, height, color, doorSide) {
     frame.makeRotationY(angle).setPosition(x, y, z)
     const half = width / 2, front = depth / 2
-    box(color, 0, height / 2, 0, width, height, depth)
+    const low=height<1.65
+    function windowLeaves(cx,cy,w,h,delay) {
+      for (const side of [-1,1]) {
+        const hinge = new THREE.Vector3(cx+side*w,cy,front+.088).applyMatrix4(frame)
+        windows.push({hinge,angle,side,w,h,delay:delay+(side===1?.07:0)})
+      }
+    }
+    // Leave room inside the parapet for the broken end of the roof.
+    box(0x39271f, 0, (height-.52)/2, 0, width-.15, height-.52, depth-.15)
+    for (const side of [-1,1]) {
+      box(color, 0, height/2, side*(front-.05), width, height, .1)
+      box(color, side*(half-.05), height/2, 0, .1, height, depth-.2)
+    }
     box(0x908067, 0, .09, 0, width + .05, .18, depth + .05)
     if(painted) {
       // Let the raking sun pick out a few raised stones along the flat walls.
@@ -187,17 +203,23 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
           size, .17, .208)
       }
     }
-    // Exposed joists, a course of slate and packed earth under the roof parapet.
-    for (let i = -half + .09; i < half; i += .24) {
-      box(oak, i, height - .055, .025, .078, .085, depth + .29)
+    // The chimney stands on the sound half. Split the joists and packed
+    // earth at the same seam so the carpet and firewood fall with the roof.
+    const cut = doorSide===1 ? -.15 : .36
+    function slab(side) {
+      for (let i = -half + .09; i < half; i += .24) {
+        if ((i-cut)*side>0) box(oak, i, height - .055, .025, .078, .085, depth + .29)
+      }
+      const span = half-side*cut
+      const center = cut+side*span/2
+      box(beam,center+side*.0525,height,0,span+.105,.075,depth+.22)
+      box(0xa98251,center+side*.0475,height+.07,0,span+.095,.092,depth+.2)
+      box(0xc29d69,center+side*.009,height+.12,0,span+.018,.028,depth+.04)
+      for (const sign of [-1,1])
+        box(pick(stone),center+side*.05,height+.16,sign*(front+.06),span+.1,.108,.085)
+      box(pick(stone),side*(half+.06),height+.16,0,.085,.108,depth+.04)
     }
-    box(beam, 0, height, 0, width + .21, .075, depth + .22)
-    box(0xa98251, 0, height + .07, 0, width + .19, .092, depth + .2)
-    box(0xc29d69, 0, height + .12, 0, width + .035, .028, depth + .04)
-    for (const side of [-1, 1]) {
-      box(pick(stone), 0, height + .16, side * (front + .06), width + .2, .108, .085)
-      box(pick(stone), side * (half + .06), height + .16, 0, .085, .108, depth + .04)
-    }
+    slab(-doorSide)
     const cx = -doorSide * (half - .28), cz = -front + .27
     box(0x987357, cx, height + .36, cz, .21, .48, .22)
     box(0xd9bc95, cx, height + .6, cz, .26, .07, .27)
@@ -214,8 +236,15 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     }
     chimneys.push(new THREE.Vector3(cx, height + .66, cz).applyMatrix4(frame))
 
+    if (low && painted) {
+      const edge=front+.135
+      box(0x912e1b, .8, height+.23, front, .477, .034, .28)
+      runner(.8,height+.245,edge,.477,.77,false)
+    }
+    const panel = parts.length
+    slab(doorSide)
     const roof = height + .136
-    if (height < 1.65) {
+    if (low) {
       // A woven rug laid out to dry beside the ladder.
       box(0x963c28, -.27, roof + .01, .05, 1.164, .02, .759)
       for (const side of [-1, 1]) {
@@ -233,9 +262,6 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
           for(let i=0;i<16;i++)
             box(0xd8b06a,-.27+side*.598,roof+.009,-.296+i*.046,.054,.009,.019)
         }
-        const edge=front+.135
-        box(0x912e1b, .8, height+.23, front, .477, .034, .28)
-        runner(.8,height+.245,edge,.477,.77,false)
       }
     } else if (doorSide === 1) {
       for (let i = 0; i < 7; i++) {
@@ -252,18 +278,34 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       }
     }
 
+    const leaf = movable(panel,'roof',new THREE.Vector3(doorSide*half,height,0))
+    leaf.geometry.rotateY(-angle)
+    leaf.rotation.set(0,angle,0,'YXZ')
+    // Expose the broken joist ends only as the gap opens.
+    const debris = parts.length
+    for (let i=0;i<8;i++) {
+      const dz=(i-3.5)*depth/8
+      const dx=doorSide*(.04+random()*.095)
+      box(i%2?0x362319:0x5b412f,cut+dx,height+.035,dz,.24+random()*.19,.093,.092,
+        random()*.37,random()*.57-.28,-doorSide*(.36+random()*.57))
+      part(facet,i%3?0x635043:0x957151,cut-dx*.29,roof,dz,.16+random()*.13,
+        .07+random()*.11,.18+random()*.13,random(),random())
+    }
+    box(0x473225,cut+doorSide*.04,roof+.017,front+.059,.5,.096,.12,.17,.08,-doorSide*.59)
+    const splinters=movable(debris,'broken-joists',new THREE.Vector3(cut,height,0))
+    const vent = new THREE.Vector3(cut+doorSide*.1,height+.06,0).applyMatrix4(frame)
+    roofs.push({leaf,splinters,vent,side:doorSide,threshold:low?.25:x<0?.55:.8})
+
     const doorX = doorSide * width * .21
-    const opens = inhabited && x < 0
+    const opens = low || (inhabited && x < 0)
     box(opens ? 0x251d19 : beam, doorX, .37, front + .015, .42, .75, .052)
     const start = parts.length
     for (let i = -2; i <= 2; i++) box(oak, doorX + i * .067, .34, front + .047, .062, .68, .035)
     for (const h of [.11, .59]) box(beam, doorX, h, front + .069, .33, .044, .017)
     if (opens) {
-      door = new THREE.Mesh(mergeGeometries(parts.splice(start)),material)
-      door.position.set(doorX-.164,0,front+.047).applyMatrix4(frame)
-      door.geometry.translate(-door.position.x,-door.position.y,-door.position.z)
-      door.castShadow = door.receiveShadow = true
-      root.add(door)
+      const mesh=movable(start,low?'lower-door':'upper-door',new THREE.Vector3(doorX-.164,0,front+.047))
+      if (low) lowerDoor=mesh
+      else door=mesh
     }
     box(oak, doorX, .767, front + .04, .52, .083, .109)
     if(painted) {
@@ -280,8 +322,8 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     }
     box(oak, -doorX, .53, front + .04, .033, .3, .046)
     if(painted) box(oak, -doorX, .603, front+.045,.279,.023,.037)
+    windowLeaves(-doorX,.53,.15,.32,low?0:x<0?.14:.26)
     for (const side of [-1, 1]) {
-      box(teal, -doorX + side * .215, .53, front + .032, .122, .31, .035, 0, side * -.18)
       box(beam, side * half, .57, -.17, .038, .3, .185)
       box(oak, side * half, .737, -.17, .081, .045, .251)
       if(painted) pane(side*(half+.021),.57,-.17,.007,.264,.14,0xff882f)
@@ -291,6 +333,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       box(beam, 0, .981, front + .17, width + .09, .09, .42)
       for (let i = -1; i <= 1; i++) {
         box(0x312922, i * width * .28, 1.38, front + .016, .238, .48, .036)
+        if (i) windowLeaves(i*width*.28,1.38,.121,.484,x<0?.28:.38)
         if(painted) {
           pane(i*width*.28,1.38,front+.038,.205,.44,.006,i===0 ? 0xffb343 : 0xff8725)
           box(beam,i*width*.28,1.46,front+.049,.228,.029,.029)
@@ -377,7 +420,11 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   house(...plan.houses[2], 1.285, 0xe0c29a, -1)
   box(0xc5ac88, 1.16, .121, 1.722, .61, .184, .486)
 
-  for (const segment of plan.walls) wall(...segment)
+  // The top two courses by the gate can break loose independently.
+  const [frontWall,...fixedWalls]=plan.walls
+  const [x1,z1,x2,z2,base,height,rows]=frontWall
+  wall(x1,z1,x2,z2,base,height/2,rows/2)
+  for (const segment of fixedWalls) wall(...segment)
   if(painted) {
     // Basal course and stone threshold joining the entrance to the dusty track.
     wall(-.969,2.369,2.286,2.369,-.166,.218,1,.232)
@@ -448,7 +495,22 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   village.name='aul'
   village.castShadow = village.receiveShadow = true
   root.add(village)
-  if(!painted) return { root, chimneys, yard: door && waterTrip(root, door) }
+  parts.length=0
+  for (let i=0;i<3;i++) box(teal,(i+.5)/3,0,0,.316,1,.028)
+  for (const sign of [-1,1]) for (const y of [-.32,.32])
+    box(beam,.5,y,.017*sign,.95,.08,.008)
+  const swing=shutters(root,material,mergeGeometries(parts),windows)
+  part(painted?dressed:cube,stone[1],0,0,0,1,1,1)
+  const damage=villageDamage(root,material,parts.pop(),plan,roofs)
+  const people=residents(root,door,lowerDoor)
+  function yard(time,battle) {
+    const alarm=battle?.alerts.findLast(a=>a.start<=time)
+    const moved=people(time,alarm)
+    const changed=swing(time,alarm)
+    return damage(time,battle) || moved || changed
+  }
+  yard(0)
+  if(!painted) return { root, chimneys, yard }
   const night = new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({
     vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
     toneMapped:false,fog:false,
@@ -461,5 +523,5 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     flag.rotation.y = .26*Math.sin(time*2.7+seed)+.1*Math.sin(time*4.25+seed)
     flag.rotation.x = .085*Math.sin(time*2.5+seed)
   }
-  return { root, chimneys, yard: door && waterTrip(root, door), setDusk }
+  return { root, chimneys, yard, setDusk }
 }

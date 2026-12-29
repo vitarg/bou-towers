@@ -162,29 +162,39 @@ export function swifts(scene){
 
 // Overlapping wisps rise from each real chimney. Expansion and drift are
 // computed in the vertex shader so the puffs face the camera throughout the flight.
-export function smoke(scene) {
+function plumes(scene,soot) {
   const shape=new T.PlaneGeometry()
   const geo=new T.InstancedBufferGeometry().copy(shape)
-  const uniforms={seconds:paint.breeze,dusk:paint.sunHeight,field:paint.field}
+  const uniforms={seconds:soot?{value:0}:paint.breeze,dusk:paint.sunHeight,field:paint.field}
+  if(soot)uniforms.ages={value:new T.Vector3()}
   const shader=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms,
+    transparent:true,depthWrite:false,uniforms,defines:soot?{SOOT:1}:{},
     vertexShader:`
       attribute vec4 outlet;
       varying vec2 v;
       varying float strength,turn;
       uniform float seconds;
+      #ifdef SOOT
+        uniform vec3 ages;
+      #endif
       void main(){
         float age=fract(outlet.w+seconds*.228);
         float at=seconds-age*3.69+outlet.z;
-        vec3 p=outlet.xyz;
+        vec3 p=(modelMatrix*vec4(outlet.xyz,1.)).xyz;
         p.y+=1.36*age+.32*sin(2.94*age)+.16*age*sin(2.22*at);
         p.x+=age*age*2.88+age*(.18*sin(2.82*at)+.137*cos(3.93*at));
         p.z+=.39*age*cos(at*1.52);
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        mv.xy+=position.xy*(.16+1.12*age);
+        float size=.16+1.12*age;
+        strength=mix(.18,.31,step(12.,abs(p.x)))*pow(1.-age,1.04)*smoothstep(.0,.061,age);
+        #ifdef SOOT
+          p.y+=1.42*age;
+          size+=.48+.65*age;
+          strength=.59*(1.-age)*smoothstep(0.,.21,ages[int(outlet.w)]-age*4.39);
+        #endif
+        vec4 mv=viewMatrix*vec4(p,1.);
+        mv.xy+=position.xy*size;
         gl_Position=projectionMatrix*mv;
         v=uv*2.-1.;
-        strength=mix(.18,.31,step(12.,abs(p.x)))*pow(1.-age,1.04)*smoothstep(.0,.061,age);
         turn=outlet.w*8.92+at*.747;
       }`,
     fragmentShader:`
@@ -197,25 +207,46 @@ export function smoke(scene) {
         vec3 noise=texture2D(field,.119*(r*v)+turn*.04).rgb-.5;
         float alpha=clamp(1.-dot(v,v)+noise.r*.59+noise.g*.34,0.,1.);
         vec3 steam=mix(vec3(.86,.836,.78),vec3(.615,.42,.338),dusk);
+        #ifdef SOOT
+          steam=vec3(.054,.044,.036)+.069*noise.r;
+        #endif
         gl_FragColor=vec4(steam,alpha*alpha*strength*(1.-smoothstep(.71,1.,dot(v,v))));
         #include <colorspace_fragment>
       }`
   })
   const mesh=new T.Mesh(geo,shader)
-  mesh.name='chimney-smoke'
+  mesh.name=soot?'roof-smoke':'chimney-smoke'
   mesh.frustumCulled=false
   scene.add(mesh)
+  return mesh
+}
+
+function outlets(geo,points) {
+  const data=[]
+  points.forEach(({x,y,z},j)=>{
+    for(let i=0;i<27;i++) data.push(x,y,z,j+(j*.31+i/27)%1)
+  })
+  geo.setAttribute('outlet',new T.InstancedBufferAttribute(new Float32Array(data),4))
+  geo.instanceCount=data.length/4
+}
+
+export function roofSmoke(root,vents) {
+  const mesh=plumes(root,true)
+  // Billboards face the camera in world space even on the mirrored map.
+  mesh.material.side=T.DoubleSide
+  mesh.material.forceSinglePass=true
+  outlets(mesh.geometry,vents)
+  return mesh
+}
+
+export function smoke(scene) {
+  const {geometry:geo}=plumes(scene,false)
   let previous
   return land=>{
     if(previous!==land) {
       if(previous)geo.dispose()
       previous=land
-      const points=[]
-      land.chimneys.forEach(({x,y,z},j)=>{
-        for(let i=0;i<27;i++) points.push(x,y,z,j*.31+i/27)
-      })
-      geo.setAttribute('outlet',new T.InstancedBufferAttribute(new Float32Array(points),4))
-      geo.instanceCount=points.length/4
+      outlets(geo,land.chimneys)
     }
   }
 }

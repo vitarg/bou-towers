@@ -14,6 +14,7 @@ import { Volley } from './argun/volley.js'
 import { Reel } from './argun/replay.js'
 import { atTick, makeRoom, march } from './argun/columns.js'
 import { Instances } from './instances.js'
+import { Aftermath } from './aftermath.js'
 import { units, heroes, heroKinds } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
@@ -126,6 +127,7 @@ export class View {
     this.ctx=document.querySelector('#effects').getContext('2d')
     this.actors=new T.Group()
     this.instances=new Instances()
+    this.aftermath=new Aftermath()
     this.models=new Map()
 
     // Unit parts are shared. Build one set per idle slot before the first wave.
@@ -190,7 +192,7 @@ export class View {
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
     this.area=this.signs=null
-    this.scene.add(this.actors,this.instances)
+    this.scene.add(this.actors,this.instances,this.aftermath)
     if(previous) releaseScene(previous)
 
     this.painted=painted
@@ -251,6 +253,7 @@ export class View {
     this.fx=[]
     this.reel?.clear()
     this.volley?.scorches.clear()
+    this.aftermath?.clear()
     if(!changed)this.resize()
     this.reset()
   }
@@ -482,6 +485,7 @@ export class View {
   event(name,data) {
     const b=this.b
     if(name==='wave'||name==='lose')this.reel?.clear()
+    if(name==='wave')this.aftermath?.wave(b.time)
     if(name==='clear'||name==='win')this.reel?.finish(b.time)
     if(name==='skill') this.time=null
     if(name==='assist') {
@@ -542,6 +546,7 @@ export class View {
     if(name==='kill' || name==='leak') {
       const model=this.models.get(data)
       const t=name==='leak'?b.time:hitTime(model,data)
+      if(name==='kill'&&data.kind==='guard')this.aftermath?.drop(data,t,this.painted?atTick(data,this.models):data)
       model.fell=t-(name==='leak'?.64:0)
       this.fx.push({type:'text',x:data.x,z:data.z,y:1.55,t,
         text:name==='leak'?'−'+units[data.kind].damage:'+'+units[data.kind].gold, bad:name==='leak'})
@@ -582,13 +587,17 @@ export class View {
     if(name==='impact'&&this.painted){
       const hit=strike(this,data)
       this.fx.push(hit)
+      this.aftermath?.hit(hit)
       if(data.splash)this.volley.scorches.add(hit)
       return hit
     }
     if(name==='impact'){
-      const {x,z}=data.target
+      const {target,from}=data
+      const {x,z,yaw}=target
       const kind=data.tower?.kind??'hero'
-      this.fx.push({type:data.splash?'blast':'impact',kind,range:data.splash,x,y:this.targetY(data.target),z,t:b.time})
+      const hit={type:data.splash?'blast':'impact',kind,range:data.splash,x,y:this.targetY(target),z,t:b.time,target,from,yaw}
+      this.fx.push(hit)
+      this.aftermath?.hit(hit)
     }
   }
 
@@ -628,7 +637,7 @@ export class View {
       }
     }
     this.land.stream(time)
-    const yardMoved=this.land.yard?.(time)
+    const yardMoved=this.land.yard?.(time,b)
     const bend=this.land.crossing?.update(b,time)
     if(bend && this.area?.visible)this.area.bend(this.land)
     if(bend && this.signs)this.signs.visible=false
@@ -720,6 +729,7 @@ export class View {
 
   showBattle(visible){
     this.actors.visible=this.instances.visible=this.sites.visible=visible
+    if(this.aftermath)this.aftermath.visible=visible
     if(this.volley)this.volley.visible=visible
     if(this.area)this.area.visible=false
     if(this.signs)this.signs.visible=false
@@ -758,6 +768,7 @@ export class View {
     if(this.b.hero)this.markHero(destination)
     const stage=this.director?.replay??this
     const clock=stage===this?time:stage.clock
+    this.aftermath?.update(stage,clock)
     const active=this.director?.camera || this.camera
     if(this.volley){
       const scale=active===this.camera?this.scale:this.h*active.projectionMatrix.elements[5]/(2*this.director.focus)

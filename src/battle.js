@@ -62,6 +62,7 @@ export class Battle {
     this.enemies = []
     this.shots = []
     this.leaks = []
+    this.alerts = []
     this.serial = 0
     const [kind] = availableHeroes(index)
     const [x,z] = this.map.hero ?? []
@@ -323,9 +324,16 @@ export class Battle {
       e.progress += units[e.kind].speed * dt * e.pace
       const road = this.roads[e.path]
       road.at(e.progress,e.offset,e)
+      // Allow the same time to reach shelter even when cavalry leads the wave.
+      const last = this.alerts.at(-1)
+      if (last?.end !== Infinity && road.length-e.progress <= units[e.kind].speed*3.6) {
+        this.alerts.push({start:this.time, end:Infinity, previousEnd:last?.end})
+      }
       if (e.progress >= road.length) {
         e.hp = 0
         this.hp = Math.max(0, this.hp-units[e.kind].damage)
+        e.breachTime = this.time
+        e.villageHp = this.hp
         this.leaks.push(e)
         this.breaches++
         this.emit('leak',e)
@@ -343,6 +351,8 @@ export class Battle {
     if (this.hero) this.heroActions(dt)
     if (this.enemies.some(e=>e.hp<=0)) this.enemies = this.enemies.filter(e=>e.hp>0)
     if (!this.queue.length && !this.enemies.length && !this.shots.length) {
+      const alarm = this.alerts.at(-1)
+      if (alarm?.end === Infinity) alarm.end = this.time
       if (this.hero) this.hero.trail = false
       this.gold += this.map.bonus
       if (this.wave === this.map.waves.length-1) {

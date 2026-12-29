@@ -312,7 +312,7 @@ export class Replay {
     this.lowDetail=this.view.lowDetail
     this.land.crossing?.display(MathUtils.lerp(left.drop,right.drop,t))
     this.land.stream(time)
-    this.land.yard?.(time)
+    this.land.yard?.(time,this.view.b)
     this.view.renderer.shadowMap.needsUpdate=true
   }
   // Project only new sounds into the listener's space. A still or a seek
@@ -343,6 +343,6 @@ export class Replay {
     v.renderer.shadowMap.needsUpdate=true
     this.land.crossing?.display()
     this.land.stream(v.time)
-    this.land.yard?.(v.time)
+    this.land.yard?.(v.time,v.b)
   }
 }

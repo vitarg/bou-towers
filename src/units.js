@@ -64,13 +64,17 @@ function group(parent, x = 0, y = 0, z = 0) {
   return g;
 }
 
-function part(parent, key, position, sculpt) {
+function geometry(key, sculpt) {
   if (!parts.has(key)) {
     const model = new Part();
     sculpt(model);
     parts.set(key, model.bake());
   }
-  const mesh = new THREE.Mesh(parts.get(key), unitMaterials[0]);
+  return parts.get(key);
+}
+
+function part(parent, key, position, sculpt) {
+  const mesh = new THREE.Mesh(geometry(key, sculpt), unitMaterials[0]);
   mesh.name = key;
   mesh.position.set(...position);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -147,9 +151,10 @@ function stride(upper, lower, a, b, down, forward, sign) {
 }
 
 // A shorter, unarmed figure for the village. Both hands hold the same jug.
-export function createVillager() {
-  const root = group(), cloth = 0x167771, sash = 0xe7a342;
-  const body = part(root,'villager',[0,.25,0],p => {
+export function createVillager(potter = false) {
+  const root = group(), cloth = potter ? 0xb94f29 : 0x167771, sash = potter ? 0xf1d190 : 0xe7a342;
+  const outfit = potter ? 'potter-coat' : 'villager';
+  const body = part(root,outfit,[0,.25,0],p => {
     p.taper(cloth,[0,.099,0],.083,.112,.215,.78);
     p.taper(cloth,[0,-.025,0],.118,.085,.133,.82);
     p.taper(sash,[0,.029,0],.092,.096,.033,.82);
@@ -160,7 +165,7 @@ export function createVillager() {
     p.taper(ivory,[0,.143,0],.094,.09,.063);
     p.oval(ivory,[0,.171,0],[.091,.039,.09]);
   });
-  const arms = part(body,'villager-arms',[0,.186,0],p => {
+  const arms = part(body,outfit+'-arms',[0,.186,0],p => {
     for (const s of [-1,1]) {
       p.link(cloth,[s*.089,0,0],[s*.121,-.128,.034],.044,.037);
       p.link(cloth,[s*.121,-.128,.034],[s*.083,-.155,.18],.037,.029);
@@ -175,7 +180,7 @@ export function createVillager() {
   });
   const water = part(jug,'jug-water',[0,.081,0],p => p.taper(0x55bdb9,[0,0,0],.042,.042,.004));
   const legs = [-1,1].map(s => {
-    const thigh = part(root,'villager-thigh',[s*.048,.25,0],p => p.taper(cloth,[0,-.06,0],.034,.046,.128));
+    const thigh = part(root,outfit+'-thigh',[s*.048,.25,0],p => p.taper(cloth,[0,-.06,0],.034,.046,.128));
     const calf = part(thigh,'villager-calf',[0,-.119,0],p => {
       p.taper(boot,[0,-.055,0],.027,.04,.119);
       p.box(boot,[0,-.106,.013],[.065,.047,.096]);
@@ -209,27 +214,31 @@ function guardArm(body) {
     p.link(red,[-.054,-.109,.104],[-.049,-.088,.143],.052);
     p.oval(skin,[-.049,-.079,.163],[.041,.051,.041]);
   });
-  const shield = part(body,'buckler',[-.268,.181,.216],p => {
-    const disk = (c,a,b,r,s) => p.link(c,[0,0,a],[0,0,b],r,s,16);
-    p.link(boot,[0,-.114,-.065],[0,.114,-.065],.018);
-    for(const s of [-1,1]) p.link(boot,[0,s*.105,-.069],[0,s*.105,0],.024);
-    disk(leather,-.027,-.004,.243,.254);
-    disk(0xb68947,-.004,.016,.255,.249);
-    disk(0xf8cf79,.016,.025,.249,.229);
-    disk(0x234046,.025,.038,.227,.157);
-    disk(0x305559,.038,.042,.157,.112);
-    disk(0xc69b54,.042,.052,.09,.078);
-    disk(0x596573,.052,.082,.073,.055);
-    disk(steel,.082,.093,.055,.03);
-    for(let i=0;i<8;i++){
-      const a=i*tau/8, x=Math.sin(a), y=Math.cos(a);
-      if(i%2===0) p.link(0xefbd65,[x*.077,y*.077,.046],[x*.187,y*.187,.04],.029,.001,4);
-      p.oval(0xf7cb7f,[x*.211,y*.211,.03],[.012,.012,.008]);
-    }
-  });
+  const shield = part(body,'buckler',[-.268,.181,.216],buckler);
   shield.rotation.order = 'YXZ';
   return shield;
 }
+
+function buckler(p) {
+  const disk = (c,a,b,r,s) => p.link(c,[0,0,a],[0,0,b],r,s,16);
+  p.link(boot,[0,-.114,-.065],[0,.114,-.065],.018);
+  for(const s of [-1,1]) p.link(boot,[0,s*.105,-.069],[0,s*.105,0],.024);
+  disk(leather,-.027,-.004,.243,.254);
+  disk(0xb68947,-.004,.016,.255,.249);
+  disk(0xf8cf79,.016,.025,.249,.229);
+  disk(0x234046,.025,.038,.227,.157);
+  disk(0x305559,.038,.042,.157,.112);
+  disk(0xc69b54,.042,.052,.09,.078);
+  disk(0x596573,.052,.082,.073,.055);
+  disk(steel,.082,.093,.055,.03);
+  for(let i=0;i<8;i++){
+    const a=i*tau/8, x=Math.sin(a), y=Math.cos(a);
+    if(i%2===0) p.link(0xefbd65,[x*.077,y*.077,.046],[x*.187,y*.187,.04],.029,.001,4);
+    p.oval(0xf7cb7f,[x*.211,y*.211,.03],[.012,.012,.008]);
+  }
+}
+
+export const guardShieldGeometry = () => geometry('buckler', buckler);
 
 function infantry(parent, kind) {
   const guard = kind === 'guard';

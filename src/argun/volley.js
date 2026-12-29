@@ -9,7 +9,8 @@ const {min,max,sin,cos,sqrt,PI}=Math
 const TAU=2*PI
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')??{matches:false}
 const lifespan={text:1,impact:.22,blast:1.12,fire:1,dust:.743,hoof:1.36}
-const spentLife=2.45
+// After this instant the same shaft belongs to the persistent road marks.
+export const spentLife=2.45
 const mix=T.MathUtils.lerp
 const axis=new T.Vector3(0,0,1)
 const matrix=new T.Matrix4(),rotation=new T.Quaternion(),direction=new T.Vector3()
@@ -222,9 +223,8 @@ export class Volley extends T.Group {
   arrow(view,f,age){
     const {air,glance,flat}=f.arrow
     spentArrow(a,direction,f,age,view.land)
-    const remaining=min(1,(spentLife-age)*3.2)
     matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(axis,direction))
-    matrix.scale(b.setScalar(remaining)).setPosition(a)
+    matrix.setPosition(a)
     if(this.darts.count<this.darts.instanceMatrix.count)this.darts.setMatrixAt(this.darts.count++,matrix)
     if(glance&&age<.197)this.sparks(f,age)
     if(age>air&&age-air<.18){

@@ -197,7 +197,11 @@ export function terrain(battle,painted=false) {
     const peak=3.1+1.9*sin(x*.8+index)+.9*cos(x*1.6)+.52*cos(x*3.1)
     const ridge=min(back*(.73+crags*.5),peak+1.5-abs(z+13.1)*.92)
     const far=-z-16.7+1.28*sin(x*.96+z*.55)
-    const rim=max(abs(x)-16+.9*sin(z),(z-9.6+cos(x*.64))*(painted?.18:.49))
+    // In portrait the camera looks in from beyond the village. Keep the
+    // out-of-bounds slope below that sightline, including the mirrored map.
+    const side=abs(x)-16+.9*sin(z)
+    const flank=!painted&&x*vx>0 ? min(side,1.8+.24*max(0,abs(x)-18)) : side
+    const rim=max(flank,(z-9.6+cos(x*.64))*(painted?.18:.49))
     const shoulder=ramp(1.48,4.24,trail)
     const gate=ramp(13.6,17.4,abs(x))*ramp(9.8,7.6,abs(z))
     const limit=.52*(trail-1.4)+14*(1-gate)

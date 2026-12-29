@@ -225,15 +225,32 @@ test('Уступы скал в долине не перекрывают тече
   }
 })
 
-test('В классических главах и на последнем рубеже нет новых материалов и эффектов', t=>{
+test('В классических главах двор реагирует на бой без смены света и материалов гор', t=>{
   mockCanvas(t)
   for(const index of maps.keys()) {
-    const {scene, setDusk, setDetail, yard}=landscape(new Battle(index),true)
+    const b=new Battle(index)
+    const {scene, setDusk, setDetail, yard}=landscape(b,true)
     assert.equal(setDusk,undefined)
     assert.equal(setDetail,undefined)
-    assert.equal(!!yard,index===0)
+    assert.ok(yard)
+    assert.ok(scene.getObjectByName('potter'))
+    assert.equal(!!scene.getObjectByName('water-carrier'),index===0)
     for(const name of ['rapids','grass','crags','boughs','road-lanterns'])assert.equal(scene.getObjectByName(name),undefined)
     scene.traverse(o=>assert.equal(o.geometry?.attributes.strata,undefined))
+    const [x,z]=b.map.village
+    const camera=new PerspectiveCamera(34,420/870,.2,160)
+    const v=Object.assign(Object.create(View.prototype),{camera,b,scene:{fog:{}},vertical:true,
+      distance:68.5,center:new Vector3(x,0,z),hud:{classList:{toggle(){}}}})
+    const terrain=scene.children.find(o=>o.material?.map)
+    for (const zoom of [1.8,2.4,3.8]) {
+      v.zoom=zoom
+      v.move()
+      for (const [dx,y,dz] of [[-.44,.48,1.7],[1.65,1.56,.73],[-1,.87,2.34]]) {
+        const target=new Vector3(x+dx*Math.sign(x),y,z+dz).sub(camera.position)
+        const ray=new Raycaster(camera.position,target.clone().normalize(),0,target.length())
+        assert.equal(ray.intersectObject(terrain).length,0,`Склон закрыл аул, глава ${index+1}, масштаб ${zoom}`)
+      }
+    }
   }
 })
 

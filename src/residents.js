@@ -1,0 +1,120 @@
+import * as THREE from 'three'
+import { createVillager } from './units.js'
+
+const { clamp, smoothstep } = THREE.MathUtils
+
+// Each trip is sampled from the clock, including the pose at the instant of alarm.
+// The only cached values are for skipping identical frames and shadow updates.
+export function residents(root, door, lowerDoor) {
+  // The scenery is disposed on map changes. Keep the fighters' material separate.
+  const skin = new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
+  function resident(name) {
+    const person = createVillager(name==='potter')
+    person.root.name = name
+    person.root.traverse(node => { if (node.isMesh) node.material = skin })
+    root.add(person.root)
+    return person
+  }
+  const water = door ? waterTrip(resident('water-carrier'), door) : null
+  const pots = tendPots(resident('potter'), lowerDoor)
+  let lastTime, lastStart, lastEnd, previousEnd
+  return (time, alarm) => {
+    if (time < alarm?.start) alarm = undefined
+    if (time === lastTime && alarm?.start === lastStart && alarm?.end === lastEnd
+      && alarm?.previousEnd === previousEnd) return false
+    lastTime = time
+    lastStart = alarm?.start
+    lastEnd = alarm?.end
+    previousEnd = alarm?.previousEnd
+    const moved = water?.(time, alarm)
+    return pots(time, alarm) || !!moved
+  }
+}
+
+function threshold(root, door, visible, opening) {
+  const angle = opening ? -1.45 * opening : 0
+  if (root.visible === visible && door.rotation.y === angle) return false
+  door.rotation.y = angle
+  root.visible = visible
+  return true
+}
+
+function waterTrip({root, animate}, door) {
+  // Follow the landing behind the washing, then the centres of the six treads.
+  const path = new THREE.CatmullRomCurve3([
+    [-1.66, -1.16], [-1.62, -.4], [-1.49, -.126], [-1.18, -.085],
+    [-.64, -.085], [-.412, -.041], [-.368, .217], [-.44, .96], [-.44, 1.174],
+  ].map(([x,z]) => new THREE.Vector3(x,0,z)))
+  const tangent = new THREE.Vector3()
+  return (time, alarm) => {
+    // Even an immediate all-clear leaves time to reach the house and shut the door.
+    const hiding = alarm && time < alarm.end + 3.4
+    const end = hiding ? alarm.previousEnd : alarm?.end
+    const t = ((hiding ? alarm.start : time) - (end == null ? 0 : end + 3.4)) % 26
+    let leg = Math.min(t, 16 - t)
+    let turn = smoothstep(t,8.35,9.42)
+    let dip = smoothstep(t,6.6,7.25)*(1-smoothstep(t,7.5,8.15))
+    const elapsed = hiding ? time - alarm.start : 0
+    if (elapsed > 0) {
+      // Take the jug out of the well before turning. On the way home just speed up.
+      const rise = .25*dip
+      const pivot = rise + .4*(1-turn)
+      dip *= 1-smoothstep(elapsed,0,rise)
+      turn += (1-turn)*smoothstep(elapsed,rise,pivot)
+      leg = leg < 1 ? leg - elapsed*2 : Math.min(leg,6.5) - 2.4*Math.max(0,elapsed-pivot)
+    }
+    const opening = smoothstep(leg,.25,.95) * (1-smoothstep(leg,2.1,2.8))
+    const moved = threshold(root,door,leg >= 1,opening)
+    if (!root.visible) return moved
+    const progress = clamp((leg-1)/5.5,0,1)
+    const pos = path.getPointAt(progress,root.position)
+    path.getTangentAt(progress,tangent)
+    const slope = .093/.195
+    pos.y = clamp(.592 - (pos.z+.085)*slope, .037,.595)
+    root.rotation.y = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
+    const walking = 1-smoothstep(leg,6.2,6.5)
+    const lift = smoothstep(leg,5.45,6.18)
+    const incline = pos.z > -.085 && pos.z < 1.085 ? -Math.cos(turn*Math.PI)*slope : 0
+    animate((t-1+elapsed*2.4)*Math.PI*18/5.5,walking,incline,lift,dip,t>=7.35)
+    return true
+  }
+}
+
+function tendPots({root, animate}, door) {
+  // Step off the porch and pass between its left post and the front wall.
+  root.scale.x = .9
+  const path = new THREE.CatmullRomCurve3([
+    [1.18,.213,1.16], [1.17,.213,1.68], [1.16,.213,1.84], [1.104,.213,1.929],
+    [.977,.202,1.985], [.863,.182,2.025], [.77,.037,2.037], [.607,.037,1.994],
+    [.5,.037,1.909], [.476,.037,1.8],
+  ].map(p => new THREE.Vector3(...p)))
+  const tangent = new THREE.Vector3(), behind = new THREE.Vector3()
+  let lastPour
+  return (time, alarm) => {
+    const hiding = alarm && time < alarm.end + 2
+    const elapsed = hiding ? time - alarm.start : 0
+    // Reverse the same route at double speed after a short turn towards the house.
+    const leg = hiding ? 2.1 - 2*(elapsed-.42) : alarm ? time-alarm.end-2.35 : 3
+    const opening = smoothstep(leg,-.35,0)*(1-smoothstep(leg,.9,1.4))
+    const moved = threshold(root,door,leg >= 0,opening)
+    const t = (hiding ? alarm.start : time) % 8
+    const pour = smoothstep(t,3,4)*(1-smoothstep(t,4.7,5.7))
+      * (1-smoothstep(elapsed,0,.24))*smoothstep(leg,2.1,2.5)
+    const working = !hiding && leg >= 2.1
+    if (working && pour === lastPour) return moved
+    lastPour = working ? pour : undefined
+    if (!root.visible) return moved
+    const progress = clamp(leg/2.1,0,1)
+    path.getPointAt(progress,root.position)
+    root.position.y = clamp(root.position.y,.037,.213)
+    // Look one step ahead so the jug clears the tight turn beside the post.
+    path.getPointAt(Math.max(0,progress-.065),behind)
+    path.getPointAt(Math.min(1,progress+.065),tangent).sub(behind).normalize()
+    const turn = smoothstep(elapsed,.08,.42)
+    const heading = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
+    root.rotation.y = THREE.MathUtils.lerp(heading,(turn-1)*Math.PI/2,smoothstep(leg,1.88,2.1))
+    const walking = 1-smoothstep(leg,1.9,2.1)
+    animate(progress*Math.PI*8,walking,tangent.y*(hiding ? -1 : 1),.48+.27*pour+.62*walking,.95*pour,true)
+    return true
+  }
+}

@@ -4,6 +4,7 @@ import {Group,PerspectiveCamera,Vector3} from 'three'
 import {Battle} from '../src/battle.js'
 import {towers} from '../src/campaign.js'
 import {View} from '../src/view.js'
+import {createVillage} from '../src/village.js'
 import {arrowLength} from '../src/arrow.js'
 import {Instances} from '../src/instances.js'
 import {createHero} from '../src/units.js'
@@ -132,6 +133,8 @@ test('После последнего попадания дым успевает
 
 test('Если защита пропустила отряд, камера останавливается у ворот и не теряет бойца',()=>{
   const v=sceneOn(),{b}=v
+  const {root,yard}=createVillage(2,true,true)
+  v.land.yard=yard
   b.start()
   while(b.state==='active'&&b.time<100)run(v,4)
   assert.equal(b.state,'ready')
@@ -139,6 +142,10 @@ test('Если защита пропустила отряд, камера ост
   run(v,90)
   const clip=v.reel.scene()
   assert.equal(clip.subject.person,last)
+  const wall=root.getObjectByName('gate-wall')
+  const after=wall.instanceMatrix.array.slice()
+  const shutters=root.getObjectByName('shutters')
+  const open=shutters.instanceMatrix.array.slice()
   assert.ok(clip.end<=end&&end-clip.end<.15&&clip.end-clip.start>1.5)
   const r=new Replay(v,clip),lens=new ActionLens(v,r,false)
   assert.equal(r.impact,undefined)
@@ -147,10 +154,14 @@ test('Если защита пропустила отряд, камера ост
   for(const time of [0,r.duration/2,r.duration]){
     r.time=time
     r.sample()
+    assert.notDeepEqual(wall.instanceMatrix.array,after)
+    assert.notDeepEqual(shutters.instanceMatrix.array,open)
     lens.compose(cam)
     assert.ok(r.models.has(last)&&cam.position.toArray().every(Number.isFinite))
   }
   r.dispose()
+  assert.deepEqual(wall.instanceMatrix.array,after)
+  assert.deepEqual(shutters.instanceMatrix.array,open)
 })
 
 test('Пистолет Идриса в повторе остаётся в руке и даёт одну вспышку',()=>{

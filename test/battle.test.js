@@ -94,12 +94,39 @@ test('Без обороны аул теряет прочность, пораже
   finishWave(game)
   assert.equal(game.hp, game.map.hp - infantry * units.infantry.damage)
   assert.equal(game.state, 'ready')
+  assert.equal(game.alerts.length,1)
+  assert.equal(game.alerts[0].end,game.time)
+  assert.ok(Math.abs(game.leaks[0].breachTime-game.alerts[0].start-3.6)<1/60)
+  assert.equal(game.leaks.at(-1).villageHp,game.hp)
   game.start()
   finishWave(game)
   assert.equal(game.state, 'lost')
+  assert.equal(game.alerts.length,2)
+  assert.equal(game.alerts[1].previousEnd,game.alerts[0].end)
+  assert.equal(game.alerts[1].end,Infinity)
   assert.equal(game.hp, 0)
   assert.equal(game.gold, game.map.coins + game.map.bonus)
   assert.equal(game.start(), false)
+})
+
+test('Тревога начинается у ворот и заканчивается даже при победе без прорыва', () => {
+  const b=new Battle(0)
+  b.wave=b.map.waves.length-1
+  b.start()
+  b.queue.length=0
+  b.spawn({kind:'cavalry',path:0})
+  const rider=b.enemies[0]
+  rider.progress=b.roads[0].length-units.cavalry.speed*3.65
+  b.tick()
+  assert.equal(b.alerts.length,0)
+  b.tick(.05)
+  assert.equal(b.alerts[0].start,b.time)
+  assert.equal(b.alerts[0].end,Infinity)
+  b.damage(rider,rider.hp)
+  b.tick()
+  assert.equal(b.state,'won')
+  assert.equal(b.alerts[0].end,b.time)
+  assert.equal(b.leaks.length,0)
 })
 
 // Очередь покупок между волнами. Повторный выбор площадки улучшает башню.
