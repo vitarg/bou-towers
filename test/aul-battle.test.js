@@ -3,6 +3,8 @@ import test from 'node:test'
 import { AulBattle, waves } from '../src/aul/battle.js'
 import { heroStart, onTrail, troopStart } from '../src/aul/map.js'
 
+const total = waves.reduce((sum,wave) => sum + wave.count,0)
+
 function run(game, seconds) {
   for (let frame=0; frame<Math.round(seconds*60); frame++) game.tick()
 }
@@ -32,6 +34,20 @@ function night(game) {
   return game.enemies[0]
 }
 
+function patrol(game,crossings,aim=true) {
+  let next = 0, direction = 0
+  for (let frame=0; frame<90*60 && game.phase==='night'; frame++) {
+    if (game.phaseTime >= crossings[next]) {
+      direction = -Math.sign(game.hero.z)
+      next++
+    }
+    if (game.hero.z*direction >= 4.8) direction = 0
+    if (aim && !game.hero.cooldown) game.shoot()
+    game.tick(0,direction,true)
+  }
+  assert.equal(game.phase,'dawn')
+}
+
 test('Начало защиты, проверка места и цены при оплате, запрет ночной стройки', () => {
   const game = new AulBattle()
   run(game,30)
@@ -54,17 +70,22 @@ test('Начало защиты, проверка места и цены при 
   assert.equal(game.gold,2)
 })
 
-test('Обе группы следуют расписанию разведки, пустая дорога между ними не завершает ночь', () => {
+test('Обе дороги следуют расписанию разведки, пауза между группами не завершает ночь', () => {
   const game = new AulBattle()
   night(game)
-  const times = [0]
-  while (game.phase === 'night' && game.phaseTime < 15) {
-    for (const enemy of game.enemies) enemy.hp = 0
+  const seen = []
+  while (game.phase === 'night' && game.phaseTime < 45) {
+    for (const enemy of game.enemies) {
+      assert.equal(enemy.lane,enemy.z > 0 ? 'ford' : 'pass')
+      assert.equal(enemy.hp,enemy.heavy ? 95 : 32)
+      seen.push([Math.round(game.phaseTime*10),enemy.lane,enemy.heavy])
+      enemy.hp = 0
+    }
     game.tick()
-    if (game.enemies.length) times.push(Math.round(game.phaseTime*10)/10)
   }
-  assert.deepEqual(waves,[{at:0,count:4},{at:12,count:4}])
-  assert.deepEqual(times,[0,.7,1.4,2.1,12,12.7,13.4,14.1])
+  assert.deepEqual(seen,waves.flatMap(({at,lane,count,heavy}) =>
+    Array.from({length:count},(_,i) => [at*10+7*i,lane,i<heavy])))
+  assert.equal(game.spawned,total)
   assert.equal(game.phase,'dawn')
 })
 
@@ -87,12 +108,16 @@ test('Подмога с Перевала доходит через двор, н�
   assert.ok(game.command())
   assert.equal(game.following,false)
   assert.equal(game.canCommand(),false)
+  until(game,() => game.target)
+  assert.ok(game.shoot())
   until(game,() => game.phaseTime >= 11)
   assert.ok(game.guards.every(g => g.x < 2 && g.z >= 3.9))
-  until(game,() => game.phase === 'dawn')
+  const squad = game.guards
+  patrol(game,[13,25,37])
   run(game,.5)
   assert.ok(game.hero.x < 4)
-  assert.ok(game.guards.every(g => g.x < 3))
+  const survivors = squad.filter(g => g.hp)
+  assert.ok(survivors.length > 0 && survivors.every(g => g.x < 3))
   until(game,() => game.phase === 'morning')
   assert.equal(game.hero.x,heroStart.x)
   assert.equal(game.hero.z,heroStart.z)
@@ -126,8 +151,10 @@ test('За воротами герой защищён от удара, смен�
   Object.assign(enemy,{x:-1.55,z:5})
   game.tick()
   assert.equal(gate.hp,73)
+  assert.equal(gate.lastHit,game.time)
   assert.equal(game.hero.hp,75)
   assert.equal(enemy.hp,18)
+  assert.equal(enemy.lastHit,game.time)
   game.hero.x = -1.2
   run(game,1)
   assert.equal(game.hero.hp,75)
@@ -148,13 +175,14 @@ test('Потеря последнего защитника снимает при
   assert.equal(last.hp,0)
   assert.equal(game.following,false)
   assert.equal(game.command(),false)
-  game.spawned = 8
+  game.spawned = total
   for (const site of game.sites) if (site.kind === 'house') site.hp = 0
   Object.assign(game.hero,{x:-3,z:5})
   assert.ok(game.shoot())
   assert.equal(game.phase,'dawn')
   assert.equal(game.gold,7)
   assert.equal(game.income.total,1)
+  assert.deepEqual(game.losses,['pass-house','ford-house'])
   until(game,() => game.phase === 'morning')
   assert.ok(game.guards.every(g => g.hp === 50))
 })
@@ -182,7 +210,7 @@ test('Ранение останавливает приказ и стрельбу
   assert.equal(game.hero.x,heroStart.x)
 })
 
-test('Мельница или башня с воротами позволяют дойти до второго утра и получить доход один раз', () => {
+test('С мельницей всадник возвращается к Броду, с башней остаётся на Перевале. Оба дома целы', () => {
   for (const kind of ['mill','tower']) {
     const shots = []
     const game = new AulBattle((type,source) => { if (type === 'shot') shots.push(source) })
@@ -194,12 +222,14 @@ test('Мельница или башня с воротами позволяют 
     assert.ok(game.command())
     run(game,7)
     night(game)
-    until(game,() => game.phase !== 'night')
-    assert.equal(game.phase,'dawn')
+    patrol(game,kind === 'mill' ? [13,25,37] : [13])
     if (kind === 'tower') assert.ok(shots.includes(building))
     const income = kind === 'mill' ? 5 : 3
     assert.equal(game.gold,income)
     assert.equal(game.income.total,income)
+    assert.deepEqual(game.losses,['ford-gate'])
+    assert.equal(game.homeHp,game.home.maxHp)
+    assert.equal(game.lastLane,null)
     until(game,() => game.phase === 'morning')
     assert.ok(game.guards.every(g => g.hp === 50 && g.x > 8))
     assert.equal(game.hero.hp,75)
@@ -207,6 +237,33 @@ test('Мельница или башня с воротами позволяют 
     run(game,30)
     assert.equal(game.gold,income)
   }
+})
+
+test('Без отряда у ворот всадник за те же три переезда не спасает мельницу', () => {
+  const game = new AulBattle()
+  purchase(game,'mill')
+  purchase(game,'gate')
+  Object.assign(game.hero,{x:0,z:5})
+  night(game)
+  patrol(game,[13,25,37])
+  assert.ok(game.losses.includes('ford-mill'))
+  assert.equal(game.income.mill,0)
+})
+
+test('Без прицельных выстрелов прорыв с Перевала оставляет след в отчёте после ремонта', () => {
+  const game = new AulBattle()
+  assert.ok(game.command())
+  purchase(game,'mill')
+  purchase(game,'gate')
+  Object.assign(game.hero,{x:0,z:5})
+  assert.ok(game.command())
+  run(game,10)
+  night(game)
+  patrol(game,[13,25,37],false)
+  assert.ok(game.homeHp > 0 && game.homeHp < game.home.maxHp)
+  assert.equal(game.lastLane,'pass')
+  assert.equal(game.home.hp,game.home.maxHp)
+  assert.equal(game.income.total,4)
 })
 
 test('После прорыва ворот враги ломают мельницу, её ремонт не приносит монет задним числом', () => {
@@ -219,6 +276,8 @@ test('После прорыва ворот враги ломают мельни�
   assert.ok(game.command())
   Object.assign(game.hero,heroStart)
   night(game)
+  until(game,() => game.spawned === waves[0].count)
+  game.spawned = total // Изолируем прорыв первой группы.
   until(game,() => gate.hp < gate.maxHp)
   assert.equal(mill.hp,mill.maxHp)
   until(game,() => !mill.hp)
@@ -228,8 +287,30 @@ test('После прорыва ворот враги ломают мельни�
   until(game,() => game.phase !== 'night')
   assert.equal(game.phase,'dawn')
   assert.deepEqual(game.income,{yard:1,houses:[1,1],mill:0,total:3})
+  assert.deepEqual(game.losses,['ford-gate','ford-mill'])
   assert.equal(mill.hp,55)
   assert.equal(gate.hp,80)
+})
+
+test('Если просто начать ночь, колонны не слипаются у домов и разбивают родовую башню', () => {
+  const game = new AulBattle()
+  night(game)
+  let gap = Infinity
+  for (let frame=0; frame<90*60 && game.phase==='night'; frame++) {
+    game.tick()
+    game.enemies.forEach((unit,i) => {
+      for (let j=0; j<i; j++) {
+        const other = game.enemies[j]
+        gap = Math.min(gap, Math.hypot(unit.x-other.x,unit.z-other.z))
+      }
+    })
+  }
+  assert.ok(gap > .6)
+  assert.equal(game.phase,'lost')
+  assert.equal(game.income,null)
+  assert.equal(game.homeHp,0)
+  assert.equal(game.lastLane,'pass')
+  assert.deepEqual(game.losses,['pass-house','ford-house','yard-home'])
 })
 
 test('Когда вся защита осталась у Перевала, пехота проходит мимо пустых мест и разбивает дом и башню', () => {
@@ -248,13 +329,15 @@ test('Когда вся защита осталась у Перевала, пе�
 test('Падение родовой башни в момент гибели последнего врага означает поражение', () => {
   const game = new AulBattle()
   const enemy = night(game)
-  game.spawned = 8
-  for (const site of game.road) site.hp = site === game.home ? 7 : 0
+  game.spawned = total
+  ford(game,'house').hp = 0
+  game.home.hp = 7
   Object.assign(enemy,{x:game.home.x-1.5,z:game.home.z,hp:14})
   for (const guard of game.guards) guard.hp = 0
   game.tick()
   assert.equal(game.enemies.length,0)
   assert.equal(game.phase,'lost')
+  assert.equal(game.lastLane,'ford')
   assert.equal(game.income,null)
   assert.equal(game.gold,6)
   const time = game.time

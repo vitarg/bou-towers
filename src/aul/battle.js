@@ -1,7 +1,14 @@
-import { behindGate, createSites, heroStart, nearestSite, onTrail, ride, spawn, travel, troopGoal, troopStart } from './map.js'
+import { behindGate, createSites, heroStart, income, nearestSite, onTrail, purchase, ride, spawn, travel, troopGoal, troopStart } from './map.js'
 
-export const waves = [{at:0,count:4}, {at:12,count:4}]
-const arrivals = waves.flatMap(({at,count}) => Array.from({length:count}, (_,i) => at + .7*i))
+export const waves = [
+  {at:0,lane:'ford',count:4,heavy:0},
+  {at:10,lane:'pass',count:3,heavy:0},
+  {at:22,lane:'ford',count:5,heavy:2},
+  {at:34,lane:'pass',count:3,heavy:1},
+]
+const arrivals = waves.flatMap(({at,lane,count,heavy}) => Array.from({length:count}, (_,i) => ({
+  at:at + .7*i, lane, heavy:i<heavy, z:(lane==='ford'?1:-1)*(spawn.z + (i%2 ? .4 : -.5)),
+})))
 const step = 1/60
 const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z)
 const decay = t => t <= step + 1e-8 ? 0 : t-step
@@ -24,7 +31,7 @@ function fighter(point, hp, yaw) {
   return {...point, hp, maxHp:hp, yaw, speed:0, lastAttack:-Infinity}
 }
 
-function nearest(from, candidates, range) {
+function nearest(from, candidates, range=Infinity) {
   let target = null
   for (const candidate of candidates) {
     if (!candidate.hp) continue
@@ -37,6 +44,21 @@ function nearest(from, candidates, range) {
   return target
 }
 
+// Slide past a neighbour at a bend, queue up behind one blocking the road.
+function march(unit,goal,speed,ranks) {
+  const next = {x:unit.x,z:unit.z}
+  travel(next,goal,speed*step)
+  for (const other of ranks) {
+    if (other === unit || !other.hp) continue
+    const gap = dist(next,other)
+    if (gap && gap < .7) {
+      next.x = other.x + (next.x-other.x)*.7/gap
+      next.z = other.z + (next.z-other.z)*.7/gap
+    }
+  }
+  travel(unit,next,speed*step)
+}
+
 export class AulBattle {
   constructor(emit=()=>{}) {
     this.emit = emit
@@ -46,7 +68,9 @@ export class AulBattle {
     this.gold = 6
     this.sites = createSites()
     this.home = this.sites.find(s => s.kind === 'home')
-    this.road = this.sites.filter(s => s.lane === 'ford' || s.lane === 'yard')
+    this.homeHp = this.home.hp
+    this.lastLane = null
+    this.losses = []
     this.hero = {...fighter(heroStart,75,-Math.PI/2), cooldown:0, wounded:0}
     this.guards = formation.map((_,i) => fighter(position(troopStart,i),50,-Math.PI/2))
     this.following = false
@@ -61,11 +85,9 @@ export class AulBattle {
   }
 
   buy(site) {
-    if (this.phase !== 'day' || !site || site.built || this.gold < site.price || nearestSite(this) !== site) return false
+    if (this.phase !== 'day' || !site?.price || this.gold < site.price || nearestSite(this) !== site) return false
     this.gold -= site.price
-    site.built = true
-    site.hp = site.maxHp
-    site.lastAttack = -Infinity
+    purchase(site)
     this.emit('built',site)
     return true
   }
@@ -110,11 +132,10 @@ export class AulBattle {
       return
     }
     if (this.phase === 'dusk' && this.phaseTime >= 2-1e-8) this.changePhase('night')
-    if (this.phase === 'night' && arrivals[this.spawned] <= this.phaseTime+1e-8) {
-      const enemy = fighter(spawn,32,Math.PI/2)
-      enemy.offset = [-.25,.25,-.7,.7][this.spawned % 4]
-      enemy.z += enemy.offset
-      this.enemies.push(enemy)
+    const arrival = arrivals[this.spawned]
+    if (this.phase === 'night' && arrival && arrival.at <= this.phaseTime+1e-8) {
+      const {lane,heavy,z} = arrival
+      this.enemies.push({...fighter({x:spawn.x,z},heavy?95:32,Math.PI/2), lane, heavy})
       this.spawned++
     }
 
@@ -131,30 +152,29 @@ export class AulBattle {
     // On the shortcut the squad heads for the exit, but cannot plant its flag there yet.
     if (this.following && !onTrail(hero)) this.flag = destination
     const hits = []
+    const nearby = this.following ? [] : this.enemies.filter(e => dist(this.flag,e)<=2)
     this.guards.forEach((guard,i) => {
       if (!guard.hp) return
-      const target = this.following ? null : nearest(this.flag,this.enemies.filter(e => !behindGate(guard,e,this.sites)),2)
+      const target = nearest(guard,nearby.filter(e => !behindGate(guard,e,this.sites)))
       if (target && dist(guard,target) <= 1) {
         guard.speed = 0
-        this.attack(hits,guard,target,8,1.2)
-      } else {
-        travel(guard,target ?? position(destination,i,hero),2*step)
-      }
+        this.attack(hits,guard,target,12,1.2)
+      } else march(guard,target ?? position(destination,i,hero),2,this.guards)
     })
     if (this.phase !== 'night') return
     this.attack(hits,hero,this.target,14,1,'shot')
     for (const site of this.sites) {
       if (site.kind === 'tower' && site.hp) {
-        this.attack(hits,site,nearest(site,this.enemies,5+site.r),15,1.4,'shot')
+        this.attack(hits,site,nearest(site,this.enemies,5+site.r),16,1.4,'shot')
       }
     }
-    const building = this.road.find(s => s.hp)
     const allies = [hero,...this.guards]
     for (const enemy of this.enemies) {
+      const building = this.sites.find(s => s.lane === enemy.lane && s.hp) ?? this.home
       const target = nearest(enemy,allies.filter(a => !behindGate(enemy,a,this.sites)),1)
       if (target || dist(enemy,building) <= 1+building.r) {
         enemy.speed = 0
-        this.attack(hits,enemy,target ?? building,7,1.2)
+        this.attack(hits,enemy,target ?? building,enemy.heavy?15:7,enemy.heavy?1.6:1.2)
       } else {
         this.advance(enemy,building)
       }
@@ -163,12 +183,10 @@ export class AulBattle {
   }
 
   advance(enemy,building) {
-    // Keep the column on the ford road until it reaches the next occupied site.
+    // Stay on the road until the turn towards the next occupied site.
     const turn = Math.min(5,building.x-1.6)
-    const goal = enemy.x < turn
-      ? {x:turn,z:spawn.z+enemy.offset}
-      : {x:building.x,z:building.z+enemy.offset}
-    travel(enemy,goal,1.25*step)
+    const goal = enemy.x < turn ? {x:turn,z:enemy.z} : building
+    march(enemy,goal,enemy.heavy?1:1.25,this.enemies)
   }
 
   attack(hits,source,target,damage,interval,type='hit') {
@@ -183,7 +201,9 @@ export class AulBattle {
     for (const {type,source,target,damage} of hits) {
       this.emit(type,source,target)
       if (!target.hp) continue
+      target.lastHit = this.time
       target.hp = Math.max(0,target.hp-damage)
+      if (target === this.home) this.lastLane = source.lane
       if (target.hp) continue
       if (target === this.hero) {
         target.wounded = 8
@@ -194,6 +214,7 @@ export class AulBattle {
     if (!this.guards.some(g => g.hp)) this.following = false
     this.enemies = this.enemies.filter(e => e.hp)
     if (!this.home.hp) {
+      this.recordLosses()
       this.changePhase('lost')
       this.emit('lost',this.home)
     } else if (this.spawned === arrivals.length && !this.enemies.length) {
@@ -201,11 +222,18 @@ export class AulBattle {
     }
   }
 
+  recordLosses() {
+    this.homeHp = this.home.hp
+    this.losses = this.sites.filter(s => s.built && !s.hp).map(s => s.id)
+  }
+
   dawn() {
-    const houses = this.sites.filter(s => s.kind === 'house').map(s => s.hp ? 1 : 0)
-    const mill = this.sites.some(s => s.kind === 'mill' && s.hp) ? 2 : 0
-    const total = 1 + houses[0] + houses[1] + mill
-    this.income = {yard:1,houses,mill,total}
+    this.recordLosses()
+    const yard = income(this.home)
+    const houses = this.sites.filter(s => s.kind === 'house').map(income)
+    const mill = income(this.sites.find(s => s.kind === 'mill'))
+    const total = yard + houses[0] + houses[1] + mill
+    this.income = {yard,houses,mill,total}
     this.gold += total
     for (const site of this.sites) if (site.built) site.hp = site.maxHp
     this.following = false

@@ -1,5 +1,13 @@
-// The two terraces descend towards the river (+Z). All distances are in field units.
-export const height = (x,z) => .75 - .15*z
+// Flat terraces joined by a smooth descent. The two ramps level out
+// sooner in the courtyard so the keep rests on a single elevation.
+export function height(x,z) {
+  const landing=1.45*clamp((x-7)/2.8,0,1)
+  const slope=clamp((Math.abs(z)-landing)/(4.3-landing),0,1)
+  const drop=1.05*slope*slope*(3-2*slope)
+  // Both gate frames follow the slight crossfall of their thresholds.
+  const gate=.13*clamp((1.1-Math.abs(x+1))/.66,0,1)*clamp((1.7-Math.abs(Math.abs(z)-5))/.7,0,1)
+  return 1.05-Math.sign(z)*(drop+gate*(Math.abs(z)-5))
+}
 export const heroStart = {x:8,z:0}
 export const troopStart = {x:9,z:1.6}
 export const spawn = {x:-11,z:5}
@@ -7,18 +15,34 @@ export const trailX = z => 1.3*(1-(z/4)**2)
 export const onTrail = p => Math.abs(p.z)<3.9 && p.x<4
 
 function site(kind,lane,x,z,price,maxHp,r=.8) {
-  return {id:lane+'-'+kind,kind,lane,x,z,r,price,maxHp,built:!price,hp:price?0:maxHp}
+  const built=kind==='home' || kind==='house'
+  return {id:lane+'-'+kind,kind,lane,x,z,r,price,maxHp,built,hp:built?maxHp:0}
+}
+
+export function purchase(site) {
+  site.upgraded=site.built
+  site.built=true
+  if(site.upgraded && site.kind==='gate') site.maxHp=150
+  site.hp=site.maxHp
+  site.price=site.kind==='gate' && !site.upgraded ? 3 : 0
+  site.lastAttack=-Infinity
+}
+
+export function income(site) {
+  if(!site.hp) return 0
+  if(site.kind==='house') return site.upgraded ? 2 : 1
+  return site.kind==='mill' ? 2 : Number(site.kind==='home')
 }
 
 export function createSites() {
   return [
     site('gate','pass',-1,-5,2,80,.25),
     site('tower','pass',3,-6.2,4,75),
-    site('house','pass',6,-6.2,0,45),
+    site('house','pass',6,-6.2,3,45),
     site('gate','ford',-1,5,2,80,.25),
     site('mill','ford',1,6.2,4,55),
     site('tower','ford',3,6.2,4,75),
-    site('house','ford',6,6.2,0,45),
+    site('house','ford',6,6.2,3,45),
     site('home','yard',11,0,0,160,1.1),
   ]
 }
@@ -26,7 +50,7 @@ export function createSites() {
 export function nearestSite({sites,hero}) {
   let at=null, radius=1.5
   for (const s of sites) {
-    if (s.built) continue
+    if (!s.price) continue
     // Interact at the roadside, not in the middle of the foundations.
     const distance=Math.hypot(s.x-hero.x,Math.sign(s.z)*5.2-hero.z)
     if (distance<=radius) {at=s;radius=distance}
@@ -60,12 +84,17 @@ export function ride(p,dx,dz,distance) {
   let z=clamp(p.z+dz*distance,-streetEdge(x),streetEdge(x))
   if (Math.abs(z)<3.9) {
     const edge=7-Math.abs(z)*.52
+    // At either gate, guide the horse towards the narrow mouth of the
+    // shortcut without requiring pixel-perfect alignment on a touch stick.
     const entering=Math.abs(x-trailX(z))<=.78
     if (onTrail(p) || entering) {
       // Following the bend needs only a single direction key.
       if (onTrail(p)) x+=trailX(z)-trailX(p.z)
       x=clamp(x,trailX(z)-.78,trailX(z)+.78)
-    } else if (p.x<4.95) z=Math.sign(p.z)*3.9
+    } else if (p.x<4.95) {
+      if(!dx && Math.abs(x)<1.55 && dz*p.z<0) x-=Math.sign(x)*distance
+      z=Math.sign(p.z)*3.9
+    }
     else x=Math.max(x,edge)
   }
   move(p,x,z)

@@ -118,6 +118,7 @@ export function createInput(root, getBattle, pause, enabled) {
 
   return {
     reset, tick,
+    cancelHold(){ hold=null },
     get holding() { return hold?.action ?? null },
     get progress() { return hold ? hold.ticks/hold.duration : 0 },
   }

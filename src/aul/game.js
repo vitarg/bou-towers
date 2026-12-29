@@ -2,7 +2,8 @@ import { icon } from '../icons.js'
 import { t } from '../language.js'
 import { step } from '../battle.js'
 import { AulBattle, waves } from './battle.js'
-import { nearestSite, onTrail } from './map.js'
+import { income, nearestSite, onTrail } from './map.js'
+import { createMotion } from './motion.js'
 import { createInput } from './input.js'
 import { createField } from './field.js'
 import './game.css'
@@ -12,7 +13,7 @@ const layout=`
   <div class="aul-top">
     <div class="aul-status">
       <strong data-phase></strong>
-      <span>${icon('coin')}<b data-gold></b></span>
+      <span>${icon('coin')}<b data-gold></b><small data-income></small></span>
       <span>${icon('crest')}<b data-health></b></span>
     </div>
     ${button('pause','pause')}
@@ -50,8 +51,14 @@ export function createAul(view,leader,knife,audio,exit) {
   const {order,buy,night,intel}=buttons
   const report=find('.aul-report'), veil=find('.aul-veil'), scouts=find('[data-scouts]')
   const price=find('[data-gold]'), health=find('[data-health]'), phase=find('[data-phase]')
+  const forecast=find('[data-income]')
+  const motion=createMotion()
+  const lane=id=>id==='ford'?t('Брод','Ford'):t('Перевал','Pass')
+  const count=path=>waves.reduce((n,w)=>n+(w.lane===path?w.count:0),0)
+  const ford=count('ford'), pass=count('pass')
   const tip=find('.aul-tip')
   const write=(node,text)=>{if(node.textContent!==String(text))node.textContent=text}
+  const hide=(node,value)=>{if(node.hidden!==value)node.hidden=value}
   const label=(btn,text)=>write(btn.querySelector('span'),text)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let game,field,elapsed=0,paused=false,hoof=0,lastPhase,notice='',until=0
@@ -66,9 +73,13 @@ export function createAul(view,leader,knife,audio,exit) {
   }
   function event(type,source,target) {
     const pan=source?Math.max(-1,Math.min(1,(source.x-game.hero.x)/10)):0
-    if(type==='shot' || type==='hit') field.strike(type,source,target,game.time)
-    if(type==='ruin') showTip(t('Потеряно · ','Lost · ')+names()[source.kind])
-    if(type==='built') showTip(t('Готово · ','Built · ')+names()[source.kind])
+    if(type==='shot' || type==='hit' || type==='ruin' || type==='built')
+      field.strike(type,source,target??source,game.time)
+    if(type==='ruin' && source!==game.home) showTip(lane(source.lane)+' · '+t('Потеряно · ','Lost · ')+names()[source.kind])
+    if(type==='built') {
+      if(source.upgraded && source.kind==='gate')showTip(t('Ворота укреплены · 150 прочности','Gate reinforced · 150 durability'))
+      else showTip(t('Готово · ','Built · ')+(source.upgraded?upgrade(source):names()[source.kind]))
+    }
     const sound={shot:'rifle',hit:'shield',ruin:'leak',built:'buy',dawn:'clear',lost:'lose',wound:'land'}
     if(sound[type])audio.play(sound[type],pan)
   }
@@ -91,6 +102,7 @@ export function createAul(view,leader,knife,audio,exit) {
     write(riding[0],t('Ехать','Ride'))
     write(riding[1],t('Галоп','Gallop'))
     label(night,t('Начать ночь','Start night'))
+    forecast.title=t('Утром, если все здания уцелеют','Dawn income if all buildings survive')
     write(night.querySelector('kbd'),t('Пробел','Space'))
     label(buttons.resume,t('Продолжить','Resume'))
     label(buttons.retry,t('Сыграть снова','Play again'))
@@ -113,16 +125,20 @@ export function createAul(view,leader,knife,audio,exit) {
     write(find('.aul-veil small'),t('Ореховый склон','Walnut slope'))
     write(find('#aul-caption'),paused?t('Пауза','Paused'):lost?t('Башня пала','The tower fell'):t('Второе утро','Second morning'))
     if(paused)report.textContent=t('Вернуться к партии можно в этой вкладке.','You can resume this run in this tab.')
-    else if(lost)report.textContent=t('Первая ночь. Пехота прошла от Брода к родовой башне.','Night one. Infantry broke through from the Ford.')
+    else if(lost)report.textContent=t('Последний удар нанёс отряд с дороги «','The final blow came from the ')+lane(game.lastLane)+
+      t('». Оставь пехоту на одной дороге и прикрой вторую верхом.','. Leave your squad on one road and ride to defend the other.')
     else {
       const {yard,houses,mill,total}=game.income
       const built=game.sites.some(s=>s.kind==='mill' && s.built)
       const row=(text,n)=>`<div>${text}<b>+${n}</b></div>`
-      report.innerHTML=`<p>${t('Аул устоял. Жители починили здания.','The village held. Repairs are complete.')}</p>
-        ${row(t('Двор','Courtyard'),yard)}${row(t('Дома','Houses'),houses[0]+houses[1])}
+      const ruins=game.losses.map(id=>game.sites.find(s=>s.id===id))
+      const repaired=ruins.length?t('Починили к утру','Repaired at dawn')+' · '+
+        ruins.map(s=>names()[s.kind]+' ('+lane(s.lane)+')').join(', '):t('Все здания уцелели','Every building survived')
+      report.innerHTML=`<p>${t('Родовая башня','Clan tower')} · ${game.homeHp} / ${game.home.maxHp}</p>
+        ${row(t('Двор','Courtyard'),yard)}${row(t('Дом на Перевале','Pass house'),houses[0])}${row(t('Дом у Брода','Ford house'),houses[1])}
         ${built?row(mill?t('Мельница','Mill'):t('Мельница · сломано колесо','Mill · broken wheel'),mill):''}
         <div>${t('Доход','Income')} +${total}<b>${icon('coin')} ${game.gold}</b></div>
-        <p>${t('Первые сутки пройдены. Попробуй другую расстановку.','First day complete. Try a different defense.')}</p>`
+        <p>${repaired}</p>`
     }
   }
   buttons.retry.onclick=start
@@ -147,11 +163,15 @@ export function createAul(view,leader,knife,audio,exit) {
   intel.onclick=()=>{
     scouts.hidden=!scouts.hidden
     intel.blur()
-    scouts.textContent=waves.map(({at,count})=>t(`${at} с · ${count} пеших`,`${at}s · ${count} infantry`)).join('  /  ')
+    scouts.innerHTML=waves.map(({at,lane:id,count,heavy})=>
+      `<div><b>${at}${t(' с','s')}</b> ${lane(id)} · ${heavy?heavy+t(' тяж. + ',' heavy + '):''}${count-heavy} ${t('пеш.','foot')}</div>`).join('')
   }
 
   function names(){
     return {gate:t('Ворота','Gate'),tower:t('Башня','Tower'),mill:t('Мельница','Mill'),house:t('Дом','House'),home:t('Родовая башня','Clan tower')}
+  }
+  function upgrade(site){
+    return site.kind==='gate'?t('Укрепить ворота','Fortify gate'):t('Второй этаж','Upper floor')
   }
   function update(site) {
     const {hero,following,phaseTime}=game
@@ -159,63 +179,86 @@ export function createAul(view,leader,knife,audio,exit) {
     if(lastPhase!==game.phase){
       lastPhase=game.phase
       scouts.hidden=true
-      controls.reset()
+      controls.cancelHold()
       buy.querySelector('svg').outerHTML=icon(battle?'locate':'tools')
       if(game.phase==='dusk')audio.play('wave')
       if(ended())pause(false)
     }
     write(price,game.gold)
+    hide(forecast,!day && !battle)
+    if(!forecast.hidden)write(forecast,'+'+game.sites.reduce((n,s)=>n+income(s),0))
     write(health,game.home.hp)
+    health.classList.toggle('under-attack',battle && game.time-game.home.lastHit<2)
     const title={day:t('День 1','Day 1'),dusk:t('Сумерки','Dusk'),night:t('Ночь 1','Night 1'),
       dawn:t('Рассвет','Dawn'),morning:t('День 2','Day 2'),lost:t('Ночь 1','Night 1')}
     write(phase,title[game.phase])
     const next=waves.find(w=>w.at>phaseTime)
-    const total=waves.reduce((n,w)=>n+w.count,0)
-    const remaining=total-game.spawned+game.enemies.length
-    intel.parentElement.hidden=!day && !battle
-    label(intel,t('Брод · ','Ford · ')+(day?t(`${total} пеших`,`${total} infantry`):
-      next?t(`ещё ${next.count} через ${Math.ceil(next.at-phaseTime)} с`,`${next.count} more in ${Math.ceil(next.at-phaseTime)}s`):t(`осталось ${remaining}`,`${remaining} left`)))
-    night.hidden=!day
-    buy.hidden=day?!site:!battle
-    order.hidden=(!day&&!battle) || !game.guards.some(g=>g.hp)
-    order.disabled=!game.canCommand()
+    const remaining=ford+pass-game.spawned+game.enemies.length
+    hide(intel.parentElement,!day && !battle)
+    label(intel,day?`${lane('ford')} ${ford}  ·  ${lane('pass')} ${pass}`:
+      next?lane(next.lane)+' · '+next.count+' '+t(`через ${Math.ceil(next.at-phaseTime)} с`,`in ${Math.ceil(next.at-phaseTime)}s`):
+      t(`Осталось врагов · ${remaining}`,`Enemies left · ${remaining}`))
+    hide(night,!day)
+    hide(buy,day?!site:!battle)
+    hide(order,(!day&&!battle) || !game.guards.some(g=>g.hp))
+    const command=game.canCommand()
+    if(order.disabled===command)order.disabled=!command
     if(following)issuedOrder=true
     label(order,following?t('Держать здесь','Hold here'):t('За мной','Follow me'))
     let hint=''
     if(day && site){
       const need=site.price-game.gold
-      buy.disabled=need>0
-      label(buy,names()[site.kind]+' · '+site.price)
-      hint=need>0?t(`Не хватает монет · ${need}`,`Need ${need} more coins`):
-        t('Удерживай для постройки','Hold to build')+' · '+({
-          mill:t('+2 утром','+2 at dawn'),tower:t('прикроет ворота','covers the gate'),gate:t('задержит врагов','blocks attackers')
-        })[site.kind]
+      if(buy.disabled!==(need>0))buy.disabled=need>0
+      label(buy,(site.built?upgrade(site):names()[site.kind])+' · '+site.price)
+      const benefit={
+        mill:t('+2 утром','+2 at dawn'),tower:t('Прикрывает ворота','Covers the gate'),
+        gate:site.built?t('Прочность 80 → 150','Durability 80 → 150'):t('Задержат врагов','Blocks attackers'),
+        house:t('Утром +1 → +2','Dawn +1 → +2'),
+      }[site.kind]
+      hint=benefit+' · '+(need>0?t(`Не хватает монет · ${need}`,`Need ${need} more coins`):t('Удерживай для покупки','Hold to buy'))
     }else if(battle){
-      buy.disabled=!!hero.cooldown || !game.target
+      const ready=!hero.cooldown && !!game.target
+      if(buy.disabled===ready)buy.disabled=!ready
       label(buy,hero.cooldown?t(`${Math.ceil(hero.cooldown)} с`,`${Math.ceil(hero.cooldown)}s`):t('Выстрел','Fire'))
     }
     if(day && !hint) {
       if(following && onTrail(hero))hint=t('Отряд идёт через двор','The squad takes the courtyard path')
-      else if(game.gold===6) hint=hero.z<3.9?t('К Броду ведёт нижняя дорога','Take the lower road to the Ford'):t('Подъедь к месту с монетой','Ride up to a coin marker')
+      else if(game.gold===6 && !issuedOrder && game.canCommand()) hint=t('Позови отряд и веди его вниз к Броду','Call your squad and ride down to the Ford')
+      else if(game.gold===6) hint=hero.z<3.9?t('Первый удар снизу, у Брода','First attack at the lower Ford'):t('Подъедь к месту с монетой','Ride up to a coin marker')
       else if(following) hint=t('Оставь отряд у ворот','Station the squad at the gate')
       else if(!issuedOrder && game.canCommand()) hint=t('Позови отряд кнопкой со знаменем','Use the flag to call your squad')
       else hint=t('Удерживай «Начать ночь», когда будешь готов','Hold Start night when ready')
     }
-    if(game.phase==='dusk')hint=t('Пехота идёт от Брода','Infantry approaching the Ford')
+    if(game.phase==='dusk')hint=t('Первый удар у Брода. Затем на Перевале','Ford first, then the Pass')
+    if(battle && Math.abs(hero.x)<2 && Math.abs(hero.z)>3.9){
+      const other=hero.z>0?'pass':'ford'
+      const breakthrough=game.enemies.some(e=>e.lane===other && e.x<5)
+      if(breakthrough && !game.enemies.some(e=>e.lane!==other && e.x<5))
+        hint=other==='pass'?t('По тропе вверх к Перевалу','Ride up the trail to the Pass'):t('По тропе вниз к Броду','Ride down the trail to the Ford')
+    }
+    if(battle && following)hint=onTrail(hero)?t('Отряд идёт через двор','Squad heading through the yard'):t('Останови отряд для боя','Order the squad to hold and fight')
     if(game.phase==='dawn')hint=t(`Возвращаемся во двор · доход +${game.income.total}`,`Returning home · income +${game.income.total}`)
     else if(hero.wounded)hint=t(`Перевязка · ${Math.ceil(hero.wounded)} с`,`Recovering · ${Math.ceil(hero.wounded)}s`)
+    else if(battle && game.time-game.home.lastHit<2)hint=t('Родовая башня под ударом! Вернись во двор','Clan tower under attack! Ride back to the yard')
     else if(game.time<until && (battle || day && !site))hint=notice
     if(controls.holding==='night')hint=t('Удерживай до заката','Hold until sunset')
-    tip.hidden=!hint
+    hide(tip,!hint)
     write(tip,hint)
-    for (const b of [night,buy]) b.style.setProperty('--hold',(controls.holding===b.dataset.aul?controls.progress*100:0)+'%')
+    for (const b of [night,buy]) {
+      const width=(controls.holding===b.dataset.aul?controls.progress*100:0)+'%'
+      if(b.style.getPropertyValue('--hold')!==width)b.style.setProperty('--hold',width)
+    }
   }
 
   function frame(dt) {
     if(!playing() && lastFrame===game.time)return
     if(playing()){
       elapsed+=Math.max(0,dt)
-      while(elapsed>=step) {controls.tick();elapsed-=step}
+      while(elapsed>=step) {
+        motion.beforeTick(game)
+        controls.tick()
+        elapsed-=step
+      }
       const {hero,time}=game
       if(hero.speed && time>=hoof){
         audio.play('hoof-earth')
@@ -223,9 +266,9 @@ export function createAul(view,leader,knife,audio,exit) {
       }
       audio.setLandscape(0,Math.abs(7-hero.z),.14)
     }
-    const site=game.phase==='day'?nearestSite(game):null
+    const site=game.phase==='day' && game.gold?nearestSite(game):null
     update(site)
-    field.draw(game,site,paused?0:dt,reduced.matches)
+    field.draw(motion.sample(game,elapsed),site,paused?0:dt,reduced.matches)
     lastFrame=game.time
   }
 

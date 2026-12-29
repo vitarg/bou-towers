@@ -51,7 +51,7 @@ function seatRider(horse, leader, knife) {
   return ({hero,target,time},hitAge)=>{
     const moving=Math.min(1,hero.speed/5)
     const sway=Math.sin(time*2.7)
-    const age=Math.min(time-hero.lastAttack,10-hero.cooldown)
+    const age=Math.max(0,Math.min(time-hero.lastAttack,10-hero.cooldown))
     const kick=pulse(age,0,.05,.255)
     const settle=pulse(age,.13,.255,.42)
     const flinch=pulse(hitAge,0,.07,.29)
@@ -116,7 +116,8 @@ function mounted(root,leader,knife) {
   return (battle,hitAge)=>{
     const {x,z,yaw,speed}=battle.hero
     mount.root.position.set(x,height(x,z),z)
-    mount.root.rotation.set(Math.atan(height(x,z)-height(x,z+1)),yaw,0)
+    const tilt=Math.atan(height(x,z-.5)-height(x,z+.5))
+    mount.root.rotation.set(tilt,yaw,0)
     mount.animate(battle.time,speed)
     for (const strap of reins) {
       end.set(Math.sign(strap.position.x)*.115,.35,.196).sub(strap.position)
@@ -145,12 +146,20 @@ function uniform(name,ally) {
   return shape
 }
 
-function infantry(root,ally,hits) {
+function infantry(root,ally,hits,heavy=false) {
   const coat=uniform('gar-rifle-defender',ally)
   const arm=uniform(ally ? 'guard-arm' : 'infantry-arm',ally)
   const sword=uniform('mount-sabre-arm',ally)
   const hat=ally ? model('gar-cannon-head') : uniform('infantry-head',false)
-  const kind=ally ? 'guard' : 'infantry'
+  const shield=heavy && model('buckler').clone()
+  if(shield){
+    const color=shield.attributes.color
+    for(let i=0;i<color.count;i++){
+      const g=color.getY(i)
+      if(g>color.getX(i)*3)color.setXYZ(i,g*2.7,g*.24,g*.28)
+    }
+  }
+  const kind=ally || heavy ? 'guard' : 'infantry'
   function recruit(index) {
     const unit=createUnit(kind,index)
     const body=unit.root.getObjectByName(kind)
@@ -162,7 +171,12 @@ function infantry(root,ally,hits) {
     const sabre=part(body,'mount-sabre-arm',[.17,.25,0])
     sabre.geometry=sword
     root.add(unit.root)
-    unit.root.scale.setScalar(1.13)
+    unit.root.scale.setScalar(heavy?1.38:1.13)
+    if(heavy) {
+      unit.shield.geometry=shield
+      unit.shield.scale.set(1.32,1.36,1)
+      head.scale.set(1.16,1.21,1.16)
+    }
     return {unit,body,sabre,head,seed:index*2.4}
   }
   const pool=[], fallDuration=.66
@@ -172,14 +186,14 @@ function infantry(root,ally,hits) {
     for (const slot of pool) {
       const {fighter}=slot
       if (!fighter) continue
-      const impact=hits.get(fighter)
+      const impact=hits.get(fighter.actor??fighter)
       if (fighter.hp ? fighters.includes(fighter) : time>=impact-.11 && time<impact+fallDuration) continue
       slot.fighter=null
       slot.unit.root.visible=false
     }
     // Keep each survivor's stride and sword hand when a neighbour falls.
     for (const fighter of fighters) {
-      if (!fighter.hp || pool.some(p=>p.fighter===fighter)) continue
+      if (!fighter.hp || !!fighter.heavy!==heavy || pool.some(p=>p.fighter===fighter)) continue
       let slot=pool.find(p=>!p.fighter)
       if (!slot) {
         slot=recruit(pool.length)
@@ -191,7 +205,7 @@ function infantry(root,ally,hits) {
     for (const slot of pool) {
       const {unit,body,sabre,head,seed,fighter}=slot
       if (!fighter) continue
-      const hitAge=time-(hits.get(fighter)??-Infinity)
+      const hitAge=time-(hits.get(fighter.actor??fighter)??-Infinity)
       const death=fighter.hp ? 0 : Math.max(0,hitAge/fallDuration)
       const fall=smoothstep(death,.14,.82)
       const {x,z,yaw,speed,lastAttack}=fighter
@@ -224,10 +238,12 @@ export function createPeople(root,leader,knife) {
   const hits=new WeakMap()
   const ride=mounted(root,leader,knife)
   const defend=infantry(root,true,hits), advance=infantry(root,false,hits)
+  const armored=infantry(root,false,hits,true)
   function people(battle) {
     defend(battle.guards,battle.time)
     advance(battle.enemies,battle.time)
-    return ride(battle,battle.time-(hits.get(battle.hero)??-Infinity))
+    armored(battle.enemies,battle.time)
+    return ride(battle,battle.time-(hits.get(battle.hero.actor??battle.hero)??-Infinity))
   }
   people.hit=(target,time)=>hits.set(target,time)
   return people

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AulBattle } from '../src/aul/battle.js'
 import { createInput } from '../src/aul/input.js'
+import { createMotion } from '../src/aul/motion.js'
+import { income, onTrail } from '../src/aul/map.js'
 
 function setup() {
   const battle = new AulBattle()
@@ -32,7 +34,7 @@ function setup() {
   }
   const mill = battle.sites.find(s => s.kind === 'mill')
   function visit(site=mill) {
-    Object.assign(battle.hero,{x:site.x,z:site.z-1})
+    Object.assign(battle.hero,{x:site.x,z:Math.sign(site.z)*5.2})
   }
   return {battle,view,input,key,pointer,ticks,visit,mill,resume:() => { playing = true }}
 }
@@ -59,9 +61,91 @@ test('От двора до второго утра только клавишам
   hold('Space',60)
   assert.equal(battle.phase,'dusk')
   input.reset()
-  ticks(60*60)
+  ticks(120)
+  key('ShiftLeft')
+  // Ride through the shortcut for each change of front.
+  for(let i=0;i<60*90 && battle.phase!=='morning';i++){
+    for (const [second,code] of [[13,'KeyW'],[25,'KeyS'],[37,'KeyW']]){
+      if(i===60*second) key(code)
+      if(i===60*(second+3)) key(code,'keyup')
+    }
+    if(battle.target && !battle.hero.cooldown){
+      key('KeyE')
+      key('KeyE','keyup')
+    }
+    ticks(1)
+  }
   assert.equal(battle.phase,'morning')
   assert.equal(battle.gold,5)
+})
+
+test('Для укрепления ворот нужно отпустить действие и заплатить отдельно', () => {
+  const {battle,key,ticks,visit}=setup()
+  const gate=battle.sites.find(s=>s.kind==='gate')
+  visit(gate)
+  key('KeyE')
+  ticks(100)
+  assert.equal(gate.hp,80)
+  assert.equal(gate.price,3)
+  assert.equal(battle.gold,4)
+  key('KeyE','keyup')
+  key('KeyE')
+  ticks(36)
+  assert.equal(gate.hp,150)
+  assert.equal(gate.maxHp,150)
+  assert.equal(battle.gold,1)
+  assert.equal(battle.buy(gate),false)
+})
+
+test('Второй этаж приносит доход только уцелевшему дому до ремонта', () => {
+  const {battle,visit}=setup()
+  const houses=battle.sites.filter(s=>s.kind==='house')
+  for(const house of houses){
+    visit(house)
+    assert.equal(income(house),1)
+    assert.ok(battle.buy(house))
+    assert.equal(income(house),2)
+    assert.equal(battle.buy(house),false)
+  }
+  assert.equal(battle.gold,0)
+  houses[0].hp=0
+  houses[1].hp=1
+  battle.dawn()
+  assert.deepEqual(battle.income.houses,[0,2])
+  assert.equal(battle.gold,3)
+  assert.equal(income(houses[0]),2)
+})
+
+test('У ворот можно свернуть на тропу и продолжить движение при смене фазы', () => {
+  const {battle,input,key,ticks}=setup()
+  Object.assign(battle.hero,{x:-1,z:5})
+  key('KeyW')
+  ticks(32)
+  assert.ok(onTrail(battle.hero))
+  const z=battle.hero.z
+  input.cancelHold()
+  ticks(1)
+  assert.ok(battle.hero.z<z)
+})
+
+test('Между шагами боя конь и отряд плавно движутся без изменения координат симуляции', () => {
+  const {battle,key,ticks}=setup()
+  const motion=createMotion()
+  key('KeyA')
+  key('KeyR')
+  const initial=battle.hero.x
+  const guard=battle.guards[0].x
+  motion.beforeTick(battle)
+  ticks(1)
+  const current=battle.hero.x
+  const half=motion.sample(battle,1/120)
+  assert.equal(half.hero.x,(initial+current)/2)
+  assert.equal(half.guards[0].x,(guard+battle.guards[0].x)/2)
+  assert.ok(Math.abs(half.time-1/120)<1e-10)
+  assert.equal(current,battle.hero.x)
+  motion.beforeTick(battle)
+  ticks(1)
+  assert.equal(motion.sample(battle,0).hero.x,current)
 })
 
 test('Одна оплата за 36 шагов, одновременный пробел не запускает ночь', () => {

@@ -8,7 +8,8 @@ import { paint } from '../argun/surfaces.js'
 import { roofSmoke } from '../argun/air.js'
 import { height } from './map.js'
 
-export const roof={gate:1.8,house:1.83,mill:1.83,tower:3.14,home:4.65}
+const roofs={gate:1.8,house:1.83,mill:1.83,tower:3.14,home:4.65}
+export const roof=site=>roofs[site.kind]+(site.upgraded?(site.kind==='house'?.83:.44):0)
 const {stone,wood,cloth,plain}=finish
 
 // Batch the painted village pieces by what moves together. Never transform
@@ -94,6 +95,7 @@ function house(parent,material,lights,site) {
       piece('window',wood,s*.8,.52,-.1,.81,1,1,s*Math.PI/2))
     lights.push(pane(s*.832,.52,-.1,.207,.275,s*Math.PI/2))
   }
+  let upstairs,windows
   if(mill) {
     parts.push(piece('basket',plain,.3,1.24,.15),piece('basket',plain,.38,1.24,-.29,.87,1,.87),
       beam(0x754424,-.16,.33,.79,.25,.68,.22))
@@ -107,6 +109,20 @@ function house(parent,material,lights,site) {
       piece(side===1 ? 'madder' : 'indigo',cloth,0,0,0,1.64,1.34,1).rotateX(-Math.PI/2).translate(.18*side,1.26,.08),
       piece('ewer',finish.clay,-.63*side,0,.85))
     lantern(parts,lights,doorX-.236*side,.65,.967)
+    const upper=[
+      piece('masonry',stone,0,1.18,0,.91,.86/1.872,.76),
+      piece('flue',stone,-doorX,2.04,-.28),
+      beam(0x754127,0,1.27,.64,1.56,.12,.17),
+      piece(side===1?'madder':'indigo',cloth,0,0,0,1.38,1.16,1).rotateX(-Math.PI/2).translate(0,2.19,0),
+    ]
+    const panes=[]
+    for(const s of [-1,1]) {
+      upper.push(piece('deck',stone,0,2.04,0,.74,1,.77,s===1?0:Math.PI),
+        piece('window',wood,s*.34,1.63,.62))
+      panes.push(pane(s*.34,1.63,.655,.27,.273))
+    }
+    upstairs=batch(parent,material,upper)
+    windows=batch(parent,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}),panes)
   }
   batch(parent,material,parts)
   const shutters=[-1,1].map(s=>{
@@ -114,7 +130,12 @@ function house(parent,material,lights,site) {
     leaf.position.set(-doorX+s*.15,.55,.76)
     return leaf
   })
-  return (_,battle,light)=>{
+  return (site,battle,light)=>{
+    if(upstairs) {
+      upstairs.visible=!!site.upgraded
+      windows.visible=upstairs.visible && light<1
+      windows.material.opacity=1-light
+    }
     const turn=.16+2.98*T.MathUtils.smoothstep(1-light,.16,.85)
     shutters[0].rotation.y=turn-Math.PI
     shutters[1].rotation.y=-turn
@@ -165,7 +186,7 @@ function watch(parent,material,lights,site,painted) {
 }
 
 function gate(parent,lot,material,lights) {
-  const posts=[],leaves=[],frame=[]
+  const posts=[],leaves=[],frame=[],masonry=[]
   for(const s of [-1,1]) {
     const center=-s*.4
     const leaf=batch(parent,material,[
@@ -186,11 +207,15 @@ function gate(parent,lot,material,lights) {
       beam(0xd39560,s*.94,.92+y,0,.23,.05,.24))
     for(let i=0;i<3;i++)frame.push(beam(i===1?0x774627:0xa3673b,s*1.08,y+.085+i*.12,.91,.26,.12,1.05))
     posts.push(piece('pillar',stone,s*.93,y-.08,0,1.18,(1.5-y)/1.13,1.18))
+    masonry.push(piece('pillar',stone,s*1.22,y-.16,0,1.58,1.93,1.58),
+      piece('block',stone,s*1.22,2.03+y,0,.78,.18,.78))
     lantern(posts,lights,s*.93,1.57,0)
   }
   batch(lot,material,frame)
   batch(parent,material,posts)
-  return ({x,z},{hero,guards},light,dt)=>{
+  const buttresses=batch(parent,material,masonry)
+  return ({x,z,upgraded},{hero,guards},light,dt)=>{
+    buttresses.visible=!!upgraded
     const distance=p=>p.hp ? Math.hypot(p.x-x,p.z-z) : Infinity
     let nearest=distance(hero)
     for(const guard of guards) nearest=Math.min(nearest,distance(guard))
@@ -261,6 +286,21 @@ function building(root,site) {
     m.clipShadows=true
   }
   materials.push(material)
+  // Soft amber pools follow the slope. A real point light per house would
+  // light the whole map in the fragment shader, even off camera.
+  const pool=new T.RingGeometry(0,kind==='home'?3.6:2.55,20,8).rotateX(-Math.PI/2)
+  const points=pool.attributes.position, colors=new T.Float32BufferAttribute(points.count*3,3)
+  for(let i=0;i<points.count;i++){
+    const dx=points.getX(i), dz=points.getZ(i)
+    const strength=(1-Math.hypot(dx,dz)/pool.parameters.outerRadius)**2
+    const px=x+dx-(kind==='home'?1.1:0)
+    const pz=z+dz-(kind==='gate'?0:Math.sign(z)*.86)
+    points.setXYZ(i,px,height(px,pz)+.042,pz)
+    colors.setXYZ(i,strength*.76,strength*.28,strength*.048)
+  }
+  pool.setAttribute('color',colors)
+  const spill=new T.Mesh(pool,glow.material)
+  root.add(spill)
   const smoke=roofSmoke(parent,[new T.Vector3(0,0,0)])
   const {seconds,ages}=smoke.material.uniforms
   let lastSite,lastTime,stage,previous,changedAt,damagedAt,spin=0,opacity=1
@@ -280,12 +320,12 @@ function building(root,site) {
     // The defeat screen freezes the very frame the keep falls.
     const age=battle.phase==='lost' ? Infinity : time-changedAt
     const progress=intact ? T.MathUtils.smoothstep(age,0,.62) : 1-Math.min(1,age/.44)**2
-    level.constant=parent.position.y+(roof[kind]+.4)*progress
+    level.constant=parent.position.y+(roof(site)+.4)*progress
     const replacing=intact && age<.26 ? previous : null
     lot.visible=stage===lot || replacing===lot
     solid.visible=site.built && progress>0
     ruin.visible=(stage===ruin && age>.08) || replacing===ruin
-    if(ruin.visible) settle(intact ? Infinity : age,roof[kind])
+    if(ruin.visible) settle(intact ? Infinity : age,roof(site))
     material.emissive.setHex(site===selected && !site.built ? 0x865322 : 0)
     if(intact || (kind==='tower' && changedAt===time)) update(site,battle,light,reset || age===0 ? Infinity : dt)
     if(wheel) {
@@ -301,10 +341,10 @@ function building(root,site) {
       wheel.position.y=.44-.2*tilt
     }
     if(reset) damagedAt=undefined
-    smoke.visible=site.built && site.hp<site.maxHp
+    smoke.visible=site.built && site.hp<site.maxHp*.55
     if(smoke.visible) {
       damagedAt ??= time
-      smoke.position.y=T.MathUtils.lerp(.23,roof[kind]*.72,progress)
+      smoke.position.y=T.MathUtils.lerp(.23,roof(site)*.72,progress)
       seconds.value=time
       ages.value.x=time-damagedAt
     } else damagedAt=undefined
@@ -312,7 +352,7 @@ function building(root,site) {
     // At 42° a unit behind the wall projects about a unit above its foot,
     // including the rise of the ground. Only fade the obstructing building.
     const dz=z-hero.z
-    const hidden=solid.visible && Math.abs(x-hero.x)<r+.22 && dz>0 && dz<roof[kind]+r-.52
+    const hidden=solid.visible && Math.abs(x-hero.x)<r+.22 && dz>0 && dz<roof(site)+r-.52
     const target=hidden ? .19 : 1
     if(opacity!==target) {
       opacity=reset ? target : T.MathUtils.damp(opacity,target,22,dt)
@@ -327,6 +367,7 @@ function building(root,site) {
     }
     glow.visible=opacity>.19 && light<1
     glow.material.opacity=(1-light)*(opacity-.19)/.81
+    spill.visible=solid.visible && light<1
   }
 }
 
@@ -372,7 +413,8 @@ function debris(parent,material,gate) {
     if(gate) {
       // Unlike the level foundations, the road follows the slope.
       const yaw=parent.parent.rotation.y
-      pile.geometry.rotateY(yaw).rotateX(Math.atan(height(0,0)-height(0,1))).rotateY(-yaw)
+      const {x,z}=parent.parent.position
+      pile.geometry.rotateY(yaw).rotateX(Math.atan(height(x,z-.5)-height(x,z+.5))).rotateY(-yaw)
     }
     loose.push(pile)
   }
