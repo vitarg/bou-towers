@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {brush,paint} from './surfaces.js'
+import {windGLSL} from './wind.js'
 
 // A treatment belongs to the triangles composing a piece. The roof tiles,
 // cloth, rough stone and joinery still render together in a single draw.
@@ -55,14 +56,17 @@ export function craft(material,kind='building') {
       varying vec3 facePoint,court;
       varying float surfaceKind;
       ${fixed?'':'attribute float finishType;'}
+      ${kind==='flag'?windGLSL:''}
     `+shader.vertexShader.replace('#include <project_vertex>',`
         ${kind==='flag'?`
-        float span=abs(position.x);
+        // The staff and brass cap share the draw with the cloth.
+        float span=max(0.,-position.x-.064);
+        float wave=gust(breeze-.32,modelMatrix[3].xz);
         float twist=breeze*4.15+position.x*9.1+position.y*1.77;
         float crease=sin(twist)+.39*sin(twist*1.9+position.y*5.7);
-        transformed.z+=span*(crease*.092+.073*cos(breeze*1.43));
-        transformed.y+=span*(.036*cos(twist)+.039*sin(twist*.57));
-        transformed.x+=.04*abs(crease)*span;`:''}
+        transformed.z+=span*(crease*(.067+.084*wave)+.06*cos(breeze*1.43)+.28*wave);
+        transformed.y+=span*(.036*cos(twist)+.039*sin(twist*.57)+.1*wave);
+        transformed.x+=span*(.04*abs(crease)+.077*wave);`:''}
         vec4 spot=vec4(transformed,1.);
         facePoint=transformed;
         #ifdef USE_INSTANCING

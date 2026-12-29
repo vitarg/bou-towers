@@ -21,6 +21,7 @@ export class GameAudio {
     this.muted = this.paused = false
     this.last = {}
     this.weather = 0
+    this.gust = null
     this.currents = []
     this.setBattle(0, 0)
   }
@@ -151,6 +152,7 @@ export class GameAudio {
     this.bankPan = this.pan(this.stream, classicRiver.pan)
     this.riverTone = this.filter(this.bankPan, 'lowpass', classicRiver.hz, 0)
     this.rain = this.gain(this.nature, 0)
+    this.birds = this.gain(this.nature, this.nextBird === Infinity ? 0 : 1)
     // Soften the steady hiss behind the river, leaving individual drops clear.
     const breeze = this.filter(this.wind, 'lowpass', 1150, 0)
     const drizzle = this.filter(this.gain(this.rain, .58), 'lowpass', 3200, 0)
@@ -163,7 +165,7 @@ export class GameAudio {
     this.nextDrop = 0
     this.nextRipple = c.currentTime + random(.65, 1.85)
     this.nextSpray = c.currentTime + random(.65, 1.85)
-    this.nextBird = c.currentTime + 1.5
+    this.nextBird ??= c.currentTime + 1.5
     this.nextGust = this.nextBoot = this.nextHoof = 0
     this.weapons = this.gain(this.battle, .8)
     this.update()
@@ -189,10 +191,27 @@ export class GameAudio {
     this.nature.gain.setTargetAtTime(this.paused ? .22 : 1, t, .18)
     this.battle.gain.setTargetAtTime(this.paused ? 0 : 1, t, .009)
     clearInterval(this.timer)
+    if (this.paused || this.muted) this.setApproach(0)
     if (!this.paused && !this.muted) this.timer = setInterval(() => this.ambient(), 100)
   }
 
+  resetAmbience() {
+    this.setApproach(0)
+    this.hushUntil = 0
+    this.nextBird = (this.ctx?.currentTime ?? 0) + 1.5
+  }
+
+  setGust(strength) {
+    if (!this.wind) return
+    const gust = strength === null ? null : Math.round(Math.max(0, Math.min(1, strength)) * 48)
+    if (gust === this.gust) return
+    this.gust = gust
+    if (gust === null) this.nextGust = 0
+    else this.wind.gain.setTargetAtTime(.025 + .09 * gust / 48, this.ctx.currentTime, .14)
+  }
+
   classic() {
+    this.setGust(null)
     if (!this.stream || this.bank === undefined) return
     this.bank = this.close = undefined
     this.setFalls()
@@ -287,7 +306,7 @@ export class GameAudio {
       this.nextCrackle = 0
     }
     const now = this.ctx.currentTime
-    const level = Math.round((source?.level ?? 0)*128)/128
+    const level = now < this.hushUntil ? 0 : Math.round((source?.level ?? 0)*128)/128
     const pan = Math.round((source?.pan ?? 0)*64)/64
     if (level !== this.heat) this.fire.gain.setTargetAtTime(level*.0076, now, .16)
     if (pan !== this.firePan) this.hearth.pan.setTargetAtTime(pan, now, .13)
@@ -298,6 +317,36 @@ export class GameAudio {
   setBattle(infantryCount, horseCount) {
     this.infantry = infantryCount
     this.horses = horseCount
+  }
+
+  // A single, distant group behind the bend. Its last few contacts fade
+  // together as the visible horses take over, even on a quick pause/resume.
+  setApproach(level, pan = 0) {
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    if (!(level > 0) || this.muted || this.paused || this.ctx.state !== 'running') {
+      if (this.approach) {
+        this.approach.bus.gain.setTargetAtTime(0, now, .018)
+        this.approach = null
+      }
+      return
+    }
+    const volume = Math.round(Math.sqrt(Math.min(1, level)) * 48) / 48
+    const side = Math.round(Math.max(-1, Math.min(1, pan)) * 28) / 32
+    if (!this.approach) {
+      const bus = this.gain(this.battle, volume)
+      this.approach = {bus, road:this.pan(bus, side), volume, side, next:0}
+    }
+    const group = this.approach
+    if (volume !== group.volume) group.bus.gain.setTargetAtTime(volume, now, .045)
+    if (side !== group.side) group.road.pan.setTargetAtTime(side, now, .075)
+    group.volume = volume
+    group.side = side
+    if (now < group.next) return
+    this.layer(group.road, now, 'lowpass', random(310, 460), 94, random(.4, .58), .28, .008)
+    this.layer(group.road, now + random(.06, .12), 'lowpass', random(380, 600), 135, random(.25, .4), .21)
+    if (Math.random() < .6) this.layer(group.road, now + random(.15, .22), 'lowpass', 370, 110, .28, .23)
+    group.next = now + random(.26, .43)
   }
 
   // A short transient followed by an exponential decay, with a pitch or filter sweep.
@@ -323,7 +372,7 @@ export class GameAudio {
   ambient() {
     if (this.paused || this.muted || this.ctx.state !== 'running') return
     const now = this.ctx.currentTime
-    if (now >= this.nextGust) {
+    if (this.gust === null && now >= this.nextGust) {
       this.wind.gain.setTargetAtTime(this.bank===undefined?random(.04, .16):random(.025, .097), now, 1.1)
       this.nextGust = now + random(2, 6)
     }
@@ -364,7 +413,8 @@ export class GameAudio {
       this.nextDrop = now + random(.19, .45)
     }
     if (!this.weather && now >= this.nextBird) {
-      const out = this.pan(this.nature, random(-.9, .9))
+      this.birds.gain.setTargetAtTime(1, now, .48)
+      const out = this.pan(this.birds, random(-.9, .9))
       const pitch = random(2150, 3100)
       const count = Math.floor(random(2, 5))
       for (let i = 0; i < count; i++) {
@@ -413,6 +463,19 @@ export class GameAudio {
     const slow = gain !== undefined
     const weapon = weapons[name]
     const interval = weapon?.interval ?? combat[name]
+    // Follow live events even with sound off. A replay can't quiet the
+    // valley, and unmuting mid-wave mustn't bring the birds back early.
+    if (!slow && !this.paused && weapon && name !== 'impact' && name !== 'blast' && this.nextBird !== Infinity) {
+      this.nextBird = Infinity
+      this.birds?.gain.setTargetAtTime(0, this.ctx.currentTime, .009)
+    }
+    if (!slow && (name === 'clear' || name === 'win' || name === 'lose')) {
+      this.setApproach(0)
+      if (this.nextBird === Infinity) {
+        this.hushUntil = this.nextBird = (this.ctx?.currentTime ?? 0) + 3.5
+        this.setFire()
+      }
+    }
     if (!this.ctx || this.muted || (!slow && this.paused && interval)) return
     if (slow && !this.replay) {
       const out = this.gain(this.mix, .82)

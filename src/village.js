@@ -2,12 +2,15 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { craft,finish } from './argun/craft.js'
+import { gust } from './argun/wind.js'
 import { createWatchtower } from './towers.js'
 import { residents } from './residents.js'
 import { villageDamage } from './village-damage.js'
 import { villagePlan } from './village-plan.js'
 
 const cube = new THREE.BoxGeometry().toNonIndexed()
+const linen = new THREE.BoxGeometry(1,1,1,1,5,1).toNonIndexed()
+const lineZ=.388, lineY=1.07, sheetLength=.398
 const dressed = new RoundedBoxGeometry(1,1,1,1,.078)
 export const orchard = [
   {x:-2.61,y:.02,z:1.55,h:1.65,dye:0xf9bd29},
@@ -17,6 +20,46 @@ const round = new THREE.CylinderGeometry(.5, .5, 1, 8).toNonIndexed()
 const facet = new THREE.DodecahedronGeometry(.5)
 const stone = [0xac9677, 0xc3ac88, 0xd7bf99, 0xbca789, 0xd8c6a9]
 const oak = 0x78492b, beam = 0x523321, teal = 0x23726a
+
+// Keep the washing in the village draw. Only its strip of vertices moves.
+// The carrier walks behind the line, so the loose hems lift into the yard.
+function washing(root,position,start,sheets) {
+  const rows=new Map(),vertices=linen.attributes.position
+  for(let i=0;i<vertices.count;i++){
+    const drop=.5-vertices.getY(i)
+    if(!drop)continue
+    if(!rows.has(drop))rows.set(drop,[])
+    rows.get(drop).push(i*3)
+  }
+  const stride=vertices.array.length
+  const p=position.setUsage(THREE.DynamicDrawUsage).array
+  const rest=p.slice(start,start+sheets.length*stride)
+  let last
+  return time=>{
+    if(last===time)return
+    last=time
+    const side=root.scale.x
+    for(let j=0;j<sheets.length;j++){
+      const {x,phase}=sheets[j]
+      const wind=gust(time-.62,root.position.x+side*x,root.position.z+lineZ)
+      for(const [drop,indices] of rows){
+        const ripple=Math.sin(time*4.8+phase-drop*2.7)
+        const angle=.065*ripple+wind*(.36+.24*drop+.1*ripple)
+        const length=sheetLength*drop
+        const dx=side*.095*length*wind,dy=length*(1-Math.cos(angle)),dz=length*Math.sin(angle)
+        for(const offset of indices){
+          const i=j*stride+offset
+          p[start+i]=rest[i]+dx
+          p[start+i+1]=rest[i+1]+dy
+          p[start+i+2]=rest[i+2]+dz
+        }
+      }
+    }
+    position.clearUpdateRanges()
+    position.addUpdateRange(start,rest.length)
+    position.needsUpdate=true
+  }
+}
 
 // Each pair opens away from the centre of its window. Use one draw for
 // all the leaves, including their battens on the inside and outside.
@@ -450,11 +493,16 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   const ladder = painted ? 1.962 : 2.088
   for (const x of [ladder-.117, ladder+.117]) box(oak, x, 1, 1.78, .042, 2.011, .048, -.291)
   for (let i = 0; i < 10; i++) box(beam, ladder, .212 + .181 * i, 2.015 - .054 * i, .292, .041, .041)
-  for (const x of [-2.77, -1.215]) box(beam, x, .58, .388, .044, 1.12, .044)
-  box(beam, -1.996, 1.07, .388, 1.566, .021, .023)
+  for (const x of [-2.77, -1.215]) box(beam, x, .58, lineZ, .044, 1.12, .044)
+  box(beam, -1.996, lineY, lineZ, 1.566, .021, .023)
+  const sheets=[],start=painted?parts.reduce((sum,p)=>sum+p.attributes.position.array.length,0):0
   for (let i = 0; i < 4; i++) {
-    box([teal, 0xf3e7cb, 0xb86537, 0xe5cc8d][i], -2.545 + i * .36, .885, .39,
-      .286, .398, .019, -.1 + random() * .3)
+    const color=[teal, 0xf3e7cb, 0xb86537, 0xe5cc8d][i],x=-2.545+i*.36
+    const tilt=-.1+random()*.3
+    if(painted){
+      sheets.push({x,phase:x*5+tilt*4})
+      part(linen,color,x,lineY-sheetLength/2,lineZ,.286,sheetLength,.019)
+    }else box(color,x,.885,.39,.286,sheetLength,.019,tilt)
   }
   part(round, 0x9f886b, -.44, .208, 1.698, .731, .349, .731)
   const {well} = plan
@@ -511,6 +559,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   }
   yard(0)
   if(!painted) return { root, chimneys, yard }
+  const flutter=washing(root,village.geometry.attributes.position,start,sheets)
   const night = new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({
     vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
     toneMapped:false,fog:false,
@@ -521,7 +570,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     night.visible = amount>.001
     night.material.opacity = amount
     flag.rotation.y = .26*Math.sin(time*2.7+seed)+.1*Math.sin(time*4.25+seed)
-    flag.rotation.x = .085*Math.sin(time*2.5+seed)
+    flutter(time)
   }
   return { root, chimneys, yard, setDusk }
 }

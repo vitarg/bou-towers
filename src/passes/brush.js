@@ -1,33 +1,8 @@
 import {paint} from '../argun/surfaces.js'
 
-// Needles and wood have different geometry. Apply one world-space gust
-// to both of them, including the small trees on the rock shelves.
-function forestWind(shader,needles){
-  const bend=needles?`
-    vec2 push=gale(instanceMatrix[3].xz,position.y*position.y*instanceMatrix[1].y,seconds);
-    vec2 right=instanceMatrix[0].xz,forward=instanceMatrix[2].xz;
-    transformed.x+=dot(right,push)/dot(right,right);
-    transformed.z+=dot(forward,push)/dot(forward,forward);
-  `:`
-    transformed.xz+=gale(strata.xy,strata.z,seconds);
-  `
-  shader.vertexShader=`
-    uniform vec2 climate;
-    ${needles?'':'attribute vec3 strata;'}
-    vec2 gale(vec2 foot,float leverage,float time){
-      float wind=time*1.41-dot(foot,vec2(.73,.24));
-      float gust=.65*sin(wind)+.35*sin(.54*wind+foot.y-.61);
-      float wave=sin(time*2.83-foot.x*.43-.31*foot.y);
-      return leverage*vec2(.89+.41*wave,.31)*(.012+.031*climate.x)*(.46+gust);
-    }
-  `+shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\n'+bend)
-}
-
 // A little melt-water stays in the vertical seams and saxifrage takes root
 // in the less exposed shelves. Only the upward faces retain old snow.
 export function passSurface(shader,name){
-  if(name==='trunks'||name==='boughs')forestWind(shader,name==='boughs')
   if(name==='track') {
     // Reflected light from the river reaches the shaded turn after the arch.
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`

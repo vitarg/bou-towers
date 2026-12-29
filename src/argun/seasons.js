@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {paint} from './surfaces.js'
 import {printMask} from './traces.js'
+import {windGLSL} from './wind.js'
 
 // A short-lived crown and two expanding rings in the hollow of each rut.
 // The centres are seeded in world coordinates, so a change of view does not
@@ -20,8 +21,11 @@ const water=/*glsl*/`
   vec3 slick(vec3 place,vec3 lit,float pools,float rate){
     vec2 coord=place.xz;
     float wet=clamp(pools,0.,1.);
-    vec2 ripple=drop(coord*1.52,rainTime*1.88);
-    ripple+=drop(coord*2.15+.47,rainTime*1.37)*.68;
+    vec2 ripple=vec2(0.);
+    if(climate.x>0.){
+      ripple=drop(coord*1.52,rainTime*1.88);
+      ripple+=drop(coord*2.15+.47,rainTime*1.37)*.68;
+    }
     vec2 wave=(texture2D(flecks,coord*vec2(.31,.53)).rg-.5)*.076;
     vec3 N=normalize(vec3(wave.x+ripple.x*.187,1.,wave.y+ripple.y*.187));
     vec3 eye=normalize(cameraPosition-place);
@@ -38,6 +42,22 @@ const water=/*glsl*/`
     return pool;
   }
 `
+
+// The crater has its own water level, but reflects the same sky as the ruts.
+export function poolMaterial(){
+  const material=new T.MeshLambertMaterial({vertexColors:true})
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{climate:paint.climate,flecks:paint.field,rainTime:paint.breeze,late:paint.sunHeight})
+    shader.vertexShader='varying vec3 place;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      place=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      #include <project_vertex>`)
+    shader.fragmentShader='varying vec3 place;uniform float late;uniform vec2 climate;uniform sampler2D flecks;\n'+
+      water+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        outgoingLight=slick(place,outgoingLight,1.,.84*(1.-.64*late));
+        #include <opaque_fragment>`)
+  }
+  return material
+}
 
 const surfaces={
   ground:`
@@ -80,6 +100,7 @@ surfaces.arch=surfaces.timber
 export function climateSurface(shader,name,prints){
   shader.uniforms.climate=paint.climate
   shader.uniforms.flecks=paint.field
+  const soil=name==='track'||name==='ground'
   const wet=name==='track'||name==='timber'||name==='arch'
   const blade=name==='flowers'||name==='grass'
   if(blade)shader.vertexShader='uniform vec2 climate;\n'+shader.vertexShader.replace(
@@ -99,22 +120,29 @@ export function climateSurface(shader,name,prints){
         ${name==='crags'?'snow*=vec3(.55,.65,.76);':''}
         diffuseColor.rgb=mix(diffuseColor.rgb,snow,amount);
       }
-      diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.76,.83),climate.x);
+      ${soil?`
+        float soaked=max(.47*climate.x,wetness*(1.-.87*climate.y));
+        float retention=${name==='track'?'coarse.r+.39*grains.g':'broad.r+.47*fine.g'};
+        float dampness=clamp(soaked*(.94+.56*retention),0.,1.);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.42,.49,.59),dampness);
+      `:'diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.76,.83),climate.x);'}
     `)
   if(wet)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    if(climate.x>.0){
+    float waterFilm=${soil?'max(climate.x,wetness*(1.-climate.y))':'climate.x'};
+    if(waterFilm>.0){
       vec3 hole=texture2D(flecks,place.xz*.153).rgb-.5;
       float wheel=${name==='track'?'1.-smoothstep(.065,.19,abs(abs(relief.x)-.518+.11*hole.g))':'0.'};
       vec3 broad=texture2D(flecks,place.xz*.052+.36).rgb-.5;
       float flood=.81*hole.r+.76*broad.r+.31*hole.g+.09*hole.b+.146*wheel;
       float pools=smoothstep(.061,.227,flood);
       ${name==='track'?'pools*=1.-smoothstep(.8,1.07,abs(relief.x));':'pools*=max(0.,normalize(cross(dFdx(place),dFdy(place))).y)*.58;'}
-      outgoingLight=slick(place,outgoingLight,pools,climate.x*(1.-.674*late));
+      outgoingLight=slick(place,outgoingLight,pools,waterFilm*(1.-.674*late));
     }
     #include <opaque_fragment>`)
-  if(name==='track'||name==='ground'){
+  if(soil){
+    shader.uniforms.wetness=paint.wetness
     shader.uniforms.powder={value:prints.map}
-    shader.fragmentShader=printMask+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='uniform float wetness;\n'+printMask+shader.fragmentShader.replace('#include <opaque_fragment>',`
       if(climate.y>.0)outgoingLight=imprint(outgoingLight,place);
       #include <opaque_fragment>
     `)
@@ -145,18 +173,22 @@ export function precipitation(scene) {
       uniform vec2 climate;
       varying vec2 offset;
       varying float density;
+      ${windGLSL}
       void main(){
         float snow=climate.y;
         float rate=mix(1.05,.085,snow)*(.753+.53*drift.w);
         float age=fract(drift.z+seconds*rate);
         float life=1.-age;
         vec3 p=vec3((drift.x-.52)*49.,life*12.7-1.,(drift.y-.56)*35.);
-        float gust=sin(seconds*.81+drift.x*41.+age);
-        p.x+=age*3.1+snow*(gust*.48+sin(drift.z*39.+age*13.)*.26);
+        float eddy=sin(seconds*.81+drift.x*41.+age);
+        p.x+=age*3.1+snow*(eddy*.24+sin(drift.z*39.+age*13.)*.26);
         p.z+=snow*.56*sin(age*12.3+p.x)+age*.6;
+        // A gust carries slow flakes sideways and slants the rain streaks.
+        float wave=gust(seconds,p.xz);
+        p.xz+=downwind*wave*mix(.89*age,.68,snow);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         float worldPixel=-2.*mv.z/(resolution*projectionMatrix[1][1]);
-        vec2 trail=(viewMatrix*vec4(-.067,.335,-.015,0.)).xy;
+        vec2 trail=(viewMatrix*vec4(-.067-.024*wave,.335,-.015-.012*wave,0.)).xy;
         float width=max(worldPixel*1.4,.012+.007*drift.w);
         vec2 right=normalize(vec2(trail.y,-trail.x))*width;
         vec2 flake=position.xy*max(.047*drift.w+.021,worldPixel*1.77);
@@ -185,6 +217,7 @@ export function precipitation(scene) {
   volume.renderOrder=8
   scene.add(volume)
   return (view,wet,snow)=>{
+    paint.wetness.value=view.aftermath?.visible?view.aftermath.wetness:0
     volume.visible=!!(snow||wet)
     geo.instanceCount=Math.floor((snow?count*.69:count)*(view.lowDetail ? .5 : 1))
     material.uniforms.resolution.value=Math.max(1,view.canvas.height)

@@ -15,6 +15,7 @@ import { Reel } from './argun/replay.js'
 import { atTick, makeRoom, march } from './argun/columns.js'
 import { Instances } from './instances.js'
 import { Aftermath } from './aftermath.js'
+import { Approach } from './approach.js'
 import { units, heroes, heroKinds } from './campaign.js'
 
 const {min,max,sin,cos,PI}=Math
@@ -204,6 +205,8 @@ export class View {
     for(const tower of this.buildings??[]) tower?.setPainted(painted)
 
     this.land=landscape(this.b,!painted)
+    this.approach=new Approach(painted,this.b.roads)
+    this.scene.add(this.approach.cloud)
     this.land.scene.renderOrder=-2
     this.sites=painted?flagstones(this.b.pads):foundations(this.b.pads)
     this.siteLight=this.b.pads.map(()=>0)
@@ -730,6 +733,7 @@ export class View {
   showBattle(visible){
     this.actors.visible=this.instances.visible=this.sites.visible=visible
     if(this.aftermath)this.aftermath.visible=visible
+    if(this.approach)this.approach.cloud.visible=visible
     if(this.volley)this.volley.visible=visible
     if(this.area)this.area.visible=false
     if(this.signs)this.signs.visible=false
@@ -769,6 +773,7 @@ export class View {
     const stage=this.director?.replay??this
     const clock=stage===this?time:stage.clock
     this.aftermath?.update(stage,clock)
+    this.approach?.update(this,clock)
     const active=this.director?.camera || this.camera
     if(this.volley){
       const scale=active===this.camera?this.scale:this.h*active.projectionMatrix.elements[5]/(2*this.director.focus)

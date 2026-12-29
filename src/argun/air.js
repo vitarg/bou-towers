@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {sunPath,twilight} from '../stand/horizon.js'
 import {paint} from './surfaces.js'
+import {windGLSL} from './wind.js'
 
 // A pair of high decks with independent flow speeds. This is evaluated only
 // where the opaque geometry left the sky clear, even under a steep camera.
@@ -174,6 +175,7 @@ function plumes(scene,soot) {
       varying vec2 v;
       varying float strength,turn;
       uniform float seconds;
+      ${windGLSL}
       #ifdef SOOT
         uniform vec3 ages;
       #endif
@@ -181,11 +183,15 @@ function plumes(scene,soot) {
         float age=fract(outlet.w+seconds*.228);
         float at=seconds-age*3.69+outlet.z;
         vec3 p=(modelMatrix*vec4(outlet.xyz,1.)).xyz;
+        // The base bends first. The curl travels up the plume as it drifts.
+        float push=age*gust(seconds-1.12-.94*age,p.xz);
         p.y+=1.36*age+.32*sin(2.94*age)+.16*age*sin(2.22*at);
         p.x+=age*age*2.88+age*(.18*sin(2.82*at)+.137*cos(3.93*at));
         p.z+=.39*age*cos(at*1.52);
+        p.xz+=downwind*(1.86*push);
+        p.y-=.38*push;
         float size=.16+1.12*age;
-        strength=mix(.18,.31,step(12.,abs(p.x)))*pow(1.-age,1.04)*smoothstep(.0,.061,age);
+        strength=mix(.18,.31,smoothstep(10.5,13.5,abs(p.x)))*pow(1.-age,1.04)*smoothstep(.0,.061,age);
         #ifdef SOOT
           p.y+=1.42*age;
           size+=.48+.65*age;

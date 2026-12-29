@@ -36,7 +36,7 @@ function pigments() {
 export const paint={
   surfaceAtlas:{value:null},
   mountainKey:{value:new T.Vector3()},sunHeight:{value:0},breeze:{value:0},
-  field:{value:pigments()},climate:{value:new T.Vector2()},
+  field:{value:pigments()},climate:{value:new T.Vector2()},wetness:{value:0},
 }
 export async function prepareSurfaces(url){
   // Keep the four materials in separate layers. They wrap and mip

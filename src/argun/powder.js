@@ -103,11 +103,11 @@ const fragmentShader=/*glsl*/`
   }
 `
 
-export function particles(){
+export function particles(limit=896){
   const geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry())
   geo.instanceCount=0
   for(const name of ['origin','tip','params']){
-    const attr=new T.InstancedBufferAttribute(new Float32Array(896*4),4)
+    const attr=new T.InstancedBufferAttribute(new Float32Array(limit*4),4)
     geo.setAttribute(name,attr.setUsage(T.DynamicDrawUsage))
   }
   const material=new T.ShaderMaterial({

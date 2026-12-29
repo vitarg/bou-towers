@@ -4,22 +4,26 @@ import {guardShieldGeometry,unitMaterials} from './units.js'
 import {Layer,tint} from './terrain.js'
 import {spentArrow} from './argun/ballistics.js'
 import {spentLife} from './argun/volley.js'
+import {poolMaterial} from './argun/seasons.js'
+import {WeatherHistory} from './argun/weather-history.js'
 
 const {sin,cos,min,PI}=Math
 const limit={arrow:16,shield:4,blast:6}
 const spacing={arrow:.32,shield:.63,blast:.82}
+const shieldDrop=.68,craterDelay=.11
 const axis=new T.Vector3(0,0,1),point=new T.Vector3(),direction=new T.Vector3()
 const angle=new T.Euler(0,0,0,'YXZ'),turn=new T.Quaternion(),size=new T.Vector3(),matrix=new T.Matrix4()
 
 // A shallow dark centre and a broken lip of displaced soil. The short-lived
 // soot on the track remains visible around the outside of this same impact.
 function crater(){
-  const soil=new Layer()
+  const soil=new Layer(),pool=new Layer()
   const ring=Array.from({length:23},(_,i)=>{
     const a=2*PI*i/23
     const r=.385+.035*sin(11*i)+.052*cos(17*i)
     const p=(k,y)=>[k*r*cos(a),y,k*r*sin(a)]
-    return [p(.47,.007),p(.69,.043+.032*cos(4*i)),p(.94,.013+.012*sin(8*i)),p(1.22+.15*cos(i),-.01)]
+    return [p(.47,.007),p(.69,.043+.032*cos(4*i)),p(.94,.013+.012*sin(8*i)),p(1.22+.15*cos(i),-.01),
+      p(.493,0),p(.59,0)]
   })
   for(const [i,a] of ring.entries()){
     const b=ring[(i+1)%ring.length]
@@ -28,11 +32,33 @@ function crater(){
     soil.quad(a[0],b[0],b[1],a[1],tint(0x744829,k))
     soil.quad(a[1],b[1],b[2],a[2],tint(0x986135,k))
     soil.quad(a[2],b[2],b[3],a[3],tint(0xc38f58,k))
+    pool.tri([0,0,0],b[4],a[4],tint(0x44647a),tint(0x82a8b7,k),tint(0x82a8b7,k))
+    pool.quad(a[4],b[4],b[5],a[5],tint(i%9<2?0xd4e7e8:0x536d78,k))
     // Break the outline with angular clods thrown beyond the rim.
     const s=.024+.017*sin(7*i),r=1.1+.28*cos(i*5)
     soil.box(r*a[2][0],.011,r*a[2][2],s*2,s*1.41,s*1.36,i,tint(i%3?0x93603e:0xd9ad76,k))
   }
-  return soil.geometry()
+  return {soil:soil.geometry(),pool:pool.geometry()}
+}
+
+// Local +Z points out of the shield. The low edge of the drift emerges
+// first, leaving the boss and part of the brass pattern above the snow.
+function snowcap(){
+  const snow=new Layer()
+  const ring=Array.from({length:32},(_,i)=>{
+    const a=2*PI*i/32
+    const drift=.5+.5*cos(a+2.1)
+    const h=.014+.052*drift+.005*sin(11*a)
+    const p=(r,z)=>[r*cos(a),r*sin(a),z]
+    return [p(.146-.061*drift+.008*cos(5*a),0),p(.163-.022*drift,h*.79),
+      p(.202+.009*sin(7*a),h),p(.234+.004*cos(9*a),h*.6),p(.243,0)]
+  })
+  for(const [i,a] of ring.entries()){
+    const b=ring[(i+1)%ring.length]
+    const k=.94+.06*cos(3*i)
+    for(let j=0;j<4;j++)snow.quad(a[j],a[j+1],b[j+1],b[j],tint(j===0||j===3?0xb7d2e0:0xe9f6fc,k))
+  }
+  return snow.geometry()
 }
 
 // Narrow gouges follow the grain across the road, clear of the rails.
@@ -59,17 +85,26 @@ function batch(geometry,material,count){
 
 export class Aftermath extends T.Group {
   history=[]
+  weather=new WeatherHistory()
+  wetness=0
   constructor(){
     super()
     const surface=new T.MeshLambertMaterial({vertexColors:true})
+    const {soil,pool}=crater()
     this.arrows=batch(arrowGeometry,arrowMaterial,limit.arrow)
     this.shields=batch(guardShieldGeometry(),unitMaterials[0],limit.shield)
-    this.craters=batch(crater(),surface,limit.blast)
+    this.snowcaps=batch(snowcap(),surface,limit.shield)
+    this.snowcaps.name='shield-snow'
+    this.craters=batch(soil,surface,limit.blast)
+    this.pools=batch(pool,poolMaterial(),limit.blast)
+    this.pools.name='crater-water'
     this.gouges=batch(gouge(),surface,limit.blast)
-    this.add(this.arrows,this.shields,this.craters,this.gouges)
+    this.add(this.arrows,this.shields,this.craters,this.gouges,this.pools,this.snowcaps)
   }
   clear(){
     this.history.length=0
+    this.weather=new WeatherHistory()
+    this.wetness=0
     for(const mesh of this.children){
       mesh.count=0
       mesh.visible=false
@@ -126,6 +161,9 @@ export class Aftermath extends T.Group {
   }
   update(stage,time){
     const {land}=stage
+    const painted=stage.painted!==false
+    this.weather.update(stage,time)
+    this.wetness=painted?this.weather.wetness(time):0
     const cheap=stage.lowDetail||stage.renderLevel===2||stage.view?.renderLevel===2
     this.shields.material=land.lamps?.palette.get(unitMaterials[0])??unitMaterials[0]
     for(const mesh of this.children)mesh.count=0
@@ -135,12 +173,12 @@ export class Aftermath extends T.Group {
       if(type==='arrow'){
         if(!m.flight&&age<.13)continue
         // A trip through Classic can remove the flash from fx early.
-        if(m.flight&&age<spentLife&&stage.painted!==false&&stage.fx?.some(f=>f.arrow===m.flight.arrow))continue
+        if(m.flight&&age<spentLife&&painted&&stage.fx?.some(f=>f.arrow===m.flight.arrow))continue
       }
-      if(type==='shield'&&age<.68)continue // The falling guard still carries it.
-      if(type==='blast'&&age<.11)continue
+      if(type==='shield'&&age<shieldDrop)continue // The falling guard still carries it.
+      if(type==='blast'&&age<craterDelay)continue
       const y=land.groundY(x,z)
-      const deck=m.surface&&stage.painted!==false?m.surface!=='earth':y>.05
+      const deck=m.surface&&painted?m.surface!=='earth':y>.05
       const mesh=type==='arrow'?this.arrows:type==='shield'?this.shields:deck?this.gouges:this.craters
       const count=type==='blast'?this.craters.count+this.gouges.count:mesh.count
       if(count>=limit[type]/(cheap?2:1))continue
@@ -149,7 +187,7 @@ export class Aftermath extends T.Group {
       size.setScalar(scale)
       if(type==='arrow'){
         const stone=deck&&(land.bridges?.[m.path]?.material==='stone'||stage.b?.index===1&&m.path===0)
-        if(m.flight&&(stage.painted!==false||m.flight.arrow.flat===stone))spentArrow(point,direction,m.flight,age,land)
+        if(m.flight&&(painted||m.flight.arrow.flat===stone))spentArrow(point,direction,m.flight,age,land)
         else{
           direction.copy(m.flight?.arrow.incoming??m.final)
           if(stone){
@@ -169,10 +207,29 @@ export class Aftermath extends T.Group {
         const dx=.15*sin(yaw),dz=.15*cos(yaw)
         const slope=deck?Math.atan2(land.groundY(x-dx,z-dz)-land.groundY(x+dx,z+dz),.3):0
         turn.setFromEuler(angle.set(slope,yaw,0))
-        size.multiplyScalar(m.scale*min(1,(age-.11)*6))
+        size.multiplyScalar(m.scale*min(1,(age-craterDelay)*6))
         if(!deck)size.z*=.91+.13*sin(m.t)
       }
       mesh.setMatrixAt(mesh.count++,matrix.compose(point,turn,size))
+      if(!painted)continue
+      if(mesh===this.craters){
+        // Even a fresh impact after the shower takes in some water from
+        // the surrounding sodden soil, up to a third of a full crater.
+        const seep=this.wetness*min(.34,(age-craterDelay)*.19)
+        const fill=Math.max(seep,this.weather.pool(m.t+craterDelay,time))
+        if(fill<=0)continue
+        point.y+=(.006+.018*fill)*size.y
+        const width=Math.sqrt(fill)
+        size.x*=width
+        size.z*=width
+        this.pools.setMatrixAt(this.pools.count++,matrix.compose(point,turn,size))
+      }else if(mesh===this.shields){
+        const depth=this.weather.snow(m.t+shieldDrop,time)
+        if(depth<=0)continue
+        point.addScaledVector(direction.copy(axis).applyQuaternion(turn),.016*size.z)
+        size.z*=depth
+        this.snowcaps.setMatrixAt(this.snowcaps.count++,matrix.compose(point,turn,size))
+      }
     }
     for(const mesh of this.children){
       mesh.visible=mesh.count>0

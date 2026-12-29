@@ -11,6 +11,7 @@ import { Battle, step, onMap, dist } from './battle.js'
 import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
 import { prepareSurfaces } from './argun/surfaces.js'
+import { gust } from './argun/wind.js'
 import { View } from './view.js'
 import { Gestures, heldForPreview } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -223,6 +224,7 @@ function load(index,opening,menu=false) {
   if(opening) battle.restore(opening)
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
+  audio.resetAmbience()
   audio.setBattle(0,0)
   nextAudio=elapsed=0
   if(menu)return home(false)
@@ -746,13 +748,16 @@ function frame(now) {
     if(view.director?.active) view.render(null,elapsed)
     else draw(view,ui,elapsed)
     if(!arrival.classList.contains('ready'))arrival.classList.add('ready')
+    if(audio.ctx)audio.setApproach(running?view.approach.level:0,view.approach.pan)
     if(audio.ctx&&!view.director)audio.classic()
     if(audio.ctx&&view.director){
       const camera=view.director.camera||view.camera
       // The centre ray intersects the river plane at the listener's focus.
       const m=camera.matrixWorld.elements
       const depth=Math.min(65,(m[13]+.69)/Math.max(.15,m[9]))
-      const offset=view.land.riverX(m[14]-depth*m[10])-(m[12]-depth*m[8])
+      const x=m[12]-depth*m[8],z=m[14]-depth*m[10]
+      const offset=view.land.riverX(z)-x
+      audio.setGust(gust(view.director.replay?.clock??view.time,x,z))
       audio.setLandscape(graphics.weather,Math.abs(offset),offset*m[0]/12)
       audio.setFire(view.land.signals?.listen(camera))
       const source=view.land.falls

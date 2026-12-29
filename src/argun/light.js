@@ -8,6 +8,7 @@ import {paint,terrainSurface} from './surfaces.js'
 import {clipScenery} from './visibility.js'
 import {peaks} from './peaks.js'
 import {sky,swifts,smoke} from './air.js'
+import {gust,windGLSL} from './wind.js'
 
 const {min,max,sin,cos}=Math
 const mix=T.MathUtils.lerp
@@ -30,6 +31,43 @@ const passKeys=[
   ...keys.slice(1),
 ]
 
+// The wood is batched in world space, the leaves are spun and scaled per
+// tree. Use the same root and leverage for the two halves of each tree.
+const trees=/* glsl */`
+  uniform vec2 climate;
+  vec2 sway(vec2 root,float leverage,float time){
+    float ripple=sin(time*1.41-dot(root,vec2(.73,.24)));
+    float push=.012*ripple+.083*gust(time,root);
+    return downwind*leverage*push*(1.+.38*climate.x);
+  }
+`
+const crown=/* glsl */`
+  vec2 root=instanceMatrix[3].xz;
+  vec2 push=sway(root,position.y*position.y*instanceMatrix[1].y,seconds);
+  vec2 right=instanceMatrix[0].xz,forward=instanceMatrix[2].xz;
+  transformed.xz+=vec2(dot(right,push),dot(forward,push))/dot(right,right);
+  float twitch=sin(3.43*seconds+position.x*11.+position.y*12.+root.x);
+  transformed.xz+=.007*twitch*max(0.,position.y);
+`
+const meadow=/* glsl */`
+  vec2 root=instanceMatrix[3].xz;
+  float wave=gust(seconds-.16,root)*(1.-.67*climate.y);
+  float drift=sin(seconds*1.42+.7*root.y-.68*root.x);
+  float twitch=sin(3.43*seconds+position.x*11.+position.y*12.+root.x);
+  vec2 bend=downwind*(.063*drift+.04*twitch+.42*wave);
+  float brushDown=0.;
+  for(int i=0;i<4;i++){
+    vec2 offset=root-footsteps[i].xy;
+    float press=(1.-smoothstep(.08,.569,length(offset)))*footsteps[i].z;
+    bend+=offset*press*2.16;
+    brushDown=max(brushDown,press);
+  }
+  transformed.y*=1.-.53*brushDown;
+  transformed.y-=.14*wave*max(position.y,0.);
+  transformed.x+=dot(bend,normalize(instanceMatrix[0].xz))*max(position.y,0.);
+  transformed.z+=dot(bend,normalize(instanceMatrix[2].xz))*max(position.y,0.);
+`
+
 // The same slow sweep of light crosses the road, cedar crowns and stone walls.
 function weather(group,clock,footsteps,prints,lamps,passes,signals,scorches){
   const done=new Set()
@@ -39,30 +77,22 @@ function weather(group,clock,footsteps,prints,lamps,passes,signals,scorches){
     done.add(m)
     const grass=o.name==='grass'||o.name==='flowers'
     const wind=grass||o.name==='boughs'
+    const trunks=o.name==='trunks'
     m.customProgramCacheKey=()=>(passes?'pass-':signals?'stand-':'')+(o.name||'slopes')
     m.onBeforeCompile=shader=>{
       shader.uniforms.seconds=clock
       shader.uniforms.footsteps=footsteps
-      shader.vertexShader='uniform float seconds; uniform vec3 footsteps[4]; varying vec3 place;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader=`
+        uniform float seconds;
+        uniform vec3 footsteps[4];
+        varying vec3 place;
+        ${wind||trunks?windGLSL:''}
+        ${trunks||o.name==='boughs'?trees:''}
+        ${trunks?'attribute vec3 strata;':''}
+      `+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        ${wind?`
-        vec2 root=instanceMatrix[3].xz;
-        float gust=sin(seconds*1.42+.7*root.y-.68*root.x);
-        float twitch=sin(3.43*seconds+position.x*11.+position.y*12.+root.x);
-        transformed.x+=(gust*.012+.006*twitch)*smoothstep(.2,1.04,position.y);
-        vec2 bend=vec2(1.,.51)*(.09*gust+.043*twitch);
-        ${grass?`
-        float brushDown=0.;
-        for(int i=0;i<4;i++){
-          vec2 offset=root-footsteps[i].xy;
-          float press=(1.-smoothstep(.08,.569,length(offset)))*footsteps[i].z;
-          bend+=offset*press*2.16;
-          brushDown=max(brushDown,press);
-        }
-        transformed.y*=1.-.53*brushDown;
-        transformed.x+=dot(bend,normalize(instanceMatrix[0].xz))*max(position.y,0.);
-        transformed.z+=dot(bend,normalize(instanceMatrix[2].xz))*max(position.y,0.);`:''}
-        transformed.z+=.006*twitch*position.y;`:''}
+        ${trunks?'transformed.xz+=sway(strata.xy,strata.z,seconds);':''}
+        ${grass?meadow:o.name==='boughs'?crown:''}
         #ifdef USE_INSTANCING
           place=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
         #else
@@ -155,6 +185,9 @@ function leaves(scene,passes) {
       const s=(time*rate+start)%10
       const a=s*2.7+x
       o.position.set(x+s*.75+sin(a)*.58,6-s*.64+.22*cos(a),z+.53*sin(s+x))
+      const drift=.54*gust(time,o.position.x,o.position.z)
+      o.position.x+=drift
+      o.position.z+=drift*.5
       o.rotation.set(.7*cos(a),s*3,s)
       const width=camera?o.position.dot(axis)-eye:Infinity
       const size=T.MathUtils.smoothstep(width,.98,2.95)

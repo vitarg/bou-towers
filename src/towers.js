@@ -470,7 +470,11 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
       const rear = cannon ? yaw : yaw + 1.06
       banner.position.x = -setback * Math.sin(rear)
       banner.position.z = -setback * Math.cos(rear)
-    } else if (!socket) banner.rotation.x = 0.09 * Math.sin(time * 2.7 + seed)
+    } else if (!socket) {
+      // In cinema only the free cloth bends. Tilting the whole flag would
+      // pull the lower tie away from the pole fixed to the roof.
+      banner.rotation.x = banner.material === paintedCloth ? 0 : 0.09 * Math.sin(time * 2.7 + seed)
+    }
     if (cannon) {
       // The breech kicks back after the ball clears the mouth, then settles.
       const kick = Math.min(1, (1 - recoil) * 9) * recoil * recoil

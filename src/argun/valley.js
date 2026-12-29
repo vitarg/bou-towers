@@ -287,9 +287,9 @@ export function valley(battle) {
   for(const p of orchard){
     woodland.push({...p,x:vx+p.x*Math.sign(vx),z:vz+p.z,gold:true})
   }
-  const bark=index?new Layer(true,true):details
+  const bark=new Layer(true,true)
   const plants=grove(scene,bark,woodland,index,mapSprays)
-  if(bark!==details)bark.mesh(scene,solid.clone()).name='trunks'
+  bark.mesh(scene,solid.clone()).name='trunks'
   const soilMap={index,foot,roadDistance,padDist,vd,bank,surfaceY}
   meadow(plants,mapSprays,soilMap)
   thickets(plants,mapSprays,soilMap,ao,woodland)

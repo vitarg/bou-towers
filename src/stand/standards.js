@@ -1,5 +1,6 @@
 import {DoubleSide,DynamicDrawUsage,MeshLambertMaterial} from 'three'
 import {Layer,tint} from '../terrain.js'
+import {gust} from '../argun/wind.js'
 
 const {sin,cos,abs}=Math
 
@@ -54,7 +55,7 @@ export function standards(){
       if(!folds.has(u))folds.set(u,[])
       folds.get(u).push(i)
     }
-    panels.push({folds,phase:x*.7+z*.45,c,s,free})
+    panels.push({folds,phase:x*.7+z*.45,c,s,free,x,z})
   }
   function finish(scene){
     const flags=cloth.mesh(scene,new MeshLambertMaterial({vertexColors:true,side:DoubleSide}))
@@ -65,12 +66,13 @@ export function standards(){
     return time=>{
       if(last===time)return
       last=time
-      for(const {folds,phase,c,s,free} of panels){
+      for(const {folds,phase,c,s,free,x,z} of panels){
         const scale=free?.141:.039
-        const gust=.8+.24*sin(time*1.72+phase)
+        const wave=gust(time-.32,x,z)
+        const wind=.62+.2*sin(time*1.72+phase)+.78*wave
         for(const [u,indices] of folds){
           const pulse=sin(time*5.45+phase-u*7)
-          const swell=scale*gust*u*(pulse+.38*sin(time*7.9+phase-u*9)+(free?0:1.55))
+          const swell=scale*wind*u*(pulse+.38*sin(time*7.9+phase-u*9)+(free?.62*wave:1.55))
           for(const i of indices){
             p.array[i]=rest[i]+s*swell
             p.array[i+1]=rest[i+1]+(free?.25*swell:swell*.18)

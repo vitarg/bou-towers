@@ -153,6 +153,130 @@ test('Попадания стрелы и пули различаются, у г�
   assert.equal(heard.length,6)
 })
 
+function valley() {
+  const sound = new GameAudio()
+  const layers = []
+  const param = value => ({value,calls:[],setTargetAtTime(v,t,fade){
+    this.calls.push({v,t,fade})
+    this.value=v
+  }})
+  sound.ctx={currentTime:1,state:'running'}
+  sound.gain=(bus,value)=>({bus,gain:param(value)})
+  sound.pan=(bus,value)=>({bus,pan:param(value)})
+  sound.layer=(out,t,type,hz)=>layers.push({out,t,type,hz})
+  sound.echoes=out=>out
+  sound.master=sound.gain()
+  sound.battle=sound.gain()
+  sound.nature=sound.gain()
+  sound.birds=sound.gain(sound.nature,1)
+  sound.wind=sound.gain(sound.nature,.07)
+  sound.nextBird=sound.nextGust=1
+  return {sound,layers}
+}
+
+test('Первый выстрел прерывает трель, после отбоя птицы и костры возвращаются не сразу',()=>{
+  const {sound,layers}=valley()
+  const birds=sound.birds.gain
+  const calls=()=>layers.filter(layer=>layer.out.bus===sound.birds)
+  sound.fire=sound.gain(sound.nature)
+  sound.hearth=sound.pan(sound.fire)
+  const fire={level:.7,pan:.1}
+  sound.setFire(fire)
+  sound.play('wave')
+  sound.play('impact')
+  sound.play('blast')
+  sound.ambient()
+  const first=calls().length
+  assert.ok(first>1 && calls().at(-1).t>sound.ctx.currentTime)
+  sound.play('pistol',0,{origin:{}})
+  sound.play('rifle')
+  sound.play('cannon')
+  assert.equal(birds.value,0)
+  assert.equal(birds.calls.filter(call=>call.v===0).length,1)
+  assert.ok(sound.fire.gain.value>0)
+  sound.ctx.currentTime=30
+  sound.ambient()
+  assert.equal(calls().length,first)
+  sound.play('clear')
+  sound.ctx.currentTime+=3.4
+  sound.setFire(fire)
+  sound.ambient()
+  assert.equal(sound.fire.gain.value,0)
+  assert.equal(calls().length,first)
+  sound.ctx.currentTime+=.2
+  sound.setFire(fire)
+  sound.ambient()
+  assert.ok(calls().length>first && sound.fire.gain.value>0)
+  assert.ok(birds.value===1 && birds.calls.at(-1).fade>.2)
+})
+
+test('Повтор не пугает птиц, а настоящий выстрел учитывается даже без звука',()=>{
+  const {sound}=valley()
+  sound.paused=true
+  sound.action({type:'fire',kind:'rifle'},0,null,.6)
+  assert.equal(sound.birds.gain.value,1)
+  sound.paused=false
+  sound.setMuted(true)
+  sound.play('archer')
+  sound.muted=false
+  sound.ctx.currentTime=40
+  sound.ambient()
+  assert.equal(sound.birds.gain.value,0)
+  sound.resetAmbience()
+  sound.ctx.currentTime+=2
+  sound.ambient()
+  assert.equal(sound.birds.gain.value,1)
+})
+
+test('Порыв слышен вместе с ветром в долине, в классике ветер меняется сам',()=>{
+  const {sound}=valley()
+  const wind=sound.wind.gain
+  sound.setGust(0)
+  sound.ambient()
+  sound.setGust(.001)
+  assert.equal(wind.calls.length,1)
+  sound.setGust(1)
+  assert.ok(wind.value>wind.calls[0].v)
+  sound.ctx.currentTime+=20
+  sound.ambient()
+  assert.equal(wind.calls.length,2)
+  sound.classic()
+  sound.ambient()
+  assert.equal(wind.calls.length,3)
+})
+
+test('Топот за поворотом приближается с одной стороны, заканчивается у дороги и не переходит на паузу',()=>{
+  const {sound,layers}=valley()
+  sound.setApproach(.16,-.7)
+  const {bus,road}=sound.approach
+  const far=bus.gain.value
+  assert.ok(road.pan.value<0 && bus.bus===sound.battle)
+  for(let i=1;i<=120;i++){
+    sound.ctx.currentTime=1+i/120
+    sound.setApproach(.16+.84*i/120,.8)
+  }
+  assert.ok(layers.length>=6&&layers.length<=12)
+  assert.ok(layers.every(l=>l.out===road && l.type==='lowpass' && l.hz<=600))
+  assert.ok(bus.gain.value>far && road.pan.value>0)
+  assert.equal(road.pan.calls.length,1)
+  sound.setApproach(0)
+  assert.equal(bus.gain.value,0)
+  for(const stop of ['setPaused','setMuted']){
+    sound.setApproach(.7,.12)
+    const active=sound.approach.bus
+    sound[stop](true)
+    assert.equal(active.gain.value,0)
+    const count=layers.length
+    sound.ctx.currentTime++
+    sound.setApproach(1,.12)
+    assert.equal(layers.length,count)
+    sound.paused=sound.muted=false
+  }
+  sound.ctx.state='suspended'
+  sound.setApproach(1,.12)
+  assert.equal(sound.approach,null)
+})
+
 function waterScene() {
   const sound = new GameAudio()
   const param = () => ({calls:[], setTargetAtTime(v){this.calls.push(v)}})

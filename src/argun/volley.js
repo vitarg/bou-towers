@@ -15,6 +15,8 @@ const mix=T.MathUtils.lerp
 const axis=new T.Vector3(0,0,1)
 const matrix=new T.Matrix4(),rotation=new T.Quaternion(),direction=new T.Vector3()
 const a=new T.Vector3(),b=new T.Vector3(),land=new T.Vector3(),normal=new T.Vector3()
+const spin=new T.Euler()
+const mud=[0x382117,0x71442b,0x523024,0x925c36,0x482d20].map(c=>new T.Color(c))
 
 // The tower and its target provide the same endpoints used by the battle.
 // A quadratic arc gives the shaft a tangent even at the very top of its flight.
@@ -188,29 +190,52 @@ export class Volley extends T.Group {
     }
   }
 
-  hoof(f,age){
-    if(f.surface!=='earth'&&!this.rain&&!this.snow)return
-    const t=age/(this.rain?.31:this.snow?.78:lifespan.hoof)
-    if(t>=1)return
+  // Wet clods share the solid fragments of a cannon hit. A short arc ends
+  // in a flattened spatter just behind the actual point of hoof contact.
+  clods(f,age,wet,size,dx,dz,seed){
+    const n=this.cheap?2:mud.length
+    for(let i=0;i<n&&this.bits.count<this.bits.instanceMatrix.count;i++){
+      const angle=i*2.4+seed*6
+      const air=.32+.105*sin(angle)
+      const t=min(age,air),settled=max(0,(age-air)/.19)
+      if(settled>=1)continue
+      const wake=t*size*(1.46+.57*cos(angle*3)),side=t*sin(angle+1.3)*1.24
+      const h=8.7*t*(air-t)
+      const r=(.049+.021*cos(angle))*size*sqrt(wet)*(1-settled)
+      a.set(f.x-dx*wake+dz*side,f.y+h+r*(settled?.14:.35),f.z-dz*wake-dx*side)
+      rotation.setFromEuler(spin.set(settled?0:12*t,angle,settled?0:9*t))
+      b.set(r*1.35,r*(settled?.24:.82),r)
+      this.bits.setMatrixAt(this.bits.count,matrix.compose(a,rotation,b))
+      this.bits.setColorAt(this.bits.count++,mud[i])
+    }
+  }
+  hoof(f,age,weather){
+    const choice=weather?.at(f.t)??(this.rain?1:this.snow?2:0)
+    const rain=choice===1,snow=choice===2
+    if(f.surface!=='earth'&&!rain&&!snow)return
+    const wet=f.surface==='earth'&&!snow?weather?.wetness(f.t)??Number(rain):0
+    const t=age/(rain?.31:snow?.78:lifespan.hoof)
     const size=.47+.53*min(1,f.speed/2.1)
-    const pressure=size*sqrt(t)
     const seed=.5+.5*sin(f.t*21.31+f.x*1.35)
     const dx=sin(f.yaw),dz=cos(f.yaw)
+    if(wet>.06&&age<.62)this.clods(f,age,wet,size,dx,dz,seed)
+    if(t>=1)return
+    const pressure=size*sqrt(t)
     const wake=(.33+.52*seed)*pressure
     const curl=(seed-.5)*.51*pressure
     const x=f.x-dx*wake+dz*curl+.309*age,z=f.z-dz*wake-dx*curl
     const y=f.y+.048+pressure*(.23+.196*seed)
     const radius=size*(.098+(.493+.319*seed)*sqrt(t))
-    const opacity=(1-t)**1.13*min(1,t*22)*size
-    const type=this.rain||this.snow?powder:soil
-    this.put(type,x,y,z,radius,t,opacity*(this.rain?.284:.74),.54,f.t,f.y,.66)
+    const opacity=(1-t)**1.13*min(1,t*22)*size*(rain?1:(1-wet)**2)
+    const type=rain||snow?powder:soil
+    this.put(type,x,y,z,radius,t,opacity*(rain?.284:.74),.54,f.t,f.y,.66)
     if(this.cheap)return
     this.put(type,x+.23*dz*pressure,y-.052,z-.23*dx*pressure,radius*.73,t,
-      opacity*(this.rain?.21:.51),.32,seed,f.y,.56)
-    if(this.rain||this.snow){
+      opacity*(rain?.21:.51),.32,seed,f.y,.56)
+    if(rain||snow){
       for(let i=0;i<4;i++){
         const a=i*2.39+seed
-        const rise=(this.rain?2.36:1.75)+.83*cos(a)
+        const rise=(rain?2.36:1.75)+.83*cos(a)
         const height=age*(rise-age*11.4)
         if(height<=0)continue
         const u=f.x+age*(sin(a)-dx),w=f.z+age*(cos(a)-dz)
@@ -237,7 +262,7 @@ export class Volley extends T.Group {
     // Keep a narrow streak legible on the map and thin in a close replay.
     this.bulletWidth=T.MathUtils.clamp(2.1/scale,.016,.105)
     this.scorches.update(time)
-    this.cheap=view.lowDetail||view.renderLevel===2
+    this.cheap=view.lowDetail||view.renderLevel===2||view.view?.renderLevel===2
     this.snow=view.options?.weather===2
     this.rain=view.options?.weather===1
     const g=this.haze.geometry
@@ -253,7 +278,7 @@ export class Volley extends T.Group {
         case 'blast':this.blast(view,f,age);break
         case 'fire':this.muzzle(view,f,age);break
         case 'dust':this.construction(f,age);break
-        case 'hoof':this.hoof(f,age);break
+        case 'hoof':this.hoof(f,age,(view.view??view).aftermath?.weather);break
         case 'impact':
           if(f.arrow)this.arrow(view,f,age)
           else this.sparks(f,age)
