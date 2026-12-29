@@ -23,6 +23,7 @@
   clip-path:polygon(0 0,50% 100%,100% 0,50% 25%);
 }
 #tutorial[data-side="above"]::after {left:var(--tip);top:100%;transform:translateX(-50%)}
+#tutorial[data-side="site"]::after {left:var(--tip);top:var(--site-y);transform:translate(-50%,-100%)}
 #tutorial[data-side="below"]::after {left:var(--tip);bottom:100%;transform:translateX(-50%) rotate(180deg)}
 #tutorial[data-side="left"]::after {left:100%;top:var(--tip);transform:translate(-20%,-50%) rotate(-90deg)}
 #tutorial[data-side="right"]::after {right:100%;top:var(--tip);transform:translate(20%,-50%) rotate(90deg)}
@@ -36,7 +37,13 @@
   content:"";width:10px;height:10px;transform:rotate(45deg);
   background:var(--mark);box-shadow:0 0 0 2px #102e20;
 }
-:is(#fit,#start,#upgrade,#findHero,#heroes,#skill,#aim).suggested {outline:2px solid #fff4ad;outline-offset:2px}
+:is(#fit,#start,#upgrade,#findHero,#heroes,#skill,#aim,#speed).suggested {outline:2px solid #fff4ad;outline-offset:2px}
+#speed.suggested {color:var(--gold);background:#ffbf3529;outline-offset:-1px;z-index:1}
+#speed.suggested::after {
+  content:attr(data-tip);position:absolute;top:calc(100% + 14px);width:max-content;
+  padding:7px 12px;border:1px solid #edba67;border-radius:7px;pointer-events:none;
+  background:var(--timber);box-shadow:var(--shadow);font:700 14px/1.3 var(--serif);
+}
 #party :is(.ability,#heroes).suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
 #guide.teaching {padding-left:12px}
 #guide.teaching span {display:block;max-width:24ch}
@@ -56,4 +63,7 @@
   #lesson h2 {font-size:15px;margin-bottom:3px}
   #lesson .i {display:none}
   #skipTutorial {min-height:32px;margin-top:3px}
+}
+@media (max-width:479px), (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:960px) {
+  #speed.suggested::after {top:calc(100% + 56px)}
 }

@@ -97,6 +97,11 @@ function save(key,n) {
 let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
 const tutorials=['tutorial','heroTutorial','idrisTutorial']
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
+const learned={
+  moved:!!loadNumber('learned-moved'),
+  found:!!loadNumber('learned-found'),
+  speed:!!loadNumber('learned-speed'),
+}
 tutorials.forEach((key,index)=>{
   const saved=loadSetting(key)
   ui[key]=saved===null ? done<=index : saved==='1'
@@ -134,9 +139,21 @@ function refresh() {
   stats(battle,ui)
 }
 
+function remember(action,known=true){
+  if(learned[action]===known)return
+  learned[action]=known
+  save('learned-'+action,Number(known))
+}
+
 function setTutorial(key,enabled){
   ui[key]=enabled
   save(key,Number(enabled))
+  if(enabled && key==='tutorial')remember('speed',false)
+  if(enabled && key==='heroTutorial'){
+    remember('moved',false)
+    remember('found',false)
+    if(battle.index===1)ui.practice={}
+  }
 }
 
 function resetInput(){
@@ -220,8 +237,10 @@ function load(index,opening,menu=false) {
   if(ui.home)leaveHome()
   clear()
   ui.speed=1
+  ui.speedUntil=0
   ui.unlocked=null
-  ui.practice=index>0?{}:null
+  ui.heroOutside=false
+  ui.practice=index>0?{moved:index===1 && learned.moved,found:learned.found}:null
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
   battle=new Battle(index,onBattle,!graphics.classic)
@@ -245,6 +264,11 @@ function onBattle(event,data) {
   const effect=view.event(event,data)
   if(ui.practice && battle.wave<2 && trackHeroAction(battle,ui.practice,event,data)) statsDirty=true
   if(event==='fire') {
+    if(!battle.index && !battle.wave && ui.tutorial && !learned.speed && data.tower.kind==='archer'){
+      remember('speed')
+      ui.speedUntil=battle.time+6
+      statsDirty=true
+    }
     audio.finishSite(data.pad)
     audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
   }
@@ -266,7 +290,13 @@ function onBattle(event,data) {
   }
   if(event==='clear') {
     clear()
-    notify(t('Волна ', 'Wave ')+battle.wave+t(' отбита!  +', ' cleared!  +')+battle.map.bonus+t(' монет', ' coins'))
+    const allThrough=battle.breaches===battle.count
+    const result=allThrough?t(`До аула дошли все ${battle.count} врагов`,`All ${battle.count} enemies reached the village`):
+      t(`Волна ${battle.wave} отбита!`,`Wave ${battle.wave} cleared!`)
+    const {bonus}=battle.map
+    const form=new Intl.PluralRules('ru').select(bonus)
+    const coins=t({one:'монета',few:'монеты',many:'монет'}[form],bonus===1?'coin':'coins')
+    notify(`${result}  +${bonus} ${coins}`,allThrough)
   }
   if(event==='win' || event==='lose'){
     if(event==='win' && battle.index>=done){
@@ -369,7 +399,10 @@ function pick(x,y) {
     if(ui.kind) deny(t('Нажмите на пустой каменный круг', 'Select an empty stone circle'))
     else {
       if(battle.hero && !ui.selected && battle.moveHero(destination || view.mapPoint(x,y))){
-        if(ui.practice && dist(battle.hero,battle.hero.goal)>.05)ui.practice.moved=true
+        if(ui.practice && dist(battle.hero,battle.hero.goal)>.05){
+          ui.practice.moved=true
+          if(battle.index===1)remember('moved')
+        }
         audio.play('click')
       }
       clear()
@@ -419,7 +452,8 @@ function clickAction(id) {
     case 'heroes': modal('heroes');return
     case 'findHero':
       view.findHero()
-      if(ui.practice)ui.practice.found=true
+      ui.practice.found=true
+      remember('found')
       updatePointer()
       break
     case 'skill':
@@ -447,7 +481,11 @@ function clickAction(id) {
     case 'scouts': modal('intel');break
     case 'pause': pause();break
     case 'start': start();break
-    case 'speed': ui.speed=ui.speed===1?2:1;break
+    case 'speed':
+      ui.speed=ui.speed===1?2:1
+      ui.speedUntil=0
+      remember('speed')
+      break
     case 'sound':
       ui.muted=!ui.muted
       audio.setMuted(ui.muted)
@@ -491,7 +529,7 @@ function clickDialog(btn) {
   if(btn.dataset.hero) {
     if(battle.selectHero(btn.dataset.hero)) {
       heroChoice=battle.hero.kind
-      ui.practice={chosen:true}
+      ui.practice={chosen:true,found:learned.found}
       save('hero',heroChoice)
       modal(null)
     }
@@ -747,10 +785,23 @@ function frame(now) {
     const advanced=elapsed>=step
     const moving=battle.hero?.speed
     while(elapsed>=step) { battle.tick();elapsed-=step }
+    if(ui.speedUntil && battle.time>=ui.speedUntil){
+      ui.speedUntil=0
+      statsDirty=true
+    }
     if(moving && !battle.hero.speed && battle.hero.kind==='idris' && ui.idrisTutorial && !battle.wave) statsDirty=true
     if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
     dirty=true
+  }
+  if(ui.practice && !ui.practice.found && battle.wave<2 && ui[tutorials[battle.index]] && !ui.modal && !view.director?.active){
+    const {x,z}=battle.hero
+    const [u,v]=view.screen(x,view.land.heroY(x,z)+1,z)
+    const outside=u<0 || u>view.w || v<0 || v>view.h
+    if(outside!==ui.heroOutside){
+      ui.heroOutside=outside
+      statsDirty=true
+    }
   }
   if(statsDirty) refresh()
   if(view.director?.pendingFrame) dirty=true

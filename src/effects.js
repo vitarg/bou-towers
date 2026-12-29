@@ -1,8 +1,11 @@
+import { Vector3 } from 'three'
 import { towers, units, heroes } from './campaign.js'
 import { dist, heroRange } from './battle.js'
 import { bulletTrail } from './argun/ballistics.js'
+import { t } from './language.js'
 const {min,max,sin,cos,PI}=Math
 const TAU=PI*2
+const flagTip=new Vector3()
 
 function disc(c,x,y,r,color) {
   c.fillStyle=color
@@ -33,6 +36,7 @@ function ring(view,center,radius) {
 function heroMarkers(view,ui) {
   const {ctx:c,b}=view, h=b.hero, {color,cloth,skills}=heroes[h.kind]
   const ink='#102324', gold='#ffe19b'
+  const ceiling=view.mapTop+(b.paused?60:3)
   const point=(p,dy=0)=>{
     const {x,z}=view.position(p)
     return view.screen(x,view.land.heroY(x,z)+dy,z)
@@ -52,6 +56,68 @@ function heroMarkers(view,ui) {
     if(!preview) c.setLineDash([6,5])
     outline(color,1.8)
     c.setLineDash([])
+  }
+  function targets(center,range) {
+    for(const e of b.enemies) if(e.hp>0 && dist(center,e)<=range) {
+      const {x,z}=view.position(e)
+      c.beginPath()
+      c.arc(...view.screen(x,view.land.groundY(x,z),z),12*size,0,TAU)
+      outline(color)
+    }
+  }
+  function bell(pad) {
+    // The pole can turn with the gun or the archers' platform.
+    const {x,y,z}=view.buildings[pad.id].banner.getWorldPosition(flagTip)
+    const [u,v]=view.screen(x,y+.2,z)
+    const s=clampSize(size,.9,1.2), gap=15*s
+    const beside=v>=view.mapTop-gap && v<ceiling+2*gap
+    c.save()
+    c.translate(beside?u+gap:u,beside?max(v,ceiling+gap):v-gap)
+    c.scale(s,s)
+    disc(c,0,0,12,ink)
+    c.lineWidth=1.5
+    c.strokeStyle=color
+    c.stroke()
+    disc(c,0,-7,1.7,gold)
+    disc(c,0,7,1.8,gold)
+    c.beginPath()
+    c.arc(0,-2,5,PI,TAU)
+    c.quadraticCurveTo(5,2,7,4)
+    c.lineTo(-7,4)
+    c.quadraticCurveTo(-5,2,-5,-2)
+    c.fill()
+    c.restore()
+  }
+  function countdown(x,y) {
+    if(x<0 || x>view.w || y<0 || y>view.h) return
+    const seconds=Math.ceil(h.support-1e-8)
+    const boost=h.trail?t('Бег ×3, огонь ×2','Run ×3, fire ×2'):t('Бег и стрельба ×2','Run & shoot ×2')
+    const text=boost+' · '+seconds+t(' с',' s')
+    const font=clampSize(14*size,12,15)
+    c.font='800 '+font+'px "Manrope Variable", sans-serif'
+    const width=Math.ceil(c.measureText(text).width)+16, height=font+10
+    let left=clampSize(x-width/2,view.mapLeft+3,view.mapRight-width-3)
+    let top=y-28*size-height-6
+    if(top<ceiling) {
+      // Beside the pennant, or below the hero on a narrow portrait screen.
+      const gap=15*size+4
+      const side=x<(view.mapLeft+view.mapRight)/2 ? x+gap : x-gap-width
+      if(side>=view.mapLeft && side+width<=view.mapRight) {
+        left=side
+        top=max(ceiling,y-16*size-height/2)
+      } else top=point(h)[1]+16*size
+    }
+    c.beginPath()
+    c.roundRect(left,top,width,height,5)
+    c.fillStyle=ink+'ed'
+    c.fill()
+    c.strokeStyle=color
+    c.lineWidth=1
+    c.stroke()
+    c.textAlign='center'
+    c.textBaseline='middle'
+    c.fillStyle=gold
+    c.fillText(text,left+width/2,top+height/2)
   }
   function banner(x,y,size,remaining=1) {
     c.save()
@@ -81,22 +147,18 @@ function heroMarkers(view,ui) {
   c.lineJoin='round'
   const size=clampSize(view.scale/32,.72,1.36)
   const aim=ui.aiming && (ui.target || ui.lesson?.enemy)
-  if(h.chime) {
+  if(h.chime && b.state==='active') {
     field(view.position(h),skills[0].range)
     for(const pad of b.pads) {
       if(!pad.tower || dist(h,pad)>skills[0].range) continue
-      const [x,y]=view.badge(pad,1.25)
-      disc(c,x,y,12,cloth)
-      for(const d of [0,5]) {
-        line(c,[x-6,y+d],[x,y+d-5],2.5,gold)
-        line(c,[x,y+d-5],[x+6,y+d],2.5,gold)
-      }
+      bell(pad)
     }
   } else if(ui.lesson?.support) field(view.position(h),skills[0].range,true)
   else if(ui.inspectHero && !aim) field(view.position(h),heroRange,true)
-  if(h.area) {
+  if(h.area && b.state==='active') {
     const [x,y]=point(h.area)
     field(h.area,h.area.range)
+    if(h.areaTime>4) targets(h.area,h.area.range)
     line(c,[x,y],[x,y-32],3,gold)
     banner(x,y-28,.76,h.areaTime/5)
   }
@@ -105,13 +167,11 @@ function heroMarkers(view,ui) {
     field(aim,range,true)
     disc(c,...point(aim),6,ink)
     disc(c,...point(aim),4,color)
-    for(const e of b.enemies) if(dist(aim,e)<=range) {
-      c.beginPath()
-      c.arc(...point(e),12*size,0,TAU)
-      outline(color)
-    }
+    targets(aim,range)
   }
-  banner(...point(h,1.83),size,h.support?h.support/6:1)
+  const [x,y]=point(h,1.83)
+  banner(x,y,size,h.support?h.support/6:1)
+  if(h.kind==='zelimkhan' && h.support && b.state==='active') countdown(x,y)
   c.restore()
 }
 
@@ -273,7 +333,6 @@ export function draw(view,ui,elapsed) {
   if(kind) {
     for(const p of b.pads) if(!p.tower) buildSite(view,p,p===pad,!valid && p===pad)
   }
-  if(b.hero)heroMarkers(view,ui)
   for(const p of b.pads) {
     if(p.tower && (p.tower.level || p===pad)) {
       const [x,y]=view.badge(p,.99)
@@ -288,4 +347,6 @@ export function draw(view,ui,elapsed) {
     }
   }
   battleFx(view)
+  // Keep the remaining skill time and bells readable over health bars and rewards.
+  if(b.hero)heroMarkers(view,ui)
 }

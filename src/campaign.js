@@ -3,15 +3,17 @@ import { t } from './language.js'
 export const heroes = {
   zelimkhan: {
     get name() { return t('Зелимхан', 'Zelimkhan') }, color:'#83f6c1', cloth:'#08705c',
+    get role() { return t('Быстро добегает до места прорыва', 'Runs to gaps in your defences') },
     skills: [
-      { icon:'dash', get name() { return t('Рывок', 'Dash') },
-        get info() { return t('6 секунд бежит и атакует вдвое быстрее.', 'Moves and attacks twice as fast for 6 seconds.') } },
+      { icon:'dash', get name() { return t('Ускорение', 'Speed boost') },
+        get info() { return t('6 секунд бежит и стреляет вдвое быстрее. Нажмите на землю, чтобы выбрать путь.', 'Runs and fires twice as fast for 6 seconds. Tap the ground to choose where to go.') } },
       { icon:'trail', get name() { return t('Горная тропа', 'Mountain trail') },
         get info() { return t('Бежит к выбранной точке втрое быстрее обычного.', 'Runs to the chosen spot at triple speed.') } },
     ],
   },
   idris: {
     get name() { return t('Идрис', 'Idris') }, color:'#ffce82', cloth:'#ab4d1f',
+    get role() { return t('Ускоряет огонь башен и отмечает врагов', 'Helps towers fire faster and marks enemies') },
     skills: [
       { icon:'chime', get name() { return t('Перезвон', 'Chime') }, range:4.5,
         get info() { return t('6 секунд башни рядом с Идрисом атакуют на 50% чаще.', 'Towers near Idris attack 50% faster for 6 seconds.') } },

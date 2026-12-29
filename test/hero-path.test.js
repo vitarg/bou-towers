@@ -10,7 +10,7 @@ function walk(game, point) {
   assert.equal(dist(game.hero,game.hero.goal),0)
 }
 
-for (const [mode,speed] of [['Бег',5.2],['Рывок',10.4],['Горная тропа',15.6]]) {
+for (const [mode,speed] of [['Бег',5.2],['Ускорение',10.4],['Горная тропа',15.6]]) {
   test(`${mode} — одной командой через реку или вокруг аула без рывков на поворотах`,()=>{
     for (const [x,z,target] of [[-8,0,-16],[8,-4,16]]) {
       const game = new Battle(1)

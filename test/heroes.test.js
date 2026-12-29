@@ -55,7 +55,7 @@ test('Во второй главе доступен Зелимхан, в тре�
   assert.equal(game.selectHero('zelimkhan'), false)
 })
 
-test('Рывок ускоряет атаки и движение, Горная тропа ведёт к цели без телепортации', () => {
+test('Ускорение удваивает темп атак и бега, Горная тропа ведёт к цели без телепортации', () => {
   const game = duel('zelimkhan', 'infantry')
   const gold = game.gold
   assert.ok(game.useSkill(0))

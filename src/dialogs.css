@@ -128,6 +128,10 @@
   clip-path:polygon(0 0,100% 0,100% 52%,90% 61%,90% 100%,10% 100%,10% 61%,0 52%);
 }
 .roster h3 {font-size:1.96em;letter-spacing:-.026em;margin:-.06em 0 .22em}
+#modal .hero-role {
+  margin:0 0 .65em;min-height:2.6em;text-wrap:balance;color:var(--gold);
+  font:650 max(13px,.94em)/1.3 'Manrope Variable',sans-serif;
+}
 .ability-info {position:relative}
 .ability-info button {
   border-radius:6px;border:1px solid #281208;box-shadow:inset 0 1px #b0774969;

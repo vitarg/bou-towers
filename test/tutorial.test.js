@@ -64,6 +64,35 @@ test('Выбор другой площадки, продажа, готовые �
   assert.equal(hint(replay).button, 'start')
 })
 
+test('После раннего старта можно научиться строить прямо в бою и заметить скорость после выстрела', () => {
+  const game = new Battle(0)
+  game.start()
+  const pad = hint(game).pad
+  assert.equal(pad.id, 2)
+  assert.equal(hint(game, pad).button, 'archer')
+  assert.ok(game.build(pad.id, 'archer'))
+  assert.equal(hint(game), null)
+  while (!pad.tower.shots && game.time < 30) game.tick()
+  assert.ok(pad.tower.shots)
+  const ui = { tutorial: true, speedUntil: game.time + 6 }
+  assert.equal(tutorialStep(game, ui).button, 'speed')
+  assert.equal(tutorialStep(game, { ...ui, selected: pad }).button, 'speed')
+  for (const hide of [{ modal: 'help' }, { tutorial: false }, { speedUntil: 0 }, { kind: 'rifle' }]) {
+    assert.equal(tutorialStep(game, { ...ui, ...hide }), null)
+  }
+  game.paused = true
+  assert.equal(tutorialStep(game, ui), null)
+  game.paused = false
+  for (let i = 0; i < 361; i++) game.tick()
+  assert.equal(tutorialStep(game, ui), null)
+  assert.ok(game.sell(pad.id))
+  assert.equal(hint(game).pad, pad)
+  finishWave(game)
+  assert.equal(hint(game).pad.id, 5)
+  game.start()
+  assert.equal(hint(game), null)
+})
+
 test('Обучение не ведёт на занятую площадку и не предлагает недоступную покупку', () => {
   const game = new Battle(0)
   game.wave = 1
@@ -98,16 +127,17 @@ function heroGame(index = 1) {
   return { game, practice, lesson }
 }
 
-test('На «Двух перевалах» Зелимхан идёт к метке, применяет «Рывок» в бою и бежит к Броду во второй волне', () => {
+test('На «Двух перевалах» Зелимхан идёт к метке, применяет «Ускорение» в бою и бежит к Броду во второй волне', () => {
   const { game, practice, lesson } = heroGame()
   const [x, z] = lesson().point
   assert.ok(game.moveHero({ x, z }))
   practice.moved = true
-  assert.equal(lesson().button, 'findHero')
-  assert.match(lesson().title, /· G$/)
-  assert.doesNotMatch(lesson({ compact: true }).title, /· G/)
-  practice.found = true
   assert.match(lesson().text, /башни/)
+  assert.equal(lesson({ heroOutside: true }).button, 'findHero')
+  assert.match(lesson({ heroOutside: true }).title, /· G$/)
+  assert.doesNotMatch(lesson({ heroOutside: true, compact: true }).title, /· G/)
+  practice.found = true
+  assert.match(lesson({ heroOutside: true }).text, /башни/)
   assert.ok(game.build(7, 'cannon'))
   assert.equal(lesson(), null)
   assert.ok(game.build(5, 'rifle'))
@@ -118,6 +148,7 @@ test('На «Двух перевалах» Зелимхан идёт к метк
   assert.ok(game.hero.lastAction > 0)
   assert.deepEqual([game.hero.x, game.hero.z], [x, z])
   assert.equal(lesson().button, 'skill')
+  assert.match(lesson().title, /Ускорение/)
   game.paused = true
   assert.equal(lesson(), null)
   game.paused = false
@@ -143,7 +174,7 @@ test('На «Двух перевалах» Зелимхан идёт к метк
   assert.equal(lesson(), null)
 })
 
-test('Если Зелимхан далеко от обеих дорог, выход конницы напоминает про «Рывок»', () => {
+test('Если Зелимхан далеко от обеих дорог, выход конницы напоминает про «Ускорение»', () => {
   const { game, lesson } = heroGame()
   assert.ok(game.moveHero({ x: 15, z: 7.6 }))
   assert.ok(game.start())
@@ -176,6 +207,8 @@ test('Обучение героя независимо от башен, не м�
     { selected: game.pads[0] }, { kind: 'rifle' }]) assert.equal(lesson(options), null)
   assert.ok(game.moveHero({ x: -7.65, z: 4.7 }))
   assert.ok(game.start())
+  assert.equal(lesson({ heroOutside: true }).button, 'findHero')
+  assert.ok(lesson({ heroOutside: true, aiming: true }).guide)
   assert.deepEqual(lesson({ aiming: true }).point, game.map.paths[0][5])
   game.wave = 2
   assert.equal(lesson(), null)
@@ -212,7 +245,8 @@ test('Для любой первой башни метка ведёт Идрис
     for (let i = 0; i < 300; i++) game.tick()
     assert.deepEqual([game.hero.x, game.hero.z], [x, z])
     assert.ok(dist(game.hero, pad) <= heroes.idris.skills[0].range)
-    assert.equal(lesson().button, 'findHero')
+    assert.equal(lesson({ heroOutside: true }).button, 'findHero')
+    assert.equal(lesson()?.pad, pad.id === 2 ? undefined : game.pads[2])
     assert.ok(game.sell(pad.id))
   }
 })
@@ -224,9 +258,9 @@ test('Идрис поддерживает две башни в первой во
   const [x, z] = lesson().point
   assert.ok(game.moveHero({ x, z }))
   practice.moved = true
-  assert.equal(lesson().button, 'findHero')
+  assert.equal(lesson({ heroOutside: true }).button, 'findHero')
   practice.found = true
-  assert.match(lesson().text, /обе дороги/)
+  assert.match(lesson().title, /Обход/)
   assert.ok(game.build(7, 'archer'))
   assert.ok(game.build(5, 'rifle'))
   assert.equal(lesson(), null)
@@ -258,6 +292,27 @@ test('Идрис поддерживает две башни в первой во
   assert.equal(game.wave, 2)
   assert.ok(game.start())
   assert.equal(lesson({ aiming: true }), null)
+})
+
+test('Подсказка на Обходе ведёт к лучникам, которые замедляют первого всадника после моста', () => {
+  const { game, practice, lesson } = heroGame(2)
+  game.selectHero('idris')
+  game.build(lesson().pad.id, 'cannon')
+  const [x, z] = lesson().point
+  game.moveHero({ x, z })
+  practice.moved = true
+  const { pad } = lesson()
+  assert.equal(pad, game.pads[2])
+  assert.equal(lesson({ selected: game.pads[3] }), null)
+  assert.equal(lesson({ selected: pad }).button, 'archer')
+  game.build(pad.id, 'archer')
+  assert.equal(lesson(), null)
+  game.start()
+  while (game.time < 7) game.tick()
+  const rider = game.enemies.find(e => e.path === 1)
+  assert.equal(rider.kind, 'cavalry')
+  assert.ok(rider.pace < 1)
+  assert.ok(rider.x > pad.x)
 })
 
 test('Вдали от башни Идрису предлагают подойти, а заранее применённую «Метку» не повторяют', () => {

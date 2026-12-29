@@ -36,7 +36,7 @@ export function trackHeroAction(battle, practice, event, data) {
     if (battle.wave === 0) return event === 'fire' && data.tower.shots === 1
     if (event !== 'fire' && event !== 'assist') return false
   } else {
-    // Cavalry is the last chance to try Dash if the hero has not fired yet.
+    // Cavalry is the last chance to try the speed boost if the hero has not fired yet.
     if (event !== 'assist' && !(event === 'spawn' && data.kind === 'cavalry')) return false
   }
   if (practice.engaged) return false
@@ -53,11 +53,6 @@ function zelimkhanLesson({ hero, map, pads, wave, state }, { practice, aiming },
       point: ridge,
       title: t('Ведите Зелимхана', 'Move Zelimkhan'),
       text: t('Нажмите на землю у метки. Зелимхан стреляет сам.', 'Tap the marked spot. Zelimkhan fires on his own.'),
-    }
-    if (!practice.found) return {
-      button: 'findHero', icon: 'locate',
-      title: t('Найти героя', 'Find the hero') + key('G'),
-      text: t('Нажмите на прицел, чтобы вернуть Зелимхана в кадр.', 'Tap the crosshair to bring Zelimkhan back into view.'),
     }
     if (!pads.some(p => p.tower)) return {
       title: t('Поддержите героя', 'Back up the hero'),
@@ -77,7 +72,7 @@ function zelimkhanLesson({ hero, map, pads, wave, state }, { practice, aiming },
   }
   if (wave === 0 && practice.engaged && !practice[dash.icon] && !hero.cooldowns[0]) return {
     button: 'skill', icon: dash.icon, title: dash.name + key('Q'),
-    text: t('Нажмите, чтобы 6 секунд бежать и стрелять вдвое быстрее.', 'Tap to run and fire twice as fast for 6 seconds.'),
+    text: t('На 6 секунд бег и стрельба ускорятся вдвое. Куда бежать, укажите на карте.', 'Run and fire twice as fast for 6 seconds. Tap the map to choose where to go.'),
   }
   if (wave === 1 && !practice[trail.icon] && !hero.cooldowns[1]) return {
     button: 'aim', icon: trail.icon, title: trail.name + key('E'),
@@ -137,14 +132,9 @@ function idrisLesson({ hero, map, pads, enemies, wave, state }, { practice, aimi
     title: t('Подведите Идриса', 'Move Idris closer'),
     text: t('Нажмите на ромб у башни. Идрис сам стреляет по врагам.', 'Tap the diamond by the tower. Idris fires on his own.'),
   }
-  if (ready && !practice.found) return {
-    button: 'findHero', icon: 'locate', support: true,
-    title: t('Найти Идриса', 'Find Idris') + key('G'),
-    text: t('Нажмите на прицел. В круге видны башни, которым поможет Идрис.', 'Tap the crosshair. The circle shows which towers Idris can help.'),
-  }
-  if (ready && built.length === 1) return {
-    icon: 'tower', title: t('Усильте оборону', 'Cover both roads'), support: true,
-    text: t('Прикройте обе дороги. «Перезвон» ускорит огонь всех башен в круге.', 'Build more towers. Idris can speed up every tower in the circle at once.'),
+  if (ready && built.length === 1 && !pads[2].tower) return {
+    pad: pads[2], icon: 'bridge', title: t('Прикройте Обход', 'Guard the Shortcut'), support: true,
+    text: t('Поставьте лучников на светлый круг за мостом. Стрелы замедлят всадников.', 'Build archers on the bright circle past the bridge. Arrows slow down the riders.'),
   }
   if (!ready && built.some(p => p.tower.shots && dist(hero, p) <= chime.range)) return {
     button: 'skill', icon: chime.icon, title: chime.name + key('Q'), support: true,
@@ -156,15 +146,28 @@ function idrisLesson({ hero, map, pads, enemies, wave, state }, { practice, aimi
 export function tutorialStep(battle, ui) {
   const { index, state, wave, pads, gold, paused } = battle
   const { selected, kind } = ui
-  if (paused || ui.home || ui.modal) return null
+  if (paused || battle.ended || ui.home || ui.modal) return null
   if (index > 0) {
-    if (!ui.practice || wave > 1 || selected || kind) return null
+    const enabled = index === 1 ? ui.heroTutorial : index === 2 && ui.idrisTutorial
+    if (!enabled || !ui.practice || wave > 1 || selected?.tower || kind) return null
     const key = name => ui.compact ? '' : ' · ' + name
-    if (index === 1 && ui.heroTutorial) return zelimkhanLesson(battle, ui, key)
-    if (index === 2 && ui.idrisTutorial) return idrisLesson(battle, ui, key)
+    const idris = battle.hero.kind === 'idris'
+    if (!selected && !ui.aiming && ui.heroOutside && !ui.practice.found && (index === 1 || idris)) return {
+      button: 'findHero', icon: 'locate',
+      title: t('Найти героя', 'Find the hero') + key('G'),
+      text: t('Нажмите на прицел, чтобы вернуть героя в кадр.', 'Tap the crosshair to bring the hero back into view.'),
+    }
+    if (index === 1) return selected ? null : zelimkhanLesson(battle, ui, key)
+    const lesson = idrisLesson(battle, ui, key)
+    if (!selected) return lesson
+    if (selected === pads[2] && selected === lesson?.pad && gold >= towers.archer.price) return {
+      button: 'archer', title: t('Выберите лучников', 'Choose Archers'),
+      text: t('Стрелы замедлят конницу на Обходе.', 'Arrows slow the cavalry on the Shortcut.'),
+    }
     return null
   }
-  if (!ui.tutorial || state !== 'ready' || wave >= 4) return null
+  const underway = state === 'active' && wave === 0
+  if (!ui.tutorial || (state !== 'ready' && !underway) || wave >= 4) return null
 
   // Selling, restoring or building early needs no separate progress counter.
   if (wave === 3) {
@@ -188,9 +191,10 @@ export function tutorialStep(battle, ui) {
     }
   }
 
-  if (selected?.tower) return null
   if (wave === 0 && pads.some(p => p.tower)) {
-    if (selected || kind) return null
+    if (kind || (selected && !selected.tower)) return null
+    if (underway) return ui.speedUntil > battle.time ? {button: 'speed'} : null
+    if (selected) return null
     return {
       button: 'start',
       title: t('Начните волну', 'Start the wave'),
@@ -199,7 +203,7 @@ export function tutorialStep(battle, ui) {
   }
 
   const {tower, site, title, text, choice, benefit} = buildingLesson(wave)
-  if ((kind && kind !== tower) || gold < towers[tower].price || pads.some(p => p.tower?.kind === tower)) return null
+  if (selected?.tower || (kind && kind !== tower) || gold < towers[tower].price || pads.some(p => p.tower?.kind === tower)) return null
   if (selected) return {button: tower, title: choice, text: benefit}
   const pad = pads[site].tower ? pads.find(p => !p.tower) : pads[site]
   return pad ? {pad, title, text} : null

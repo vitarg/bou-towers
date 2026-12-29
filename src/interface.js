@@ -86,7 +86,7 @@ export function mount(portraits,hero) {
       </div>
       <nav class="plate banded">
         ${button('pause',t('Пауза · P', 'Pause · P'),'pause')}
-        <button id="speed" title="${t('Скорость боя · F', 'Battle speed · F')}">${i('double')}<b id="rate">1×</b></button>
+        <button id="speed" title="${t('Скорость боя · F', 'Battle speed · F')}" data-tip="${t('Ускорить бой', 'Speed up battle')}">${i('double')}<b id="rate">1×</b></button>
         ${button('sound',t('Выключить звук · M', 'Mute · M'),'sound')}
         <button id="language" title="${t('Switch to English','Переключить на русский')}" lang="${t('en','ru')}"><b>${t('EN','RU')}</b></button>
         ${button('help',t('Как играть · H', 'How to play · H'),'help')}
@@ -174,7 +174,7 @@ function write(id,html) {
 }
 
 export function placeTutorial(view,{pad,point,button,guide,support}) {
-  if(guide && !point)return
+  if((guide && !point) || button==='speed')return
   const card=$('tutorial')
   const left=view.mapLeft
   const landscape=view.compact && !view.vertical
@@ -203,13 +203,17 @@ export function placeTutorial(view,{pad,point,button,guide,support}) {
     $('fit').classList.toggle('suggested',outside)
     if(outside || guide)return
     if(!$('toast').hidden)top=Math.max(top,$('toast').getBoundingClientRect().bottom+6)
-    // Keep Idris, his destination and the supporting tower visible together.
-    if((point && support) || (landscape && pad && view.b.hero)){
-      card.dataset.side=''
+    // Keep Idris, both bridge labels and the suggested site in sight.
+    if((point && support) || (pad && view.b.hero && (landscape || view.vertical && support))){
+      card.dataset.side=pad?'site':''
       card.style.maxWidth=landscape?Math.floor($('party').getBoundingClientRect().left-left-16)+'px':''
       const u=view.vertical?(left+right-card.offsetWidth)/2:left
-      const below=view.h-card.offsetHeight-10
-      const v=(view.vertical || y>below-20) && y>top+card.offsetHeight+20 ? top+4 : below
+      const below=(view.vertical?bottom:view.h-10)-card.offsetHeight
+      const v=y>below-ry-6 && y>top+card.offsetHeight+ry+6 ? top+4 : below
+      if(pad){
+        card.style.setProperty('--tip',Math.round(x-u)+'px')
+        card.style.setProperty('--site-y',Math.round(y-ry-3-v)+'px')
+      }
       card.style.transform=`translate3d(${Math.round(u)}px,${Math.round(v)}px,0)`
       return
     }
@@ -391,7 +395,9 @@ export function stats(b,s){
   $('start').disabled=b.ended
   if(active&&!b.paused) {
     const left=b.queue.length+b.enemies.filter(e=>e.hp>0).length
-    write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${s.compact?t('Осталось','Left'):t('В бою · Осталось', 'In battle · Remaining')} ${left}`)
+    const label=s.compact?`<span>${t('Пауза','Pause')}<span>${t('Осталось','Left')} ${left}</span></span>`:
+      t('В бою · Осталось ', 'In battle · Remaining ')+left
+    write('start',`<div class="progress" style="width:${100*(1-left/b.count)}%"></div>${i('pause')}${label}`)
   } else write('start',`${i('start')}${b.paused?t('Продолжить', 'Resume'):t('Начать волну', 'Start wave')}`)
   if(b.hero) party(b,s)
   detail(b,s)
@@ -399,13 +405,14 @@ export function stats(b,s){
   $('tutorial').hidden=!s.lesson?.title
   $('tutorialPoint').hidden=!s.lesson?.point
   if(s.lesson?.point)$('tutorialPoint').style.setProperty('--mark',heroes[b.hero.kind].color)
+  const button=s.lesson?.button
+  if(button) {
+    const target=towers[button]?$('build').querySelector('g.'+button):$(button)
+    target.classList.add('suggested')
+  }
   if(s.lesson?.title){
-    const {button,title,text,icon='flag'}=s.lesson
+    const {title,text,icon='flag'}=s.lesson
     if(s.selected && !$('toast').classList.contains('danger'))$('toast').hidden=true
-    if(button) {
-      const target=towers[button]?$('build').querySelector('g.'+button):$(button)
-      target.classList.add('suggested')
-    }
     write('lesson',`<h2>${i(icon)}${title}</h2><p>${text}</p>`)
   }
 }
@@ -429,6 +436,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
         return `<article data-character="${kind}" class="${selected?'current':''}">
           <div class="bust" aria-hidden="true"></div>
           <h3>${def.name}</h3>
+          ${roster.length>1?`<p class="hero-role">${def.role}</p>`:''}
           ${def.skills.map(({icon,name,info},j)=>`<div class="ability-info">
             <button aria-describedby="${kind}-${j}"><kbd>${j?'E':'Q'}</kbd>${i(icon)}${name}</button>
             <p role="tooltip" id="${kind}-${j}">${info}</p></div>`).join('')}
@@ -507,7 +515,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <div>${t('Лучники · Стрелки · Пушка', 'Archers · Riflemen · Cannon')} <b>1 · 2 · 3</b></div><div>${t('Начало волны / пауза', 'Start wave / pause')} <b>${t('Пробел', 'Space')}</b></div>
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
-      <div>${t('Ускорение', 'Change speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>
+      <div>${t('Скорость боя', 'Battle speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>
       </div>`+action('resume',s.home?homeLabel():t('К карте', 'Back to map'))
   }
   if(s.modal==='intel'){

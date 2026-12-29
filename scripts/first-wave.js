@@ -228,6 +228,13 @@ async function play(file) {
     await waitForFrame(tab, shot => changes(paused.bridge, shot.bridge) >= 100, 'Пехота не пошла')
     await waitForFrame(tab, shot => changes(paused.river, shot.river) >= 100, 'Пена не движется')
 
+    step = 'подсказка скорости после первого выстрела'
+    const suggestedSpeed = tab.locator('#speed.suggested')
+    await suggestedSpeed.waitFor()
+    await click(/^1×/)
+    await click(/^2×/)
+    assert(await suggestedSpeed.isHidden(), 'После смены скорости подсказка осталась')
+
     step = 'улучшение лучников за 85 монет'
     await click('площадка')
     // Сверяем счётчик в начале и конце одного клика. Между кадрами может прийти награда.
@@ -242,6 +249,19 @@ async function play(file) {
     assert.equal(before - after, 85, 'Счётчик монет должен уменьшиться на 85')
     await tab.getByRole('heading', { name: 'Лучники · II уровень' }).waitFor()
     await tab.getByText(/^Максимальный уровень\. Второй лучник/).waitFor()
+
+    step = 'пауза с открытой карточкой на телефоне'
+    await tab.setViewportSize({ width: 390, height: 844 })
+    await afterDraw(tab)
+    const pause = await tab.locator('#start').boundingBox()
+    const sell = await button(/^Продать/).boundingBox()
+    assert(sell.y + sell.height < pause.y && sell.x < pause.x, 'Продажа должна быть выше и левее паузы')
+    await tab.mouse.click(pause.x + pause.width / 2, pause.y + pause.height / 2)
+    await button(/^Продолжить · P/).waitFor()
+    assert(await tab.getByRole('heading', { name: 'Лучники · II уровень' }).isVisible())
+    assert(await button(/^Продать/).isDisabled())
+    await tab.setViewportSize({ width: 1440, height: 900 })
+    await click(/^Продолжить · P/)
     await click(/^Отменить выбор/)
     await waitForFrame(tab, shot => shot.archers === 2, 'На башне должны быть два лучника')
     step = 'проверка автономной работы'
