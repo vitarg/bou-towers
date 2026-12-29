@@ -1,5 +1,6 @@
 import { towers, units, heroes } from './campaign.js'
 import { dist, heroRange } from './battle.js'
+import { bulletTrail } from './argun/ballistics.js'
 const {min,max,sin,cos,PI}=Math
 const TAU=PI*2
 
@@ -134,32 +135,6 @@ function buildSite(view,pad,hot,bad){
   c.restore()
 }
 
-function signs(view) {
-  const c=view.ctx
-  for(const path of view.b.roads) {
-    for(let i=2.2;i<path.length-1;i+=10.5) {
-      const p=path.at(i), next=path.at(i+.2)
-      const [x,y]=view.screen(p.x,.15,p.z),[nx,ny]=view.screen(next.x,.15,next.z)
-      c.save()
-      c.translate(x,y)
-      c.rotate(Math.atan2(ny-y,nx-x))
-      const q=clampSize(view.scale/34,.57,2)
-      c.scale(q,q)
-      c.globalAlpha=.78+sin(view.time*3-i)*.18
-      c.lineJoin='round'
-      c.beginPath()
-      for(const dx of [-5,4]) {
-        c.moveTo(dx-4,-7); c.lineTo(dx+2,0); c.lineTo(dx-4,7)
-      }
-      c.strokeStyle='#90542bcc'; c.lineWidth=6
-      c.stroke()
-      c.strokeStyle='#ffedb4'; c.lineWidth=3.5
-      c.stroke()
-      c.restore()
-    }
-  }
-}
-
 function battleFx(view) {
   const {ctx:c,b}=view, scale=max(.55,view.scale/34)
   const t=view.time
@@ -201,8 +176,21 @@ function battleFx(view) {
     if(fx.type==='impact' && age>=.22) continue
     if(fx.type==='fire' && fx.kind==='archer' && age>=1/6) continue
     if(!view.painted)view.fx[live++]=fx
+    if(age<0)continue
     const [x,y]=view.screen(fx.x,fx.y,fx.z)
     c.save()
+    const trail=fx.bullet&&bulletTrail(view,fx,age)
+    if(trail){
+      const {tail,tip,opacity}=trail
+      const a=view.screen(tail.x,tail.y,tail.z),b=view.screen(tip.x,tip.y,tip.z)
+      const tint=c.createLinearGradient(...a,...b)
+      tint.addColorStop(0,'#ffb64800')
+      tint.addColorStop(.7,'#ffdb83')
+      tint.addColorStop(1,'#fffbe1')
+      c.globalAlpha=opacity
+      line(c,a,b,max(1.6,2.4*scale),tint)
+      c.globalAlpha=1
+    }
     if(fx.type==='text'){
       const size=min(23,max(14,15*scale))*(fx.bad?1.52:1)
       c.globalAlpha=min(1,(1-age)*3)
@@ -279,8 +267,8 @@ export function draw(view,ui,elapsed) {
     upgrade:showUpgrade && !pad.tower?.level && levels[1],
   }
   const preview=ui.aiming && ui.target && b.hero?.kind==='zelimkhan'
-  view.render(coverage,elapsed,preview ? ui.target : undefined)
-  if(b.state==='ready' && !selected && !coverage) signs(view)
+  const showSigns=b.state==='ready' && !selected && !coverage
+  view.render(coverage,elapsed,preview ? ui.target : undefined,showSigns)
   if(kind) {
     for(const p of b.pads) if(!p.tower) buildSite(view,p,p===pad,!valid && p===pad)
   }

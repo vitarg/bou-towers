@@ -6,7 +6,9 @@ import { towers, units } from '../src/campaign.js'
 import { Instances } from '../src/instances.js'
 import { createHero } from '../src/units.js'
 import { View } from '../src/view.js'
+import { draw } from '../src/effects.js'
 import { Volley } from '../src/argun/volley.js'
+import { smoke, flash, streak } from '../src/argun/powder.js'
 
 // Use the real animations and instance buffers without creating a WebGL context.
 function scene(index=2) {
@@ -43,6 +45,7 @@ test('Идрис на ходу стреляет из пистолета, всп�
   assert.equal(b.hero.speed,5.2)
   const flashes=view.fx.filter(f=>f.type==='fire')
   assert.equal(flashes.length,1)
+  assert.equal(flashes[0].bullet,undefined)
   assert.deepEqual(sounds,['pistol'])
   assert.equal(enemy.max-enemy.hp,18)
   const {muzzle}=view.allies[0]
@@ -239,6 +242,40 @@ function coverageScene(t) {
   return {view,arcs}
 }
 
+test('Стрелки лежат на дороге за героем и исчезают при выборе башни и во время волны',t=>{
+  const {view}=coverageScene(t), {b,land}=view
+  land.chimneys=[]
+  let deck=.15
+  land.groundY=(x,z)=>deck+.03*x-.06*z
+  b.state='ready'
+  draw(view,{},0)
+  const signs=view.signs, points=signs.geometry.attributes.position
+  assert.equal(signs.parent,view.scene)
+  assert.ok(signs.visible && signs.material.depthTest && !signs.material.depthWrite)
+  function checkSurface(){
+    for(let i=0;i<points.count;i++){
+      const gap=points.getY(i)-land.groundY(points.getX(i),points.getZ(i))
+      assert.ok(gap>0 && gap<.05)
+    }
+  }
+  checkSurface()
+  const version=points.version
+  draw(view,{},step/2)
+  assert.equal(points.version,version)
+  land.crossing={update(){deck-=.08;return true}}
+  draw(view,{},step)
+  checkSurface()
+  draw(view,{selected:b.pads[0]},step)
+  assert.ok(!signs.visible)
+  view.scale=95
+  draw(view,{},step)
+  assert.ok(signs.visible)
+  checkSurface()
+  b.start()
+  draw(view,{},0)
+  assert.ok(!signs.visible)
+})
+
 test('Радиус башни повторяет рельеф и прогиб моста без растяжения до воды',t=>{
   const {view}=coverageScene(t), {land,b}=view
   const pad=b.pads[0], coverage={pad,valid:true,range:towers.rifle.levels[0].range}
@@ -410,7 +447,7 @@ test('Быстрая продажа и повторная постройка у�
   assert.equal(b.gold,185)
 })
 
-test('У каждого стрелка вспышка и дым у дула без линии до врага, у залпа одно попадание',()=>{
+test('У каждого стрелка свой короткий след от дула, а у залпа одно попадание',()=>{
   for (const level of [0,1]) {
     const view=scene(0), {b}=view, pad=b.pads[0]
     b.build(0,'rifle')
@@ -425,16 +462,27 @@ test('У каждого стрелка вспышка и дым у дула бе
     for (const [i,{muzzle}] of crew.entries()) {
       const tip=muzzle.getWorldPosition(new Vector3())
       assert.ok(tip.distanceTo(flashes[i])<1e-6)
-      assert.equal(flashes[i].to,undefined)
+      assert.equal(flashes[i].bullet,b.shots[0])
       const toEnemy=new Vector3(enemy.x,view.targetY(enemy),enemy.z).sub(tip)
       assert.ok(muzzle.getWorldDirection(new Vector3()).dot(toEnemy.normalize())>.99)
     }
     const volley=new Volley()
-    volley.update({b,fx:flashes},.03)
+    view.position(enemy).set(enemy.x,0,enemy.z)
+    volley.update(view,.03)
     const {attributes,instanceCount}=volley.haze.geometry
     const kinds=Array.from({length:instanceCount},(_,i)=>attributes.tip.getW(i))
-    assert.equal(kinds.filter(k=>k===1).length,crew.length)
-    assert.deepEqual(new Set(kinds),new Set([0,1])) // Smoke and flash, no tracer.
+    assert.equal(kinds.filter(k=>k===flash).length,crew.length)
+    assert.ok(kinds.includes(smoke))
+    const trails=kinds.flatMap((k,i)=>k===streak?[i]:[])
+    assert.equal(trails.length,crew.length)
+    const target=new Vector3(enemy.x,view.targetY(enemy),enemy.z)
+    for(const [i,index] of trails.entries()){
+      const tail=new Vector3().fromBufferAttribute(attributes.origin,index)
+      const tip=new Vector3().fromBufferAttribute(attributes.tip,index)
+      const from=new Vector3().copy(flashes[i])
+      assert.ok(tip.distanceTo(from.clone().lerp(target,.5))<1e-5)
+      assert.ok(tail.distanceTo(from)>0 && tail.distanceTo(tip)<from.distanceTo(tip))
+    }
     assert.equal(b.shots.length,1)
     b.impact(b.shots[0])
     assert.equal(view.fx.filter(f=>f.type==='impact').length,1)

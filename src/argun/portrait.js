@@ -135,16 +135,18 @@ function firingPosition(view,stage,scene){
   const hit=scene.subject,gun=new Portrait(view)
   const shots=scene.effects.filter(f=>f.type==='fire'&&f.site===hit.site&&f.t===hit.launch)
   const first=hit.from,last=shots.at(-1)??first
-  const origin=hit.kind==='rifle'?view.b.pads[hit.site]:first
+  const rifle=hit.kind==='rifle'
+  const origin=rifle?view.b.pads[hit.site]:first
   const heading=atan2(hit.x-origin.x,hit.z-origin.z)
   const left=shots[0]?.shoulder,right=last.shoulder
   const pair=shots.length===2
   const gripA=pair&&left.clone().lerp(first,.5),gripB=pair&&right.clone().lerp(last,.5)
-  const back=hit.type==='blast'?.61:.42
+  // Leave the first metre of both bullet trails in the vertical frame.
+  const back=rifle?.08:hit.type==='blast'?.61:.42
   gun.x=(first.x+last.x)*.5-back*sin(heading)
   gun.z=(first.z+last.z)*.5-back*cos(heading)
-  gun.y=(first.y+last.y)*.5+(hit.kind==='rifle'?.19:hit.arrow?.067:-.09)
-  gun.span=.56+Math.hypot(first.x-last.x,first.z-last.z)*.5
+  gun.y=(first.y+last.y)*.5+(rifle?.19:hit.arrow?.067:-.09)
+  gun.span=(rifle?.82:.56)+Math.hypot(first.x-last.x,first.z-last.z)*.5
   gun.sweep=clearance(stage,gun,gun.y,radius+.52)
   let best=Infinity
   for(let i=-16;i<=16;i++){

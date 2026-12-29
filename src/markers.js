@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { towers } from './campaign.js'
 
 const {PI,min,max,cos,sin}=Math
@@ -61,6 +62,65 @@ export function groundRing() {
   }
   ring.visible=false
   return ring
+}
+
+// One transparent mesh for the whole route. The depth test keeps the
+// chevrons under boots and behind trees, even in a close side view.
+export function roadSigns(roads) {
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=120
+  const ctx=canvas.getContext('2d')
+  ctx.setTransform(5,0,0,5,60,60)
+  ctx.lineJoin='round'
+  ctx.beginPath()
+  for(const x of [-4.5,4.5]){
+    ctx.moveTo(x-3,-7)
+    ctx.lineTo(x+3,0)
+    ctx.lineTo(x-3,7)
+  }
+  ctx.strokeStyle='#90542bcc'
+  ctx.lineWidth=6
+  ctx.stroke()
+  ctx.strokeStyle='#ffedb4'
+  ctx.lineWidth=3.5
+  ctx.stroke()
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  const marks=[]
+  for(const road of roads){
+    for(let s=2.2;s<road.length-1;s+=10.5)marks.push({road,s})
+  }
+  const tile=new T.PlaneGeometry(1,1,4,2)
+  const geometry=mergeGeometries(marks.map(()=>tile))
+  const {position,uv}=geometry.attributes
+  const color=new T.BufferAttribute(new Float32Array(position.count*4).fill(1),4)
+  geometry.setAttribute('color',color)
+  const signs=new T.Mesh(geometry,new T.MeshBasicMaterial({
+    map,vertexColors:true,transparent:true,depthWrite:false,fog:false,
+  }))
+  let size
+  signs.show=({time,scale,land})=>{
+    const width=T.MathUtils.clamp(24/30,16/scale,52/scale)
+    const fit=!signs.visible||size!==width
+    let i=0
+    for(const {road,s} of marks){
+      const opacity=.78+sin(time*3-s)*.18
+      for(let j=0;j<tile.attributes.position.count;j++,i++){
+        color.setW(i,opacity)
+        if(!fit)continue
+        const {x,z}=road.at(s+width*(uv.getX(i)-.5),width*(uv.getY(i)-.5))
+        position.setXYZ(i,x,land.groundY(x,z)+lift,z)
+      }
+    }
+    color.needsUpdate=true
+    if(fit){
+      position.needsUpdate=true
+      geometry.computeBoundingSphere()
+      size=width
+    }
+    signs.visible=true
+  }
+  return signs
 }
 
 // Draw in map coordinates. Clipping the road by the actual ranges keeps

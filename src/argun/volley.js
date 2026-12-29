@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {contact,spentArrow,rise as arcHeight} from './ballistics.js'
+import {bulletTrail,contact,spentArrow,rise as arcHeight} from './ballistics.js'
 import {arrowGeometry,arrowMaterial} from '../arrow.js'
 import {Scorches} from './traces.js'
 import {Fragments} from './fragments.js'
@@ -132,8 +132,13 @@ export class Volley extends T.Group {
     if(age<.51)this.sparks(f,age)
   }
 
-  muzzle(f,age){
+  muzzle(view,f,age){
     if(f.kind==='archer')return
+    const trail=f.bullet&&bulletTrail(view,f,age)
+    if(trail){
+      const {tail,tip,opacity}=trail
+      this.put(streak,tail.x,tail.y,tail.z,this.bulletWidth,age,opacity*2.7,.74,0,tip.x,tip.y,tip.z)
+    }
     const cannon=f.kind==='cannon'
     const scale=cannon?1:f.weapon==='pistol'?.38:.56
     const pitch=f.pitch??f.shot?.pitch??0
@@ -228,7 +233,9 @@ export class Volley extends T.Group {
     }
   }
 
-  update(view,time){
+  update(view,time,scale=32){
+    // Keep a narrow streak legible on the map and thin in a close replay.
+    this.bulletWidth=T.MathUtils.clamp(2.1/scale,.016,.105)
     this.scorches.update(time)
     this.cheap=view.lowDetail||view.renderLevel===2
     this.snow=view.options?.weather===2
@@ -244,7 +251,7 @@ export class Volley extends T.Group {
       if(age<0)continue
       switch(f.type){
         case 'blast':this.blast(view,f,age);break
-        case 'fire':this.muzzle(f,age);break
+        case 'fire':this.muzzle(view,f,age);break
         case 'dust':this.construction(f,age);break
         case 'hoof':this.hoof(f,age);break
         case 'impact':

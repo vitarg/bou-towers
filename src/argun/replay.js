@@ -83,8 +83,8 @@ export class Reel {
     frame.save(rig)
   }
   release(model,time,retarget=false){
-    // A discharge can fall between two display frames. Store only this
-    // tower at that instant, so even a seek can never show two arrows or
+    // A discharge can fall between two display frames. Store only the
+    // shooter at that instant, so even a seek can never show two arrows or
     // start the recoil before the projectile actually leaves the weapon.
     const rig=this.rigs.get(model)
     if(!rig)return
@@ -238,7 +238,7 @@ export class Replay {
     const {subject,start}=scene
     if(subject.target){
       this.impact=min(this.duration,subject.t-start+.052)
-      if(subject.launch>=start)this.muzzle=subject.launch-start+(subject.arrow?.012:.025)
+      if(subject.launch>=start)this.muzzle=subject.launch-start+(subject.kind==='rifle'?.01:subject.arrow?.012:.025)
     }
     // An impact is emitted on the first simulation tick after flight.
     // Keep the projectile visible through that last fraction of a tick.

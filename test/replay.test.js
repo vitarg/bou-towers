@@ -10,6 +10,7 @@ import {Reel,Replay} from '../src/argun/replay.js'
 import {Panorama} from '../src/argun/panorama.js'
 import {ActionLens} from '../src/argun/portrait.js'
 import {Volley} from '../src/argun/volley.js'
+import {streak} from '../src/argun/powder.js'
 
 // Exercise the real map, targeting and joint animation without a GPU.
 function sceneOn(index=0){
@@ -280,12 +281,28 @@ test('Два стрелка дают две вспышки, но в записи
   r.sample()
   const shots=r.fx.filter(f=>f.type==='fire'&&f.kind==='rifle')
   assert.equal(shots.length,2)
-  assert.ok(shots.every(f=>f.pitch<0&&Number.isFinite(f.yaw)&&!f.to))
+  assert.ok(shots.every(f=>f.pitch<0&&Number.isFinite(f.yaw)&&f.bullet===r.b.shots[0]))
   // The barrels already point downhill on the tick before the flash.
   assert.ok(shots.every((f,i)=>before[i].distanceTo(f)<.05))
   assert.equal(r.b.shots.length,1)
   assert.equal(r.cues.filter(f=>f.type==='fire').length,1)
   assert.equal(r.cues.filter(f=>f.type==='impact').length,1)
+  const bullets=time=>{
+    r.time=time
+    r.sample()
+    v.volley.update(r,r.clock)
+    const {attributes:{tip},instanceCount}=v.volley.haze.geometry
+    const points=[]
+    for(let i=0;i<instanceCount;i++)if(tip.getW(i)===streak)points.push(new Vector3().fromBufferAttribute(tip,i))
+    return points
+  }
+  const first=bullets(r.muzzle)
+  assert.equal(first.length,2)
+  assert.deepEqual(bullets(r.muzzle),first)
+  const next=bullets(r.muzzle+.02)
+  assert.ok(next.every((p,i)=>p.distanceTo(hit)<first[i].distanceTo(hit)))
+  assert.deepEqual(bullets(r.muzzle-.02),[])
+  assert.deepEqual(bullets(r.muzzle),first)
   Object.assign(v,{w:390,h:844})
   const lens=new ActionLens(v,r,false),camera=new PerspectiveCamera()
   for(const time of [r.muzzle,r.impact,r.muzzle]){
@@ -293,7 +310,7 @@ test('Два стрелка дают две вспышки, но в записи
     r.sample()
     lens.compose(camera)
     camera.updateMatrixWorld()
-    for(const {x,y,z} of time===r.muzzle?shots:[hit]){
+    for(const {x,y,z} of time===r.muzzle?[...shots,...first]:[hit]){
       const p=new Vector3(x,y,z).project(camera)
       assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<.9&&Math.abs(p.z)<1)
     }

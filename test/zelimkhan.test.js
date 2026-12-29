@@ -3,8 +3,11 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { Group, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createHero } from '../src/units.js'
+import { createHero, unitMaterials } from '../src/units.js'
+import { Battle, step } from '../src/battle.js'
+import { Instances } from '../src/instances.js'
 import { View } from '../src/view.js'
+import { bulletTrail } from '../src/argun/ballistics.js'
 
 async function loadHero() {
   const file = await readFile(new URL('../art/zelimkhan/animated.glb',import.meta.url))
@@ -59,21 +62,33 @@ test('При повороте вспышка остаётся на срезе в
   const origin = {kind:'zelimkhan',x:3,z:-4,speed:0}
   const view = Object.assign(Object.create(View.prototype),{
     b:{hero:origin,time:0}, heroes:{zelimkhan:model}, fx:[],
-    actors:new Group(), allies:[], renderer:{shadowMap:{}},
+    actors:new Group(), allies:[], models:new Map(), renderer:{shadowMap:{}},
     land:{heroY:()=>.42,groundY:()=>.15},
   })
-  for (const [weapon,distance,support,yaw] of [['Rifle',3,0,1],['Pistol',2,0,-2],['Pistol',3,1,.3]]) {
-    Object.assign(origin,{yaw,support})
+  for (const [weapon,distance,support,yaw,speed=0] of [
+    ['Rifle',3,0,1],['Pistol',2,0,-2],['Pistol',3,1,.3],['Pistol',3,0,-1.2,5.2],
+  ]) {
+    Object.assign(origin,{yaw:speed?0:yaw,support,speed})
     const target = {kind:'infantry',x:origin.x+distance*Math.sin(yaw),z:origin.z+distance*Math.cos(yaw)}
+    view.models.set(target,{})
     view.b.time++
     const hitEvent = {origin,target}
     view.event('assist',hitEvent)
     assert.equal(hitEvent.weapon,weapon.toLowerCase())
     const [flash,hit] = view.fx.splice(0)
     assert.equal(flash.type,'fire')
-    assert.equal(flash.to,undefined)
     assert.equal(hit.type,'impact')
     assert.deepEqual([hit.x,hit.y,hit.z],[target.x,view.targetY(target),target.z])
+    assert.equal(hit.launch,flash.t)
+    const flight=hit.t-flash.t
+    assert.ok(flight>0 && flight<.1)
+    const start=bulletTrail(view,flash,flight*.2)
+    const middle=bulletTrail(view,flash,flight*.65)
+    assert.ok(start.tail.distanceTo(flash)<1e-6)
+    assert.ok(middle.tail.distanceTo(flash)>0 && middle.tip.distanceTo(hit)<start.tip.distanceTo(hit))
+    const fade=bulletTrail(view,flash,flight*1.1)
+    assert.ok(fade.tip.distanceTo(hit)<1e-6 && fade.opacity<middle.opacity)
+    assert.equal(bulletTrail(view,flash,flight*1.5),undefined)
     model.root.updateMatrixWorld(true)
     const barrel = model.root.getObjectByName(weapon+'_2')
     const positions = barrel.geometry.attributes.position
@@ -87,7 +102,46 @@ test('При повороте вспышка остаётся на срезе в
     }
     barrel.localToWorld(tip.divideScalar(count))
     assert.ok(tip.distanceTo(flash)<.005)
+    if(speed){
+      assert.equal(origin.yaw,0)
+      assert.ok(Math.abs(flash.yaw-yaw)<.1)
+      model.animate(view.b.time+.04,speed)
+      const pistol=model.root.getObjectByName('Pistol')
+      assert.ok(pistol.visible)
+      const foot=model.root.getObjectByName('footL')
+      const position=foot.getWorldPosition(new Vector3())
+      model.animate(view.b.time+.04,speed)
+      assert.deepEqual(foot.getWorldPosition(new Vector3()),position)
+      model.animate(view.b.time+.16,speed)
+      assert.ok(foot.getWorldPosition(new Vector3()).distanceTo(position)>.1)
+      model.animate(view.b.time+.7,speed)
+      assert.ok(!pistol.visible)
+      assert.equal(model.root.children[0].rotation.y,0)
+    }
   }
+})
+
+test('Урон Зелимхана учитывается сразу, подсветка и падение начинаются при подлёте пули',async()=>{
+  const view=Object.assign(Object.create(View.prototype),{
+    heroes:{zelimkhan:await loadHero()},actors:new Group(),instances:new Instances(),
+    allies:[],models:new Map(),fx:[],buildings:[],renderer:{shadowMap:{}},
+    land:{stream(){},heroY:()=>.04,groundY:()=>.04},
+  })
+  const b=view.b=new Battle(1,(type,data)=>view.event(type,data))
+  b.start()
+  b.spawn({kind:'infantry',path:0})
+  const [enemy]=b.enemies, model=view.models.get(enemy)
+  Object.assign(enemy,{x:b.hero.x-3,z:b.hero.z,hp:18})
+  b.heroActions(step)
+  const hit=view.fx.find(f=>f.type==='impact')
+  assert.equal(enemy.hp,0)
+  assert.equal(b.kills,1)
+  assert.equal(model.fell,hit.t)
+  assert.equal(view.fx.find(f=>f.type==='text').t,hit.t)
+  view.animate((hit.launch+hit.t)/2)
+  assert.equal(model.meshes[0].material,unitMaterials[0])
+  view.animate(hit.t)
+  assert.equal(model.meshes[0].material,unitMaterials[6])
 })
 
 test('На крупном плане снаряжение остаётся в руках и на поясе при смене поз', async () => {

@@ -5,7 +5,7 @@ import { Panorama } from './argun/panorama.js'
 import { frameTitle } from './argun/framing.js'
 import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
-import { groundRing, towerCoverage } from './markers.js'
+import { groundRing, roadSigns, towerCoverage } from './markers.js'
 import { createTower } from './towers.js'
 import { createUnit, createHero, unitMaterials } from './units.js'
 import { dist } from './battle.js'
@@ -21,6 +21,9 @@ const clamp=(n,a,b)=>min(b,max(a,n))
 const v=new T.Vector3()
 const ivory=new T.Color(0xffe6a5)
 const stoneTint=new T.Color()
+
+// A later hit from a tower has its own timing.
+const hitTime=(model,person)=>model.heroHit && model.heroHit.launch===person.hit ? model.heroHit.t : person.hit
 
 function light(scene) {
   const sun=new T.DirectionalLight(0xffedce,2.14)
@@ -186,7 +189,7 @@ export class View {
     this.scene.background=new T.Color(0xc0e2e8)
     this.scene.fog=new T.Fog(0xc9dce6,43,61)
     this.sun=light(this.scene)
-    this.area=null
+    this.area=this.signs=null
     this.scene.add(this.actors,this.instances)
     if(previous) releaseScene(previous)
 
@@ -483,22 +486,27 @@ export class View {
       const {origin,target}=data
       const at=this.painted?atTick(target,this.models):target
       const height=this.targetY(target,at)
-      if(origin.kind!=='zelimkhan' || !origin.speed) {
-        // Combat turns the hero before the next animation frame.
-        const model=this.placeHero()
-        const {x,y,z,weapon}=model.fire
-          ? model.fire(b.time,new T.Vector3(at.x,height,at.z),origin.speed)
-          : model.attack(b.time,dist(origin,target),b.hero.support>0)
-        data.weapon=weapon
-        const yaw=Math.atan2(at.x-x,at.z-z)
-        const pitch=Math.atan2(height-y,Math.hypot(at.x-x,at.z-z))
-        this.fx.push({type:'fire',kind:'hero',x,y,z,t:b.time,yaw,pitch,weapon,sound:data})
-      }
-      // Damage is immediate. Remember this bearing even if the hero
-      // starts moving before the replay is opened.
       const shooter={x:origin.x,z:origin.z}
-      this.fx.push({type:'impact',kind:'hero',x:at.x,y:height,z:at.z,t:b.time,
-        target,yaw:at.yaw,shooter,sound:data})
+      const hit={type:'impact',kind:'hero',x:at.x,y:height,z:at.z,t:b.time,
+        target,yaw:at.yaw,shooter,sound:data}
+      // Combat turns the hero before the next animation frame.
+      const model=this.placeHero()
+      const {x,y,z,weapon}=model.fire
+        ? model.fire(b.time,new T.Vector3(at.x,height,at.z),origin.speed)
+        : model.attack(b.time,dist(origin,target),origin.support>0,origin.speed?at:null)
+      data.weapon=weapon
+      const yaw=Math.atan2(at.x-x,at.z-z)
+      const pitch=Math.atan2(height-y,Math.hypot(at.x-x,at.z-z))
+      const flash={type:'fire',kind:'hero',x,y,z,t:b.time,yaw,pitch,weapon,sound:data}
+      if(origin.kind==='zelimkhan'){
+        this.reel?.release(model,b.time)
+        // Damage stays immediate. The visible reaction waits for the bullet.
+        flash.bullet={flight:.06,hit}
+        hit.launch=b.time
+        hit.t+=flash.bullet.flight
+        this.models.get(target).heroHit=hit
+      }
+      this.fx.push(flash,hit)
       return
     }
     if(name==='spawn') {
@@ -530,8 +538,10 @@ export class View {
       this.fx.push(dust)
     }
     if(name==='kill' || name==='leak') {
-      this.models.get(data).fell=b.time-(name==='leak'?.64:0)
-      this.fx.push({type:'text',x:data.x,z:data.z,y:1.55,t:b.time,
+      const model=this.models.get(data)
+      const t=name==='leak'?b.time:hitTime(model,data)
+      model.fell=t-(name==='leak'?.64:0)
+      this.fx.push({type:'text',x:data.x,z:data.z,y:1.55,t,
         text:name==='leak'?'−'+units[data.kind].damage:'+'+units[data.kind].gold, bad:name==='leak'})
     }
     if(name==='fire'){
@@ -554,6 +564,7 @@ export class View {
         const p=muzzle.getWorldPosition(new T.Vector3())
         const f={type:'fire',x:p.x,y:p.y,z:p.z,t:b.time,kind:tower.kind,site:pad.id,yaw}
         if(rifle){
+          f.bullet=data
           if(this.painted)f.shoulder=muzzle.parent.getWorldPosition(new T.Vector3())
           const axis=muzzle.getWorldDirection(v)
           f.yaw=Math.atan2(axis.x,axis.z)
@@ -618,6 +629,7 @@ export class View {
     const yardMoved=this.land.yard?.(time)
     const bend=this.land.crossing?.update(b,time)
     if(bend && this.area?.visible)this.area.bend(this.land)
+    if(bend && this.signs)this.signs.visible=false
     if(bend && this.heroRing)this.heroRing.visible=this.destination.visible=false
     const person=b.hero
     if(bend || yardMoved || this.models.size || person?.speed) this.renderer.shadowMap.needsUpdate=true
@@ -646,7 +658,7 @@ export class View {
       if(model.meshes) this.instances.collect(model)
     }
     for(const [e,m] of this.models) {
-      const death=m.fell===undefined ? 0 : (time-m.fell)/.68
+      const death=m.fell===undefined ? 0 : max(0,time-m.fell)/.68
       if(death>=1) {
         this.models.delete(e)
         continue
@@ -667,7 +679,8 @@ export class View {
         const height=this.land.groundY(x+along*s+across*c,z+along*c-across*s)
         return (height-m.root.position.y)/k
       }:null
-      m.animate(time,pace,max(0,1-(time-e.hit)/.19),min(1,death*1.52),contact,floor)
+      const age=time-hitTime(m,e)
+      m.animate(time,pace,age<0?0:max(0,1-age/.19),min(1,death*1.52),contact,floor)
       this.instances.collect(m)
     }
     this.instances.flush(this.land.lamps?.palette)
@@ -707,6 +720,7 @@ export class View {
     this.actors.visible=this.instances.visible=this.sites.visible=visible
     if(this.volley)this.volley.visible=visible
     if(this.area)this.area.visible=false
+    if(this.signs)this.signs.visible=false
     this.renderer.shadowMap.needsUpdate=true
     if(visible){
       this.time=null
@@ -725,7 +739,7 @@ export class View {
     }else this.renderer.render(this.scene,lens)
   }
 
-  render(coverage,elapsed=0,destination=this.b.hero?.goal){
+  render(coverage,elapsed=0,destination=this.b.hero?.goal,showSigns=false){
     // After a win the simulation is complete. Let the last shot dissipate
     // and keep the river, flags and villagers moving during the flight.
     const extra=this.director?.onResults?this.director.victoryTime:0
@@ -735,12 +749,19 @@ export class View {
       if(!this.area)this.scene.add(this.area=towerCoverage())
       this.area.show(this,coverage)
     }else if(this.area)this.area.visible=false
+    if(showSigns){
+      if(!this.signs)this.scene.add(this.signs=roadSigns(this.b.roads))
+      this.signs.show(this)
+    }else if(this.signs)this.signs.visible=false
     if(this.b.hero)this.markHero(destination)
     const stage=this.director?.replay??this
     const clock=stage===this?time:stage.clock
-    this.volley?.update(stage,clock)
-    this.director?.light(clock)
     const active=this.director?.camera || this.camera
+    if(this.volley){
+      const scale=active===this.camera?this.scale:this.h*active.projectionMatrix.elements[5]/(2*this.director.focus)
+      this.volley.update(stage,clock,scale)
+    }
+    this.director?.light(clock)
     const close=this.painted&&((this.director.active&&this.director.closeup)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
     if(stage===this&&this.allies[0]?.equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)

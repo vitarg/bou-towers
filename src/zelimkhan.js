@@ -1,4 +1,4 @@
-import { AnimationMixer, Group, LoopOnce, Quaternion, Vector3 } from 'three'
+import { AnimationMixer, Group, LoopOnce, MathUtils, Quaternion, Vector3 } from 'three'
 
 // The two loops were authored in place, at 5.2 and 8.4 map units per second.
 const runSpeed = 5.2, sprintSpeed = 8.4
@@ -31,18 +31,18 @@ export function createZelimkhan({scene, animations}, shalta) {
   }
   const mixer = new AnimationMixer(scene)
   const actions = Object.fromEntries(animations.map(clip=>[clip.name,mixer.clipAction(clip)]))
-  for (const action of [actions.ShootPistol,actions.ShootRifle]) {
+  for (const action of [actions.ShootPistol,actions.ShootRifle,actions.RunShootPistol]) {
     action.setLoop(LoopOnce,1)
     action.clampWhenFinished = true
   }
-  let current, lastTime, detailed=false
+  let current, lastTime, heading, detailed=false
   // The GLB animates both carries, including a lowered rifle during the
   // pistol shot. Only submit the holstered meshes for a close view.
   function equipment(close) {
     const changed = detailed!==close
     detailed = close
     rifle.visible = close || current===actions.ShootRifle
-    pistol.visible = close || current===actions.ShootPistol
+    pistol.visible = close || current===actions.ShootPistol || current===actions.RunShootPistol
     return changed
   }
 
@@ -50,6 +50,7 @@ export function createZelimkhan({scene, animations}, shalta) {
     if (fade && current===action) return
     if (fade) current.fadeOut(fade)
     else mixer.stopAllAction()
+    scene.rotation.y=0
     current = action.reset().play()
     if (fade) current.fadeIn(fade)
     equipment(detailed)
@@ -61,10 +62,14 @@ export function createZelimkhan({scene, animations}, shalta) {
     mixer.update(0)
   }
 
-  function attack(time, distance, boosted) {
+  function attack(time, distance, boosted, runningTarget) {
     lastTime = time
-    const close = boosted || distance<=2.4
-    play(close ? actions.ShootPistol : actions.ShootRifle)
+    const close = !!runningTarget || boosted || distance<=2.4
+    play(runningTarget ? actions.RunShootPistol : close ? actions.ShootPistol : actions.ShootRifle)
+    if(runningTarget){
+      heading=Math.atan2(runningTarget.x-root.position.x,runningTarget.z-root.position.z)
+      scene.rotation.y=heading-root.rotation.y
+    }
     current.timeScale = boosted ? 1.45 : 1
     // Sample the barrel tip in the firing pose, before recoil moves the weapon.
     mixer.update(0)
@@ -76,11 +81,19 @@ export function createZelimkhan({scene, animations}, shalta) {
   function animate(time, speed=0) {
     const dt = Math.max(0,time-lastTime)
     lastTime = time
-    if (speed>0) {
+    const runningShot=current===actions.RunShootPistol
+    if(runningShot)current.timeScale=speed/runSpeed
+    const next=current.time+dt*current.timeScale
+    const finished=next>=current.getClip().duration
+    if (runningShot && speed>0 && !finished) {
+      // Keep the walk direction on the root. Turn back into the stride after recoil.
+      const turn=heading-root.rotation.y
+      scene.rotation.y=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-MathUtils.smoothstep(next,.08,.39))
+    } else if (speed>0) {
       const sprint = speed>runSpeed
       play(sprint ? actions.Sprint : actions.Run, .08)
       current.timeScale = speed/(sprint ? sprintSpeed : runSpeed)
-    } else if (current.loop!==LoopOnce || current.time+dt*current.timeScale>=current.getClip().duration) {
+    } else if (runningShot || current.loop!==LoopOnce || finished) {
       play(actions.Idle,.08)
     }
     mixer.update(dt)

@@ -90,6 +90,23 @@ export function rise(shot,point){
   return (from.y-point.y+Math.tan(pitch??0)*distance)/4
 }
 
+// Sample only the last part of the flight. The tip stops at contact and
+// the tail catches up, so seeking to any instant gives the same streak.
+export function bulletTrail(view,flash,age){
+  const {flight,hit,target}=flash.bullet
+  const t=age/flight
+  if(t<=0||t>=1.42)return
+  const p=hit??view.position(target)
+  const end=new Vector3(p.x,hit?hit.y:view.targetY(target,p),p.z)
+  const span=min(.42,1.8/end.distanceTo(flash))
+  if(t>=1+span)return
+  return {
+    tail:new Vector3().lerpVectors(flash,end,max(0,t-span)),
+    tip:end.lerp(flash,max(0,1-t)),
+    opacity:min(1,(1+span-t)/span),
+  }
+}
+
 // The bridge limits include the projecting lips of the first and last
 // planks. Use travelled distance so a curved bank never counts as a deck.
 export function footing(land,path,s){
