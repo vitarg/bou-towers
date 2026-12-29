@@ -25,7 +25,7 @@
 }
 .sector.rifle canvas {left:50%;bottom:74%;width:24%;height:26.5%}
 .sector.archer canvas {left:19.2%}
-.sector.cannon canvas {left:80.5%;height:55%;width:39%}
+.sector.cannon canvas {left:80.5%}
 .sector .coins {
   top:71%;gap:.24em;font:700 9.15cqw/1.05 var(--serif);
   color:inherit;text-shadow:0 2px 1px #100700,0 1px 4px #0e0400;

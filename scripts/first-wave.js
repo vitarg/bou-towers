@@ -12,10 +12,10 @@ async function frame(tab) {
     const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
     ctx.drawImage(image, 0, 0)
     const area = (x, y, w, h) => Array.from(new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer))
-    // x — левый край полосы. При выстреле папаха одного лучника
-    // смещается между x=174 и 177, у двух — по краям площадки.
-    function hat(x) {
-      const rgba = ctx.getImageData(x, 81, 9, 20).data
+    // У улучшенной башни помост выше. Смотрим на обе папахи
+    // при повороте лучников к мосту, над деревянной оградой.
+    function hat(x, y) {
+      const rgba = ctx.getImageData(x, y, 9, 20).data
       let brown = 0
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i+1], b = rgba[i+2]
@@ -36,7 +36,7 @@ async function frame(tab) {
       infantry,
       bridge: area(84, 94, 47, 30),
       river: area(55, 180, 60, 110),
-      archers: hat(166) && hat(185) ? 2 : Number(hat(172))
+      archers: hat(160, 62) && hat(180, 53) ? 2 : Number(hat(172, 81))
     }
   }, png.toString('base64'))
   return { png, ...pixels }

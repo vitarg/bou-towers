@@ -15,6 +15,10 @@ import { gust } from './argun/wind.js'
 import { View } from './view.js'
 import { Gestures, heldForPreview } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { TextureLoader } from 'three'
+import { prepareTowers } from './tower-models.js'
+import defences from '../art/towers/defences.glb?url&inline'
+import limestone from '../art/towers/limestone.webp?url&inline'
 import zelimkhan from '../art/zelimkhan/animated.glb?url&inline'
 import shalta from '../art/zelimkhan/shalta.glb?url&inline'
 import { GameAudio } from './audio.js'
@@ -52,13 +56,15 @@ arrival.querySelector('strong').textContent=t('Горные башни','Mountai
 statusText.textContent=t('Загружаем игру…','Loading the game…')
 async function prepare(){
   const loader=new GLTFLoader()
-  const [leader,knife]=await Promise.all([
+  const [leader,knife,models,stone]=await Promise.all([
     loader.loadAsync(zelimkhan),loader.loadAsync(shalta),
+    loader.loadAsync(defences),new TextureLoader().loadAsync(limestone),
     prepareSurfaces(atlas).catch(()=>{
       // A damaged or unsupported texture must not lock anyone out of a save.
       graphics.classic=graphics.unavailable=true
     })
   ])
+  prepareTowers(models.scene,stone)
   return new View(leader,knife,graphics)
 }
 const view=await prepare().catch(error=>{

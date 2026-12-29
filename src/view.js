@@ -7,6 +7,7 @@ import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { groundRing, roadSigns, towerCoverage } from './markers.js'
 import { createTower } from './towers.js'
+import { towerTop } from './tower-models.js'
 import { createUnit, createHero, unitMaterials } from './units.js'
 import { dist } from './battle.js'
 import { footing, standard, strike, train } from './argun/ballistics.js'
@@ -152,14 +153,15 @@ export class View {
     this.renderer.setSize(288,432,false)
     const images={}
     for(const kind of kinds) {
-      const model=createTower(kind)
-      model.animate(0,.1,0)
+      const model=createTower(kind,false,0,null,true)
+      model.animate(0,kind==='cannon'?.72:.1,0,0,null,.17)
       for(const person of model.crew) person.root.visible=false
       // Keep the flag and barrel clear of the inner edge of the sector.
-      model.banner.rotation.y=PI
+      if(kind!=='rifle')model.banner.rotation.y=PI
       if(kind==='cannon'){
         model.root.rotation.y=-.18
-        model.platform.rotation.set(-.24,1.04,0,'YXZ')
+        model.banner.scale.y=.74
+        model.banner.position.y-=.39
       }
       scene.add(model.root)
       this.renderer.render(scene,cam)
@@ -447,7 +449,7 @@ export class View {
       const r=max(this.compact?22:17,1.23*this.unit(pad.x,.3,pad.z))
       let d
       if(pad.tower) {
-        const h={archer:4.15,rifle:5.25,cannon:3.4}[pad.tower.kind]
+        const h=towerTop(pad.tower)
         const [tx,ty]=this.screen(pad.x,h,pad.z)
         const a=clamp((cy-y)/max(cy-ty,1),0,1)
         d=Math.hypot((cx+(tx-cx)*a-x)/r,(y-cy-(ty-cy)*a)/(.86*r))

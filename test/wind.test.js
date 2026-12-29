@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import './load-towers.js'
 import {Box3,Group,Vector3} from 'three'
 import {gust} from '../src/argun/wind.js'
 import {maps} from '../src/campaign.js'

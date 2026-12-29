@@ -1,5 +1,6 @@
 import {MathUtils,Vector3} from 'three'
 import {towers} from '../campaign.js'
+import {designFor,towerTop} from '../tower-models.js'
 import {atTick} from './columns.js'
 
 const {min,max,sin,cos}=Math
@@ -59,14 +60,14 @@ export function train(model,b,pad,time,release,models){
 // Estimate a clear departure angle over neighbouring parapets. Solve
 // y(u) = base + (floor-base)u² + distance*slope*u*(1-u) for the slope
 // at the far edge. The actual arc below starts at the end of the barrel.
-const roof={archer:4.29,cannon:3.26,rifle:4.96}
 function elevation(b,pad,p){
   const kind=pad.tower.kind
   if(kind==='rifle')return 0
   const dx=p.x-pad.x,dz=p.z-pad.z
   const length=max(.01,Math.hypot(dx,dz))
   const cannon=kind==='cannon'
-  const base=cannon?2.79:4.08,drop=cannon?2.65:3.45
+  const {deck,axle}=designFor(kind,pad.tower.level)
+  const base=.259+deck+(axle??.78),drop=base-(cannon?.14:.63)
   let slope=cannon?Math.tan(.067+.037*length):-min(.32,.69/length)
   for(const other of b.pads){
     if(other===pad||!other.tower)continue
@@ -77,7 +78,7 @@ function elevation(b,pad,p){
     const along=(x*dx+z*dz)/length
     if(along<=0||along>=length)continue
     const u=min(.87,(along+Math.sqrt(reach*reach-side*side))/length)
-    const gap=roof[other.tower.kind]-base+drop*u*u
+    const gap=towerTop(other.tower)-base+drop*u*u
     slope=max(slope,gap/(u*(1-u)*length))
   }
   return min(1.23,Math.atan(slope))

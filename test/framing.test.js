@@ -1,4 +1,5 @@
 import test from 'node:test'
+import './load-towers.js'
 import assert from 'node:assert/strict'
 import {Box3, PerspectiveCamera, Vector3} from 'three'
 import {Battle} from '../src/battle.js'

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import './load-towers.js'
 import { DirectionalLight, Group, InstancedMesh, PerspectiveCamera, Texture, Vector3, WebGLRenderTarget } from 'three'
 import { Battle, dist, step } from '../src/battle.js'
 import { towers, units } from '../src/campaign.js'

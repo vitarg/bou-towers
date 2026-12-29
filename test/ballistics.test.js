@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import './load-towers.js'
 import {Vector3,Vector4} from 'three'
 import {maps,units} from '../src/campaign.js'
 import {route} from '../src/battle.js'
@@ -118,18 +119,24 @@ test('При обгоне конница расходится с пехотой,
 
 test('Угол ствола совпадает с касательной полёта и растёт за соседней башней',()=>{
   const pad={x:0,z:0,tower:{yaw:0,kind:'cannon'}}
-  const target=new Vector3(0,.14,7),from=new Vector3(0,2.79,0)
+  const target=new Vector3(0,.14,7)
+  const gun=createTower('cannon')
+  gun.root.position.y=.259
   const b={pads:[pad]}
   const pitch=()=>train({},b,pad,0,target).pitch
   const clear=pitch()
   b.pads.push({x:0,z:3,tower:{kind:'archer'}})
   const theta=pitch()
   assert.ok(theta>clear)
+  gun.animate(0,0,1,1,null,theta)
+  const from=gun.muzzle.getWorldPosition(new Vector3())
   const h=rise({from,pitch:theta,splash:1.65},target)
   const at=t=>flight(new Vector3(),from,target,target.y,t,h)
-  assert.ok(at(4.28/7).y>=4.28)
+  assert.ok(at((4.28-from.z)/(7-from.z)).y>=4.33)
+  b.pads[1].tower.level=1
+  assert.ok(pitch()>theta)
   const p=at(.00001)
-  assert.ok(Math.abs((p.y-from.y)/p.z-Math.tan(theta))<.0001)
+  assert.ok(Math.abs((p.y-from.y)/(p.z-from.z)-Math.tan(theta))<.0001)
   assert.deepEqual(at(1),target)
 })
 

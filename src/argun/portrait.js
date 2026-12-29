@@ -1,5 +1,6 @@
 import {MathUtils} from 'three'
 import {units} from '../campaign.js'
+import {towerTop} from '../tower-models.js'
 import {clearance,marchAngle} from '../stand/march.js'
 
 // Look back towards the mountains. Orbit in a half circle so the player
@@ -25,7 +26,7 @@ function elevation(view,a,base){
     const coverage=clamp(min(.59-edge,radius+r+.48-front)/.48,0,1)
     lift=max(lift,atan2(top-base+.38,max(.25,front-r))*coverage)
   }
-  for(const p of b.pads)if(p.tower)screen(p.x,p.z,1.08,4.7)
+  for(const p of b.pads)if(p.tower)screen(p.x,p.z,1.22,towerTop(p.tower))
   const [vx,vz]=b.map.village
   screen(vx,vz,2.95,6.35)
   for(const tree of land.woodland)screen(tree.x,tree.z,tree.h*.19,tree.y+tree.h)

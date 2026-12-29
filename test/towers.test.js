@@ -1,8 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Raycaster, Vector3 } from 'three'
+import './load-towers.js'
+import { Box3, Raycaster, Vector3 } from 'three'
 import { towers } from '../src/campaign.js'
 import { createTower } from '../src/towers.js'
+
+test('Оба высоких орудия поворачиваются вокруг оси, выстрел начинается на срезе ствола', () => {
+  for (const upgraded of [false, true]) {
+    const tower = createTower('cannon', upgraded)
+    const tube = tower.root.getObjectByName('barrel')
+    assert.ok(tower.platform.position.y > (upgraded ? 3.8 : 3.1))
+    for (const yaw of [-2, 0, 1.3]) {
+      tower.animate(1, yaw, 1, 1, null, .35)
+      const points = tube.geometry.attributes.position
+      const rim = new Box3()
+      tube.geometry.computeBoundingBox()
+      for (let i = 0; i < points.count; i++) {
+        if (points.getZ(i) < tube.geometry.boundingBox.max.z - .001) continue
+        rim.expandByPoint(new Vector3().fromBufferAttribute(points, i))
+      }
+      const tip = tube.localToWorld(rim.getCenter(new Vector3()))
+      assert.ok(tip.distanceTo(tower.muzzle.getWorldPosition(new Vector3())) < .001)
+      const axis = tower.muzzle.getWorldDirection(new Vector3())
+      assert.ok(Math.abs(Math.asin(axis.y) - .35) < 1e-6)
+      assert.ok(Math.abs(Math.atan2(axis.x, axis.z) - yaw) < 1e-6)
+    }
+  }
+})
 
 for (const kind of ['archer','rifle','cannon']) {
   test(`${kind} · Кладка растёт по времени боя, затем открывается знамя. Соседняя башня не меняется`, () => {
