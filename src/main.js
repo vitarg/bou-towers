@@ -238,7 +238,15 @@ function load(index,opening,menu=false) {
 function onBattle(event,data) {
   const effect=view.event(event,data)
   if(ui.practice && battle.wave<2 && trackHeroAction(battle,ui.practice,event,data)) statsDirty=true
-  if(event==='fire') audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
+  if(event==='fire') {
+    audio.finishSite(data.pad)
+    audio.play(data.tower.kind,data.pad.x/21,data,ui.speed)
+  }
+  else if(event==='build'||event==='upgrade') audio.construct(event,data,battle.state==='active'?ui.speed:1)
+  else if(event==='sell') {
+    audio.finishSite(data)
+    audio.play('sell',data.x/21)
+  }
   else if(event==='impact'&&effect) audio.action(effect,data.target.x/21,data)
   else if(event==='impact') audio.play(data.splash?'blast':'impact',data.target.x/21,data)
   else if(event==='assist') {

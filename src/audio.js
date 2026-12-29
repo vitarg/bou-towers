@@ -23,6 +23,7 @@ export class GameAudio {
     this.weather = 0
     this.gust = null
     this.currents = []
+    this.sites = new Map()
     this.setBattle(0, 0)
   }
 
@@ -106,16 +107,40 @@ export class GameAudio {
   }
 
   // Each one-shot file contains three equal-length takes.
-  sample(name, out, level, pitch, flight) {
+  sample(name, out, level, pitch, flight, take) {
     const clip = this.samples[name]
     if (!clip) return
     const source = this.ctx.createBufferSource()
     source.buffer = clip.buffer
     const length = clip.buffer.duration / 3
-    clip.take = clip.take < 0 ? 0 : (clip.take + 1 + Math.floor(Math.random() * 2)) % 3
+    clip.take = take ?? (clip.take < 0 ? 0 : (clip.take + 1 + Math.floor(Math.random() * 2)) % 3)
     source.playbackRate.value = flight ? length / flight : pitch
     source.connect(this.gain(out, level))
     source.start(this.ctx.currentTime, clip.take * length, length)
+    return source
+  }
+
+  // The wall takes .45 s and the hatch and flag another .39 s. An upgrade
+  // starts at the hatch. The short edits keep the same weight at double speed.
+  construct(action, pad, speed) {
+    this.finishSite(pad)
+    if (!this.ctx || this.muted || this.paused) return
+    const take = {archer:0, rifle:1, cannon:2}[pad.tower.kind]
+    const name = speed === 2 ? action + '-fast' : action
+    const bus = this.gain(this.battle, .47)
+    const source = this.sample(name, this.pan(bus, pad.x / 30), 1, random(.98, 1.02), undefined, take)
+    if (!source) return
+    this.sites.set(pad, bus)
+    source.onended = () => {
+      if (this.sites.get(pad) === bus) this.sites.delete(pad)
+    }
+  }
+
+  finishSite(pad) {
+    const bus = this.sites.get(pad)
+    if (!bus) return
+    bus.gain.setTargetAtTime(0, this.ctx.currentTime, .024)
+    this.sites.delete(pad)
   }
 
   echoes(out) {
@@ -187,12 +212,16 @@ export class GameAudio {
     this.nature.gain.setTargetAtTime(this.paused ? .22 : 1, t, .18)
     this.battle.gain.setTargetAtTime(this.paused ? 0 : 1, t, .009)
     clearInterval(this.timer)
-    if (this.paused || this.muted) this.setApproach(0)
+    if (this.paused || this.muted) {
+      this.setApproach(0)
+      for (const pad of this.sites.keys()) this.finishSite(pad)
+    }
     if (!this.paused && !this.muted) this.timer = setInterval(() => this.ambient(), 100)
   }
 
   resetAmbience() {
     this.setApproach(0)
+    for (const pad of this.sites.keys()) this.finishSite(pad)
     this.hushUntil = 0
     this.nextBird = (this.ctx?.currentTime ?? 0) + 1.5
   }
@@ -561,14 +590,6 @@ export class GameAudio {
       case 'flag':
         strike('bandpass', 880, 2300, .34, .27, 0, .065)
         strike('triangle', 300, 127, .19, .16, .15)
-        break
-      case 'build':
-      case 'upgrade':
-        for (const dt of [0, .13, .29]) {
-          strike('lowpass', 1740, 280, .42, .24, dt)
-          strike('triangle', 255, 171, .18, .16, dt)
-        }
-        if (name === 'upgrade') strike('sine', 1350, 1345, .12, .74, .3)
         break
       case 'sell':
         strike('bandpass', 1370, 290, .22, .39)

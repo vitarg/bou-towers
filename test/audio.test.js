@@ -88,6 +88,34 @@ function arsenal() {
   return {sound,heard}
 }
 
+test('У башен свои стройка и улучшение, при ускорении удары сближаются без скачка высоты',()=>{
+  const {sound,heard}=arsenal()
+  for(const name of ['build','build-fast','upgrade','upgrade-fast'])sound.samples[name]=takes(name)
+  const pads=['archer','rifle','cannon'].map((kind,i)=>({tower:{kind},x:i*12-12}))
+  for(const pad of pads)sound.construct('build',pad,1)
+  assert.equal(sound.sites.size,3)
+  assert.ok(heard[0].out.channel.side<0 && heard[2].out.channel.side>0)
+  for(const [i,s] of heard.entries())assert.equal(s.offset,i*s.length)
+  const first=sound.sites.get(pads[0])
+  sound.construct('upgrade',pads[0],1)
+  assert.equal(first.gain.value,0)
+  assert.ok(heard[3].length<heard[0].length)
+  sound.finishSite(pads[1])
+  assert.equal(sound.sites.size,2)
+  sound.construct('build',pads[1],2)
+  sound.construct('upgrade',pads[1],2)
+  assert.deepEqual(heard.slice(3).map(s=>s.name),['upgrade','build-fast','upgrade-fast'])
+  assert.ok(heard[4].length<heard[0].length && heard[5].length<heard[3].length)
+  assert.ok(heard.every(s=>Math.abs(s.rate-1)<.021))
+  sound.setPaused(true)
+  assert.equal(sound.sites.size,0)
+  sound.construct('build',pads[1],1)
+  sound.setMuted(true)
+  sound.setPaused(false)
+  sound.construct('upgrade',pads[2],1)
+  assert.equal(heard.length,6)
+})
+
 test('Оружие играет по одному варианту за раз, без двух одинаковых подряд',()=>{
   const {sound,heard}=arsenal()
   for (const [name,clip] of Object.entries(sound.samples)) {
