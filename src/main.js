@@ -7,6 +7,7 @@ import './tutorial.css'
 import './ideas.css'
 import './argun/panorama.css'
 import './menu.css'
+import { createAul } from './aul/game.js'
 import { Battle, step, onMap, dist } from './battle.js'
 import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
@@ -66,9 +67,9 @@ async function prepare(){
     })
   ])
   prepareTowers(models.scene,stone)
-  return new View(leader,knife,graphics)
+  return {view:new View(leader,knife,graphics),leader,knife}
 }
-const view=await prepare().catch(error=>{
+const {view,leader,knife}=await prepare().catch(error=>{
   statusText.textContent=error.message?.includes('WebGL')?
     t('Для запуска нужен WebGL 2. Включите аппаратное ускорение в браузере и откройте игру снова.',
       'WebGL 2 is required. Enable hardware acceleration in your browser and reopen the game.'):
@@ -112,6 +113,25 @@ let pointer=null, dirty=true, statsDirty=false
 let sectorPress, dialogTap
 let menuTime=0, menuFrame=0, departure=0
 let fpsStart, drawnFrames
+let aul
+
+// Keep the campaign in its menu state for the whole excursion. Neither
+// its renderer nor its simulation runs while the other scene owns the frame.
+function defend() {
+  resetInput()
+  aul??=createAul(view,leader,knife,audio,()=>{
+    audio.resetAmbience(battle)
+    view.renderer.shadowMap.needsUpdate=true
+    view.ctx.clearRect(0,0,view.w,view.h)
+    $('hud').inert=false
+    home(ui.home==='resume')
+  })
+  $('hud').inert=true
+  audio.resetAmbience()
+  audio.classic()
+  aul.open()
+  resetClock()
+}
 
 function resetClock() {
   view.budget?.reset()
@@ -209,7 +229,7 @@ function home(resume){
   clear()
   ui.home=resume?'resume':'new'
   $('hud').classList.add('at-home')
-  titleScreen(resume)
+  titleScreen(resume,aul?.canResume)
   view.showBattle(false)
   menuFrame=0
   modal(null)
@@ -468,7 +488,7 @@ function clickAction(id) {
       resetInput()
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
-      if(ui.home)titleScreen(ui.home==='resume')
+      if(ui.home)titleScreen(ui.home==='resume',aul?.canResume)
       mapTitle(battle)
       view.resize()
       save('language',language)
@@ -600,6 +620,7 @@ function controls() {
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
     lost=true
+    if(aul?.active)aul.pause()
     if(view.director?.replay)view.director.gallery.cruise(view.director.replay.time)
     resetInput()
     if(battle.state==='active')battle.paused=true
@@ -610,6 +631,7 @@ function controls() {
   })
   canvas.addEventListener('webglcontextrestored',()=>{
     lost=false
+    if(aul?.active)arrival.classList.add('ready')
     view.renderer.shadowMap.needsUpdate=true
     syncPause()
     resetClock()
@@ -641,6 +663,7 @@ function controls() {
     else if(ui.home){
       audio.play('click')
       if(btn.id==='play')play()
+      else if(btn.id==='aul-play')defend()
       else if(btn.dataset.open)modal(btn.dataset.open)
     }else clickAction(btn.id)
   })
@@ -695,6 +718,7 @@ function controls() {
   },{passive:false})
 
   window.addEventListener('keydown',e=>{
+    if(aul?.active)return
     if(e.ctrlKey||e.altKey||e.metaKey) return
     const code=e.code
     if(view.director?.active){
@@ -737,6 +761,7 @@ function controls() {
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{resetInput();refresh()})
   document.addEventListener('visibilitychange',()=>{
+    if(document.hidden && aul?.active)aul.pause()
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal && !ui.home) pause()
     resetClock()
     audio.setMuted(document.hidden||ui.muted)
@@ -747,6 +772,10 @@ function frame(now) {
   if(lost)return requestAnimationFrame(frame)
   let delta=Math.min(.5,(now-lastFrame)/1000)
   lastFrame=now
+  if(aul?.active) {
+    aul.frame(delta)
+    return requestAnimationFrame(frame)
+  }
   // Hover follows the pointer even while the simulation is paused.
   const browsing=!ui.home && !ui.modal && !ui.selected && !ui.kind && !view.director?.active
   const site=gestures.active?null:ui.hover||ui.lesson?.pad

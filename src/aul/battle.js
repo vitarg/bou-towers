@@ -1,0 +1,233 @@
+import { behindGate, createSites, heroStart, nearestSite, onTrail, ride, spawn, travel, troopGoal, troopStart } from './map.js'
+
+export const waves = [{at:0,count:4}, {at:12,count:4}]
+const arrivals = waves.flatMap(({at,count}) => Array.from({length:count}, (_,i) => at + .7*i))
+const step = 1/60
+const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z)
+const decay = t => t <= step + 1e-8 ? 0 : t-step
+const formation = [[-.5,-.35], [0,.45], [.5,-.35]]
+function position(point, i, hero) {
+  // When the rider stops, keep the squad alongside the horse until it
+  // moves clear of the rally point. Leave room for the open gate leaves.
+  if (hero && dist(hero,point)<1.15 && !onTrail(hero)) {
+    if (point.x<6.8 && Math.abs(point.z)>=3.9) {
+      const lane=Math.sign(point.z)
+      return {x:point.x+(i===1?1.9:1.13),z:lane*(4.08+i*.58)}
+    }
+    return {x:point.x+(i-1)*.86,z:point.z+(point.z>2?-1:1)*1.5}
+  }
+  const [dx,dz] = formation[i]
+  return {x:point.x+dx, z:point.z+dz}
+}
+
+function fighter(point, hp, yaw) {
+  return {...point, hp, maxHp:hp, yaw, speed:0, lastAttack:-Infinity}
+}
+
+function nearest(from, candidates, range) {
+  let target = null
+  for (const candidate of candidates) {
+    if (!candidate.hp) continue
+    const distance = dist(from,candidate)
+    if (distance < range || (!target && distance === range)) {
+      target = candidate
+      range = distance
+    }
+  }
+  return target
+}
+
+export class AulBattle {
+  constructor(emit=()=>{}) {
+    this.emit = emit
+    this.time = 0
+    this.phase = 'day'
+    this.phaseTime = 0
+    this.gold = 6
+    this.sites = createSites()
+    this.home = this.sites.find(s => s.kind === 'home')
+    this.road = this.sites.filter(s => s.lane === 'ford' || s.lane === 'yard')
+    this.hero = {...fighter(heroStart,75,-Math.PI/2), cooldown:0, wounded:0}
+    this.guards = formation.map((_,i) => fighter(position(troopStart,i),50,-Math.PI/2))
+    this.following = false
+    this.flag = {...troopStart}
+    this.enemies = []
+    this.spawned = 0
+    this.income = null
+  }
+
+  get target() {
+    return this.hero.hp ? nearest(this.hero,this.enemies,4.5) : null
+  }
+
+  buy(site) {
+    if (this.phase !== 'day' || !site || site.built || this.gold < site.price || nearestSite(this) !== site) return false
+    this.gold -= site.price
+    site.built = true
+    site.hp = site.maxHp
+    site.lastAttack = -Infinity
+    this.emit('built',site)
+    return true
+  }
+
+  canCommand() {
+    if (!this.hero.hp || (this.phase !== 'day' && this.phase !== 'night')) return false
+    return this.following ? !onTrail(this.hero) : !!nearest(this.hero,this.guards,2)
+  }
+
+  command() {
+    if (!this.canCommand()) return false
+    this.following = !this.following
+    this.flag = troopGoal(this.hero)
+    return true
+  }
+
+  changePhase(phase) {
+    this.phase = phase
+    this.phaseTime = 0
+  }
+
+  startNight() {
+    if (this.phase !== 'day') return false
+    this.changePhase('dusk')
+    return true
+  }
+
+  shoot() {
+    const target = this.target
+    if (this.phase !== 'night' || this.hero.cooldown || !target) return false
+    this.hero.cooldown = 10
+    this.resolve([{type:'shot', source:this.hero, target, damage:40}])
+    return true
+  }
+
+  tick(dx=0,dz=0,gallop=false) {
+    if (this.phase === 'morning' || this.phase === 'lost') return
+    this.time += step
+    this.phaseTime += step
+    if (this.phase === 'dawn') {
+      this.returnHome()
+      return
+    }
+    if (this.phase === 'dusk' && this.phaseTime >= 2-1e-8) this.changePhase('night')
+    if (this.phase === 'night' && arrivals[this.spawned] <= this.phaseTime+1e-8) {
+      const enemy = fighter(spawn,32,Math.PI/2)
+      enemy.offset = [-.25,.25,-.7,.7][this.spawned % 4]
+      enemy.z += enemy.offset
+      this.enemies.push(enemy)
+      this.spawned++
+    }
+
+    const hero = this.hero
+    hero.cooldown = decay(hero.cooldown)
+    if (hero.wounded) {
+      const arrived = travel(hero,heroStart,5*step,true)
+      hero.wounded = Math.max(arrived ? 0 : step, decay(hero.wounded))
+      if (!hero.wounded) hero.hp = hero.maxHp
+    } else {
+      ride(hero,dx,dz,(gallop ? 5 : 3.5)*step)
+    }
+    const destination = this.following ? troopGoal(hero) : this.flag
+    // On the shortcut the squad heads for the exit, but cannot plant its flag there yet.
+    if (this.following && !onTrail(hero)) this.flag = destination
+    const hits = []
+    this.guards.forEach((guard,i) => {
+      if (!guard.hp) return
+      const target = this.following ? null : nearest(this.flag,this.enemies.filter(e => !behindGate(guard,e,this.sites)),2)
+      if (target && dist(guard,target) <= 1) {
+        guard.speed = 0
+        this.attack(hits,guard,target,8,1.2)
+      } else {
+        travel(guard,target ?? position(destination,i,hero),2*step)
+      }
+    })
+    if (this.phase !== 'night') return
+    this.attack(hits,hero,this.target,14,1,'shot')
+    for (const site of this.sites) {
+      if (site.kind === 'tower' && site.hp) {
+        this.attack(hits,site,nearest(site,this.enemies,5+site.r),15,1.4,'shot')
+      }
+    }
+    const building = this.road.find(s => s.hp)
+    const allies = [hero,...this.guards]
+    for (const enemy of this.enemies) {
+      const target = nearest(enemy,allies.filter(a => !behindGate(enemy,a,this.sites)),1)
+      if (target || dist(enemy,building) <= 1+building.r) {
+        enemy.speed = 0
+        this.attack(hits,enemy,target ?? building,7,1.2)
+      } else {
+        this.advance(enemy,building)
+      }
+    }
+    this.resolve(hits)
+  }
+
+  advance(enemy,building) {
+    // Keep the column on the ford road until it reaches the next occupied site.
+    const turn = Math.min(5,building.x-1.6)
+    const goal = enemy.x < turn
+      ? {x:turn,z:spawn.z+enemy.offset}
+      : {x:building.x,z:building.z+enemy.offset}
+    travel(enemy,goal,1.25*step)
+  }
+
+  attack(hits,source,target,damage,interval,type='hit') {
+    if (!target || this.time-source.lastAttack < interval-1e-8) return
+    source.lastAttack = this.time
+    if (!source.speed) source.yaw = Math.atan2(target.x-source.x,target.z-source.z)
+    hits.push({type,source,target,damage})
+  }
+
+  resolve(hits) {
+    // Resolve every attack started on this step before deciding how the night ends.
+    for (const {type,source,target,damage} of hits) {
+      this.emit(type,source,target)
+      if (!target.hp) continue
+      target.hp = Math.max(0,target.hp-damage)
+      if (target.hp) continue
+      if (target === this.hero) {
+        target.wounded = 8
+        this.following = false
+        this.emit('wound',target)
+      } else if (target.built) this.emit('ruin',target)
+    }
+    if (!this.guards.some(g => g.hp)) this.following = false
+    this.enemies = this.enemies.filter(e => e.hp)
+    if (!this.home.hp) {
+      this.changePhase('lost')
+      this.emit('lost',this.home)
+    } else if (this.spawned === arrivals.length && !this.enemies.length) {
+      this.dawn()
+    }
+  }
+
+  dawn() {
+    const houses = this.sites.filter(s => s.kind === 'house').map(s => s.hp ? 1 : 0)
+    const mill = this.sites.some(s => s.kind === 'mill' && s.hp) ? 2 : 0
+    const total = 1 + houses[0] + houses[1] + mill
+    this.income = {yard:1,houses,mill,total}
+    this.gold += total
+    for (const site of this.sites) if (site.built) site.hp = site.maxHp
+    this.following = false
+    this.flag = {...troopStart}
+    // Replacements leave the courtyard while the survivors walk home.
+    this.guards=this.guards.map((g,i)=>g.hp?g:fighter({x:9.55,z:.5*i},50,-Math.PI/2))
+    this.changePhase('dawn')
+    this.emit('dawn')
+  }
+
+  returnHome() {
+    const hero = this.hero
+    let ready = travel(hero,heroStart,5*step,true)
+    if (ready) {
+      hero.hp = hero.maxHp
+      hero.wounded = hero.cooldown = 0
+    }
+    this.guards.forEach((guard,i) => {
+      const goal = position(this.flag,i)
+      if (travel(guard,goal,2*step)) guard.hp = guard.maxHp
+      else ready = false
+    })
+    if (ready && this.phaseTime >= 3-1e-8) this.changePhase('morning')
+  }
+}

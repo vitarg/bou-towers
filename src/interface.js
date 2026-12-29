@@ -11,12 +11,13 @@ const button=(id,label,art,extra='')=>`<button id="${id}" title="${label}" aria-
 const stat=(key,icon,name)=>`<div class="stat">${i(icon)}<div><small>${name}</small><strong id="${key}"></strong></div></div>`
 const homeLabel=()=>t('Главное меню','Main menu')
 
-export function titleScreen(resume){
+export function titleScreen(resume,defending=false){
   $('menu').hidden=false
   $('menu').innerHTML=`
     <h1>${t('Горные','Mountain')} <span>${t('башни','Towers')}</span></h1>
     <div class="choices">
       <button id="play" class="primary banded">${i('start')}${resume?t('Продолжить','Resume'):t('Играть','Play')}</button>
+      <button id="aul-play">${i('flag')}${defending?t('Продолжить защиту','Resume Defense'):t('Защита аула','Aul Defense')}</button>
       <button id="chapters" data-open="campaign" aria-haspopup="dialog">${i('pass')}${t('Выбор главы','Select chapter')}</button>
       <button id="settings" data-open="graphics" aria-haspopup="dialog">${i('tune')}${t('Настройки','Settings')}</button>
       <button id="instructions" data-open="help" aria-haspopup="dialog">${i('book')}${t('Как играть','How to play')}</button>

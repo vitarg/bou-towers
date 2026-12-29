@@ -1,0 +1,108 @@
+// The two terraces descend towards the river (+Z). All distances are in field units.
+export const height = (x,z) => .75 - .15*z
+export const heroStart = {x:8,z:0}
+export const troopStart = {x:9,z:1.6}
+export const spawn = {x:-11,z:5}
+export const trailX = z => 1.3*(1-(z/4)**2)
+export const onTrail = p => Math.abs(p.z)<3.9 && p.x<4
+
+function site(kind,lane,x,z,price,maxHp,r=.8) {
+  return {id:lane+'-'+kind,kind,lane,x,z,r,price,maxHp,built:!price,hp:price?0:maxHp}
+}
+
+export function createSites() {
+  return [
+    site('gate','pass',-1,-5,2,80,.25),
+    site('tower','pass',3,-6.2,4,75),
+    site('house','pass',6,-6.2,0,45),
+    site('gate','ford',-1,5,2,80,.25),
+    site('mill','ford',1,6.2,4,55),
+    site('tower','ford',3,6.2,4,75),
+    site('house','ford',6,6.2,0,45),
+    site('home','yard',11,0,0,160,1.1),
+  ]
+}
+
+export function nearestSite({sites,hero}) {
+  let at=null, radius=1.5
+  for (const s of sites) {
+    if (s.built) continue
+    // Interact at the roadside, not in the middle of the foundations.
+    const distance=Math.hypot(s.x-hero.x,Math.sign(s.z)*5.2-hero.z)
+    if (distance<=radius) {at=s;radius=distance}
+  }
+  return at
+}
+
+export function behindGate(a,b,sites) {
+  return sites.some(s=>s.kind==='gate' && s.hp && a.z*s.z>0 && b.z*s.z>0 &&
+    (a.x<s.x)!==(b.x<s.x))
+}
+
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi))
+
+// Keep even the empty foundations clear. Their edges also guide riders
+// along the street when steering against a wall with a thumbstick.
+function streetEdge(x) {
+  return Math.min(6.7,5.25+Math.max(0,Math.abs(x-3.5)-3))
+}
+function move(p,x,z) {
+  if (p.x===x && p.z===z) {p.speed=0;return}
+  p.speed=Math.hypot(x-p.x,z-p.z)*60
+  p.yaw=Math.atan2(x-p.x,z-p.z)
+  p.x=x
+  p.z=z
+}
+
+export function ride(p,dx,dz,distance) {
+  if(onTrail(p)) distance*=.56
+  let x=clamp(p.x+dx*distance,-11,9.55)
+  let z=clamp(p.z+dz*distance,-streetEdge(x),streetEdge(x))
+  if (Math.abs(z)<3.9) {
+    const edge=7-Math.abs(z)*.52
+    const entering=Math.abs(x-trailX(z))<=.78
+    if (onTrail(p) || entering) {
+      // Following the bend needs only a single direction key.
+      if (onTrail(p)) x+=trailX(z)-trailX(p.z)
+      x=clamp(x,trailX(z)-.78,trailX(z)+.78)
+    } else if (p.x<4.95) z=Math.sign(p.z)*3.9
+    else x=Math.max(x,edge)
+  }
+  move(p,x,z)
+}
+
+export function troopGoal(hero) {
+  if (onTrail(hero)) return {x:0,z:Math.cos(hero.yaw)>0?4.7:-4.7}
+  return {x:hero.x,z:hero.z}
+}
+
+// The two bends and the courtyard are the only turns available to infantry.
+// Go straight to a flag on the same road, including when it moves each tick.
+export function travel(actor,goal,distance,mounted=false) {
+  if (mounted && onTrail(actor)) {
+    ride(actor,0,Math.sign(actor.z)||1,distance)
+    return false
+  }
+  const side=Math.sign(actor.z)
+  let x=clamp(goal.x,-11,9.55)
+  let z=clamp(goal.z,-streetEdge(x),streetEdge(x))
+  if (x<7) {
+    const minZ=Math.min(3.9,(7-x)/.52)
+    if (Math.abs(z)<minZ) z=(Math.sign(z)||side||1)*minZ
+  }
+  const here=side*actor.z>=3.89
+  const there=Math.abs(z)>=3.89
+  const endX=x, endZ=z
+  if (here && (!there || side*z<0) && actor.x<5) {
+    x=5; z=side*4.5
+  } else if (side*z<0 && actor.x<7.5 && x<7.5) {
+    x=7.6; z=0
+  } else if (there && x<5 && (!here || side*z<0)) {
+    x=5; z=Math.sign(z)*4.5
+  }
+  const dx=x-actor.x, dz=z-actor.z
+  const length=Math.hypot(dx,dz)
+  const k=length>distance ? distance/length : 1
+  move(actor,actor.x+dx*k,actor.z+dz*k)
+  return x===endX && z===endZ && length<=distance
+}

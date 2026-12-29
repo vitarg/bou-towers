@@ -28,6 +28,14 @@
 }
 #play {font-size:1.27em;min-height:2.18em;margin-bottom:.6em;gap:.45em;padding:0 .5em}
 #play .i {width:.82em}
+#aul-play {
+  color:#ffe8b1;min-height:2.4em;font-size:.98em;
+  background:linear-gradient(180deg,#27645b,#103c3b);
+  border:1px solid #d5ab65;border-radius:6px;box-shadow:0 3px 6px #091c25a8,inset 0 2px #c6ffff26;
+  margin-bottom:.45em;line-height:1.04;
+}
+#aul-play .i {color:var(--gold);width:1.18em}
+#aul-play:hover {filter:brightness(1.25)}
 #menu .choices [data-open] {
   justify-content:flex-start;padding-left:13%;gap:.85em;
   min-height:2.22em;white-space:nowrap;
