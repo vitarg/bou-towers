@@ -286,7 +286,7 @@ function waterScene() {
     createBufferSource: () => ({
       playbackRate: param(),
       connect(gain){this.gain = gain},
-      start(time, offset, length){starts.push({source:this, offset, length})},
+      start(time, offset, length){starts.push({source:this, time, offset, length})},
     }),
   }
   sound.gain = out => ({out, gain:param()})
@@ -311,16 +311,16 @@ test('Слышно, на каком берегу река, и смена рак�
   sound.setLandscape(1,.03,0)
   assert.equal(side[1],0)
   assert.ok(level[1]>level[0] && tone[1]>tone[0])
-  assert.ok(rain[1]>0)
+  assert.ok(rain[0]>0)
   sound.setLandscape(2,.03,1)
-  assert.equal(rain[2],0)
+  assert.equal(rain[1],0)
   assert.ok(side[2]>0 && level[2]<level[1])
   sound.classic()
   assert.equal(sound.weather,0)
   assert.ok(tone[3]>tone[0] && tone[3]<tone[1])
   assert.ok(level[3]>level[0] && level[3]<level[1])
   assert.ok(side[3]<0 && side[3]>side[0])
-  assert.equal(rain[3],0)
+  assert.equal(rain.at(-1),0)
   sound.classic()
   assert.equal(level.length,4)
   assert.ok(side.every(x=>Math.abs(x)<=1))
@@ -440,6 +440,53 @@ test('В повторе дальний топот не заглушает коп
   assert.ok(beats[2].peak<near.peak)
 })
 
+test('Дождь плавно возвращается с той же записи, капли слышны только в дождь',async()=>{
+  const {sound,starts}=waterScene()
+  sound.ctx.decodeAudioData=()=>({name:'rain',duration:13.5})
+  sound.samples.drip=takes('drip')
+  sound.setLandscape(1,30,0)
+  await sound.loadSample('rain.mp3','data:audio/mpeg;base64,AA==')
+  const rain=starts[0].source
+  assert.equal(rain.gain.out,sound.rain)
+  assert.equal(rain.loop,true)
+  assert.equal(rain.loopEnd-rain.loopStart,13)
+  sound.setLandscape(1,35,1)
+  assert.equal(sound.rain.gain.calls.length,1)
+  sound.ambient()
+  assert.equal(starts.length,1)
+  sound.ctx.currentTime+=2
+  sound.ambient()
+  assert.equal(starts[1].source.buffer.name,'drip')
+  assert.equal(starts[1].source.gain.out.bus,sound.rain)
+  assert.ok(Math.abs(starts[1].length-.32)<.001)
+  sound.ctx.currentTime+=1
+  sound.ambient()
+  assert.equal(starts.length,2)
+  for(const weather of [0,2]){
+    sound.setLandscape(weather,30,0)
+    sound.ctx.currentTime+=7
+    sound.ambient()
+    assert.equal(sound.rain.gain.calls.at(-1),0)
+    assert.equal(starts.length,2)
+  }
+  sound.setLandscape(1,30,0)
+  assert.ok(sound.rain.gain.calls.at(-1)>0)
+  sound.ctx.currentTime+=3
+  sound.paused=true
+  sound.ambient()
+  sound.paused=false
+  sound.muted=true
+  sound.ambient()
+  assert.equal(starts.length,2)
+  sound.muted=false
+  sound.ambient()
+  assert.equal(starts.length,3)
+  assert.notEqual(starts[1].offset,starts[2].offset)
+  assert.equal(sound.currents.length,1)
+  sound.classic()
+  assert.equal(sound.rain.gain.calls.at(-1),0)
+})
+
 test('У водопада шум нарастает, при выходе из ущелья шум и гром затихают',()=>{
   const {sound}=waterScene()
   sound.weather=1
@@ -452,25 +499,18 @@ test('У водопада шум нарастает, при выходе из у
   assert.ok(levels[1]>levels[0]&&levels[0]>0)
   assert.equal(levels.length,2)
   assert.ok(sound.plunge.pan.calls[0]>0 && sound.plunge.pan.calls[1]<0)
-  assert.equal(sound.thundering,true)
-  sound.weather=0
-  sound.setFalls(7.5,-.4)
-  assert.equal(sound.thundering,false)
-  assert.equal(sound.storm.gain.calls.at(-1),0)
+  sound.setFalls(7.5,-.4,.1)
+  sound.setFalls(7.5,-.4,2.9)
+  const echo=sound.storm
   sound.setFalls()
   assert.equal(levels.at(-1),0)
+  assert.equal(echo.gain.calls.at(-1),0)
+  assert.equal(sound.storm,null)
 })
 
 test('Гром приходит после зарницы один раз, с паузой и сменой погоды',()=>{
-  const sound=new GameAudio()
-  const envelope={setTargetAtTime(){}}
-  sound.ctx={currentTime:0}
-  sound.falls=sound.storm={gain:envelope}
-  sound.plunge={pan:envelope}
-  sound.fallTone={frequency:envelope}
-  sound.pan=()=>({})
-  const rolls=[]
-  sound.layer=(_,when)=>rolls.push(when)
+  const {sound,starts:rolls}=waterScene()
+  sound.samples.thunder={buffer:{name:'thunder',duration:24},take:-1}
   const frame=(time,weather=1)=>{
     sound.weather=weather
     sound.ctx.currentTime=time
@@ -482,15 +522,19 @@ test('Гром приходит после зарницы один раз, с п
     if(stormAge(t)>=0 && stormAge(t-.1)<0)flashes.push(t)
   }
   assert.ok(flashes.length>8)
-  const [first,second,third,fourth]=flashes
+  const [first,second,third,fourth,fifth,sixth]=flashes
   frame(first)
   frame(first+2.6)
   assert.equal(rolls.length,0)
   frame(first+2.9)
   frame(first+2.9)
   frame(first+3.1)
-  assert.equal(rolls.length,4)
-  assert.equal(rolls[0],first+2.9)
+  assert.equal(rolls.length,1)
+  assert.equal(rolls[0].time,first+2.9)
+  assert.equal(rolls[0].source.buffer.name,'thunder')
+  assert.equal(rolls[0].length,8)
+  const echo=rolls[0].source.gain.out.bus
+  assert.equal(echo.out,sound.rain)
   frame(second)
   frame(second+1,0)
   frame(second+2)
@@ -500,10 +544,21 @@ test('Гром приходит после зарницы один раз, с п
   frame(third+3)
   sound.paused=false
   frame(third+3)
-  assert.equal(rolls.length,4)
+  assert.equal(rolls.length,1)
+  assert.equal(echo.gain.calls.at(-1),0)
   frame(fourth)
   frame(fourth+2.9)
-  assert.equal(rolls.length,8)
+  assert.equal(rolls.length,2)
+  assert.notEqual(rolls[0].offset,rolls[1].offset)
+  assert.notEqual(rolls[1].source.gain.out.bus,echo)
+  frame(fifth)
+  sound.muted=true
+  frame(fifth+2.9)
+  sound.muted=false
+  frame(fifth+3.1)
+  frame(sixth)
+  frame(sixth+5)
+  assert.equal(rolls.length,2)
 })
 
 test('Треск очага перемещается вместе с камерой и затихает вне главы',()=>{

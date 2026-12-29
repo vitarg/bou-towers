@@ -76,8 +76,8 @@ export class GameAudio {
     return src
   }
 
-  // The MP3 loops last whole seconds, plus a quarter second of matching
-  // water at either end. Skip the edges to avoid decoder padding.
+  // The river, waterfall and rain loops have a quarter second of matching
+  // sound on either side of the whole seconds. Skip the decoder padding.
   current(out, buffer) {
     const swell = this.gain(out, 0)
     const source = this.ctx.createBufferSource()
@@ -97,6 +97,7 @@ export class GameAudio {
     const response = await fetch(url)
     const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer())
     if (name === 'river') this.current(this.riverTone, buffer)
+    else if (name === 'rain') this.current(this.rain, buffer)
     else if (name === 'waterfall') {
       // The camera can enter the pass before or after decoding completes.
       this.fallBuffer = buffer
@@ -104,7 +105,7 @@ export class GameAudio {
     } else this.samples[name] = {buffer, take: -1}
   }
 
-  // Each WAV contains three equal-length takes.
+  // Each one-shot file contains three equal-length takes.
   sample(name, out, level, pitch, flight) {
     const clip = this.samples[name]
     if (!clip) return
@@ -153,16 +154,11 @@ export class GameAudio {
     this.riverTone = this.filter(this.bankPan, 'lowpass', classicRiver.hz, 0)
     this.rain = this.gain(this.nature, 0)
     this.birds = this.gain(this.nature, this.nextBird === Infinity ? 0 : 1)
-    // Soften the steady hiss behind the river, leaving individual drops clear.
     const breeze = this.filter(this.wind, 'lowpass', 1150, 0)
-    const drizzle = this.filter(this.gain(this.rain, .58), 'lowpass', 3200, 0)
     for (const side of [-.65, .65]) {
       const air = this.filter(this.pan(breeze, side), 'bandpass', random(230, 380), .68)
       this.noise(air).start(0, random(0, 4))
-      const patter = this.filter(this.pan(drizzle, side), 'bandpass', random(3500, 5300), .8)
-      this.noise(patter).start(0, random(0, 4))
     }
-    this.nextDrop = 0
     this.nextRipple = c.currentTime + random(.65, 1.85)
     this.nextSpray = c.currentTime + random(.65, 1.85)
     this.nextBird ??= c.currentTime + 1.5
@@ -235,13 +231,13 @@ export class GameAudio {
       this.plunge = this.pan(this.falls, 0)
       this.fallTone = this.filter(this.plunge, 'lowpass', 1800, 0)
       if (this.fallBuffer) this.current(this.fallTone, this.fallBuffer)
-      this.storm = this.gain(this.nature, 0)
     }
     const now = this.ctx.currentTime
     const wet = here && this.weather === 1
-    if (wet !== this.thundering) {
-      this.thundering = wet
-      this.storm.gain.setTargetAtTime(wet ? 1 : 0, now, .24)
+    // Let this echo die away even if the player immediately brings rain back.
+    if (!wet && this.storm) {
+      this.storm.gain.setTargetAtTime(0, now, .16)
+      this.storm = null
     }
     // Arm one peal during the flash. Clearing skies and large jumps in
     // scene time cancel it, even if rain returns before the sound arrives.
@@ -249,7 +245,10 @@ export class GameAudio {
     else if (flashAge < 1.16) this.peal = true
     if (this.peal && flashAge >= 2.8) {
       this.peal = false
-      if (!this.muted && !this.paused) this.thunder(now)
+      if (!this.muted && !this.paused) {
+        this.storm ??= this.gain(this.rain, 1)
+        this.sample('thunder', this.pan(this.storm, random(-.23, .23)), 1, random(.965, 1.035))
+      }
     }
     const near = here ? Math.round(32/(1+(distance/19)**2)) : 0
     const side = Math.round(Math.max(-.84,Math.min(.84,pan))*20)
@@ -259,17 +258,6 @@ export class GameAudio {
     this.falls.gain.setTargetAtTime(.46 * (near / 32) ** 3, now, .24)
     this.fallTone.frequency.setTargetAtTime(1200 + near * 205, now, .28)
     this.plunge.pan.setTargetAtTime(side/20, now, .22)
-  }
-
-  thunder(now) {
-    // The roll reaches us in several uneven reflections off the two walls.
-    const side = random(-.73,.51)
-    for (let i=0; i<4; i++) {
-      const out = this.pan(this.storm, i%2 ? -side : side)
-      const delay = i * random(.43,.91)
-      this.layer(out, now+delay, 'lowpass', random(154,283), 56,
-        random(.23,.41)/(1+.38*i), random(2.94,4.35), random(.16,.36))
-    }
   }
 
   // Keep the banks in stereo at the bridge and shift the whole stream
@@ -282,14 +270,17 @@ export class GameAudio {
     if (this.bank === bank && this.close === close && this.weather === weather) return
     this.bank = bank
     this.close = close
-    this.weather = weather
     const t = this.ctx.currentTime
+    if (this.weather !== weather) {
+      this.weather = weather
+      this.rain.gain.setTargetAtTime(weather === 1 ? .15 : 0, t, .27)
+      if (weather === 1) this.nextDrop = t + random(.55, 1.91)
+    }
     const snow = weather === 2
     const volume = (.035 + .235 * (close / 32) ** 2) * (snow ? .59 : 1)
     this.stream.gain.setTargetAtTime(volume, t, .19)
     this.riverTone.frequency.setTargetAtTime(1600 + 200 * close, t, .31)
     this.bankPan.pan.setTargetAtTime(bank / 26, t, .24)
-    this.rain.gain.setTargetAtTime(weather === 1 ? .022 : 0, t, .27)
   }
 
   // One bed of embers shared by all the lookouts, with a much closer,
@@ -404,13 +395,9 @@ export class GameAudio {
       this.nextSpray = now + random(1.45, 3.3)
     }
     if (this.weather === 1 && now >= this.nextDrop) {
-      // Sparse, close drops stand out against the continuous distant rain.
-      const surface = this.pan(this.rain, random(-.92, .92))
-      for (let i = 0; i < 3; i++) {
-        const when = now + random(0, .32)
-        this.layer(surface, when, 'bandpass', random(2600, 4300), 1380, random(.63, 1.08), .085)
-      }
-      this.nextDrop = now + random(.19, .45)
+      const eaves = this.pan(this.rain, random(-.62, .62))
+      this.sample('drip', eaves, random(.79, 1.04), random(.91, 1.09))
+      this.nextDrop = now + random(2.74, 5.84)
     }
     if (!this.weather && now >= this.nextBird) {
       this.birds.gain.setTargetAtTime(1, now, .48)
