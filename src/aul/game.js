@@ -16,7 +16,7 @@ const layout=`
       <span>${icon('coin')}<b data-gold></b><small data-income></small></span>
       <span>${icon('crest')}<b data-health></b></span>
     </div>
-    ${button('pause','pause')}
+    <div class="aul-view">${button('camera','expand','V')}${button('pause','pause')}</div>
   </div>
   <div class="aul-intel">
     ${button('intel','swords')}
@@ -24,6 +24,7 @@ const layout=`
   </div>
   <div class="aul-tip" role="status"></div>
   <div class="aul-ride"><kbd>W A S D</kbd><span></span><kbd>Shift</kbd><span></span></div>
+  <div class="aul-aim"><kbd>Q</kbd><span></span><kbd>Shift</kbd><span></span></div>
   <div data-aul="stick"><i></i></div>
   <div class="aul-actions">
     ${button('order','flag','R')}
@@ -61,11 +62,34 @@ export function createAul(view,leader,knife,audio,exit) {
   const hide=(node,value)=>{if(node.hidden!==value)node.hidden=value}
   const label=(btn,text)=>write(btn.querySelector('span'),text)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  let game,field,elapsed=0,paused=false,hoof=0,lastPhase,notice='',until=0
+  const touch=matchMedia('(pointer:coarse)')
+  let game,field,elapsed=0,paused=false,lastPhase,notice='',until=0
   let lastFrame,issuedOrder=false
   const ended=()=>game.phase==='morning' || game.phase==='lost'
   const playing=()=>!root.hidden && !paused && !ended()
-  const controls=createInput(root,()=>game,pause,playing)
+  const controls=createInput(root,()=>game,pause,playing,changeCamera)
+  const aim=find('.aul-aim')
+
+  function cameraLabel(wide){
+    buttons.camera.setAttribute('aria-pressed',String(wide))
+    const text=wide?t('Следить за всадником','Follow rider'):t('Обзор дорог','View both roads')
+    buttons.camera.setAttribute('aria-label',text)
+    buttons.camera.title=text
+  }
+  function changeCamera(){
+    if(playing())cameraLabel(field.toggle())
+  }
+  buttons.camera.onclick=changeCamera
+  root.addEventListener('wheel',e=>{
+    if(!playing() || e.ctrlKey || e.metaKey)return
+    e.preventDefault()
+    field.wheel(e.deltaMode?e.deltaY*22:e.deltaY)
+    cameraLabel(false)
+  },{passive:false})
+  root.addEventListener('pointerdown',e=>{
+    if(e.button!==0 || e.target!==root || !playing() || game.phase!=='night')return
+    game.designate(field.pick(e.clientX,e.clientY))
+  })
 
   function showTip(text) {
     notice=text
@@ -73,23 +97,24 @@ export function createAul(view,leader,knife,audio,exit) {
   }
   function event(type,source,target) {
     const pan=source?Math.max(-1,Math.min(1,(source.x-game.hero.x)/10)):0
-    if(type==='shot' || type==='hit' || type==='ruin' || type==='built')
+    if(type==='shot' || type==='hit' || type==='charge' || type==='ruin' || type==='built')
       field.strike(type,source,target??source,game.time)
     if(type==='ruin' && source!==game.home) showTip(lane(source.lane)+' · '+t('Потеряно · ','Lost · ')+names()[source.kind])
     if(type==='built') {
       if(source.upgraded && source.kind==='gate')showTip(t('Ворота укреплены · 150 прочности','Gate reinforced · 150 durability'))
       else showTip(t('Готово · ','Built · ')+(source.upgraded?upgrade(source):names()[source.kind]))
     }
-    const sound={shot:'rifle',hit:'shield',ruin:'leak',built:'buy',dawn:'clear',lost:'lose',wound:'land'}
+    const sound={shot:'rifle',ruin:'leak',built:'buy',dawn:'clear',lost:'lose',wound:'land'}
     if(sound[type])audio.play(sound[type],pan)
   }
   function start() {
     game=new AulBattle(event)
-    elapsed=hoof=until=0
+    elapsed=until=0
     issuedOrder=false
     lastPhase=null
-    field??=createField(view,leader,knife,game.sites)
-    field.reset(game.hero)
+    field??=createField(view,leader,knife,game.sites,audio)
+    field.reset()
+    cameraLabel(false)
     pause(false)
   }
   function open() {
@@ -101,6 +126,10 @@ export function createAul(view,leader,knife,audio,exit) {
     const riding=root.querySelectorAll('.aul-ride span')
     write(riding[0],t('Ехать','Ride'))
     write(riding[1],t('Галоп','Gallop'))
+    const combat=aim.querySelectorAll('span')
+    write(combat[0],t('Смена цели','Switch target'))
+    write(combat[1],t('Удар с разгона','Charge'))
+    cameraLabel(buttons.camera.getAttribute('aria-pressed')==='true')
     label(night,t('Начать ночь','Start night'))
     forecast.title=t('Утром, если все здания уцелеют','Dawn income if all buildings survive')
     write(night.querySelector('kbd'),t('Пробел','Space'))
@@ -180,6 +209,7 @@ export function createAul(view,leader,knife,audio,exit) {
       lastPhase=game.phase
       scouts.hidden=true
       controls.cancelHold()
+      aim.hidden=!battle
       buy.querySelector('svg').outerHTML=icon(battle?'locate':'tools')
       if(game.phase==='dusk')audio.play('wave')
       if(ended())pause(false)
@@ -230,6 +260,10 @@ export function createAul(view,leader,knife,audio,exit) {
       else hint=t('Удерживай «Начать ночь», когда будешь готов','Hold Start night when ready')
     }
     if(game.phase==='dusk')hint=t('Первый удар у Брода. Затем на Перевале','Ford first, then the Pass')
+    if(battle && phaseTime<4 && !game.mark)hint=t('Нажми на врага, чтобы выбрать цель','Tap an enemy to mark your target')
+    if(battle && touch.matches && phaseTime>=4 && phaseTime<8 && !hero.run)
+      hint=t('Для удара с разгона веди стик до края в сторону врага','Push the stick to the edge towards an enemy to charge')
+    if(battle && game.mark && game.mark!==game.target)hint=t('Подъедь ближе к отмеченной цели','Ride closer to your marked target')
     if(battle && Math.abs(hero.x)<2 && Math.abs(hero.z)>3.9){
       const other=hero.z>0?'pass':'ford'
       const breakthrough=game.enemies.some(e=>e.lane===other && e.x<5)
@@ -259,12 +293,8 @@ export function createAul(view,leader,knife,audio,exit) {
         controls.tick()
         elapsed-=step
       }
-      const {hero,time}=game
-      if(hero.speed && time>=hoof){
-        audio.play('hoof-earth')
-        hoof=time+(hero.speed>4?.18:.26)
-      }
-      audio.setLandscape(0,Math.abs(7-hero.z),.14)
+      const {hero}=game
+      audio.setLandscape(0,Math.min(Math.abs(7-hero.z),Math.hypot(hero.x+7,hero.z-4)),.14)
     }
     const site=game.phase==='day' && game.gold?nearestSite(game):null
     update(site)

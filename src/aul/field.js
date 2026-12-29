@@ -4,20 +4,22 @@ import { createLandscape } from './landscape.js'
 import { createBuildings, roof } from './buildings.js'
 import { createPeople } from './people.js'
 import { createEffects } from './effects.js'
+import { trackingCamera } from './camera.js'
+import { hillside, hoofprints } from './atmosphere.js'
+import { createVillage } from './village.js'
 
 const {clamp,smoothstep}=T.MathUtils
-const daySun=new T.Color(0xffe6af), moon=new T.Color(0x90b9ff)
+const daySun=new T.Color(0xffe4ac), moon=new T.Color(0x9fc8ff)
 const sky=new T.Color(0xe4f2ff), night=new T.Color(0x718fe4)
 const stone=new T.Color(0xffccb3), shade=new T.Color(0x986bb4)
 const sunset=new T.Color(0xff8a45)
 const point=(p,h=0)=>new T.Vector3(p.x,height(p.x,p.z)+h,p.z)
 
-export function createField(view,leader,knife,sites){
+export function createField(view,leader,knife,sites,audio){
   const {ctx,renderer}=view
   const scene=new T.Scene()
-  scene.background=new T.Color(0xa6cbd0)
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,95)
-  const focus=new T.Vector3()
+  const tracking=trackingCamera(camera)
   const sun=new T.DirectionalLight()
   sun.position.set(-15,16,6)
   sun.castShadow=true
@@ -28,10 +30,18 @@ export function createField(view,leader,knife,sites){
   const ambient=new T.HemisphereLight()
   const landscape=createLandscape()
   scene.add(sun,ambient,landscape)
+  const weather=hillside(scene,landscape)
+  const village=createVillage(scene,sites)
+  const prints=hoofprints(scene)
   const buildings=createBuildings(scene,sites)
   const people=createPeople(scene,leader,knife)
   const effects=createEffects(scene,sun,people)
+  const picks=[]
   let shadowTime=-1
+  function footprint(x,z,age){
+    prints.contact(x,z,age)
+    audio.play((x>7 && Math.abs(z)<1.9 || onTrail({x,z}))?'hoof-stone':'hoof-earth')
+  }
 
   function draw(game,site,dt,reduced){
     const {w,h}=view
@@ -39,28 +49,21 @@ export function createField(view,leader,knife,sites){
     const light=phase==='dusk'?1-smoothstep(phaseTime,0,2):phase==='dawn'?smoothstep(phaseTime,0,3):
       Number(phase==='day'||phase==='morning')
     const horizon=4*light*(1-light)
+    sun.position.set(-15,16-8*horizon,6-4*horizon)
     sun.color.lerpColors(moon,daySun,light).lerp(sunset,horizon)
     sun.intensity=1.58+1.12*light
     ambient.color.lerpColors(night,sky,light)
     ambient.groundColor.lerpColors(shade,stone,light)
     ambient.intensity=1.32+.22*light
+    weather(game,light,sun.position,reduced,view.lowDetail)
+    village(game,light,reduced,view.lowDetail)
     landscape.userData.update?.(reduced?0:time)
-    const span=Math.max(10,Math.min(21*w/h,Math.max(19,15.2*w/h)))
-    camera.right=span/2
-    camera.left=-camera.right
-    camera.top=camera.right*h/w
-    camera.bottom=-camera.top
-    camera.updateProjectionMatrix()
-    const limit=Math.max(3,15.4-span/2)
-    const goal=point(hero,.72)
-    goal.x=clamp(goal.x,-limit,limit)
-    goal.z=clamp(goal.z,-4,4)
-    focus.lerp(goal,reduced || time<=dt?1:1-Math.exp(-dt*7))
-    camera.position.copy(focus).add(new T.Vector3(0,27,30))
-    camera.lookAt(focus)
+    const span=tracking.frame(game,w/h,dt,reduced)
     buildings(game,light,site)
-    const muzzle=people(game)
-    effects.update(time,muzzle,light,w/span,reduced,view.lowDetail || view.renderLevel===2)
+    const muzzle=people(game,dt>0?footprint:null)
+    prints.update(dt,light,reduced || view.lowDetail)
+    const impact=(sound,x)=>audio.play(sound,clamp((x-hero.x)/10,-1,1))
+    effects.update(time,muzzle,light,w/span,reduced,view.lowDetail || view.renderLevel===2,dt>0?impact:null)
     if(dt>0)view.pace(dt)
     sun.castShadow=!view.lowDetail
     // Shadows move much less than the camera. Avoid redrawing the entire
@@ -100,9 +103,21 @@ export function createField(view,leader,knife,sites){
     // The legible part of the rider ring sits in front of the white horse.
     ctx.beginPath()
     ctx.ellipse(...at(hero),.78*w/span,.58*w/span,0,.15,Math.PI-.15)
-    ctx.strokeStyle='#ffefa3'
+    const galloping=phase==='night' && hero.run>=1.6 && time-hero.lastCharge>=1.2
+    ctx.strokeStyle=galloping?'#ffb83c':'#ffefa3'
     ctx.lineWidth=3
     ctx.stroke()
+    if(galloping){
+      ctx.save()
+      ctx.translate(...at(hero))
+      ctx.rotate(Math.atan2(.78*Math.cos(hero.yaw),Math.sin(hero.yaw)))
+      ctx.beginPath()
+      ctx.moveTo(.76*w/span,-.19*w/span)
+      ctx.lineTo(1.02*w/span,0)
+      ctx.lineTo(.76*w/span,.19*w/span)
+      ctx.stroke()
+      ctx.restore()
+    }
     const guards=game.guards.filter(g=>g.hp)
     const command=game.canCommand()
     if (guards.length && (phase==='day'||phase==='night')){
@@ -155,8 +170,24 @@ export function createField(view,leader,knife,sites){
       ctx.font='800 14px "Manrope Variable"'
       ctx.fillText(s.price,x+2,y+5)
     }
-    const target=game.target
-    if(target)ring(target,.42,'#ffb683')
+    const {target,mark}=game
+    if(target)ring(target,target.heavy?.54:.42,'#ffb683')
+    picks.length=0
+    for(const enemy of game.enemies){
+      const [x,y]=at(enemy,enemy.heavy?.81:.61)
+      const radius=Math.max(19,w/span*(enemy.heavy?.74:.56))
+      picks.push({actor:enemy.actor,x,y,radius})
+      if(enemy!==mark)continue
+      ctx.strokeStyle=target===mark?'#ffe396':'#eee7c3'
+      ctx.lineWidth=2.5
+      ctx.beginPath()
+      for(const i of [-1,1])for(const j of [-1,1]){
+        ctx.moveTo(x+i*radius*.45,y+j*radius)
+        ctx.lineTo(x+i*radius,y+j*radius)
+        ctx.lineTo(x+i*radius,y+j*radius*.45)
+      }
+      ctx.stroke()
+    }
     // Keep an off-screen column locatable without taking the camera
     // away from the player or hiding an on-screen enemy behind a label.
     for(const lane of ['ford','pass']){
@@ -192,7 +223,20 @@ export function createField(view,leader,knife,sites){
     ctx.restore()
   }
   return {
-    reset(hero){focus.copy(point(hero,.72));effects.reset();shadowTime=-1},
+    reset(){tracking.reset();prints.clear();effects.reset();picks.length=0;shadowTime=-1},
+    toggle:tracking.toggle,
+    wheel:tracking.wheel,
+    pick(x,y){
+      let found=null,closest=Infinity
+      for(const enemy of picks){
+        const distance=Math.hypot(x-enemy.x,y-enemy.y)
+        if(distance<=enemy.radius && distance<closest){
+          closest=distance
+          found=enemy.actor
+        }
+      }
+      return found
+    },
     strike:effects.strike,
     draw
   }

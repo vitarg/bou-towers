@@ -25,13 +25,18 @@ body.defending #world {filter:none}
 #aul button:hover:not(:disabled) {filter:brightness(1.2)}
 #aul button:disabled {opacity:.78}
 #aul .i {width:1.35em;height:1.35em;color:var(--gold)}
-.aul-top,.aul-status,.aul-status span,.aul-actions,.aul-ride {display:flex;align-items:center;gap:.55em}
+.aul-top,.aul-status,.aul-status span,.aul-actions,.aul-ride,.aul-aim,.aul-view {display:flex;align-items:center;gap:.55em}
 .aul-top {position:absolute;inset:var(--top) var(--right) auto var(--left);justify-content:space-between}
 .aul-status {font-size:1.1em;gap:.78em}
 .aul-status small {color:#aceeac;font-size:.81em;font-variant-numeric:tabular-nums;margin-left:-.32em}
 .aul-status .under-attack {color:#ff9979}
 .aul-status strong {font:700 1em var(--serif);color:var(--gold);padding-right:.8em;border-right:1px solid #e8c68a59}
 #aul [data-aul="pause"] {width:46px;padding:0;gap:0}
+#aul [data-aul="camera"] {min-width:44px;padding:0 .73em}
+#aul [data-aul="camera"][aria-pressed=true] {border-color:#ffe2a2;background:#286152}
+#aul [data-aul="camera"] span {display:none}
+.aul-top {pointer-events:none}
+.aul-view {pointer-events:auto}
 .aul-intel {position:absolute;left:50%;top:var(--top);transform:translateX(-50%);text-align:center}
 #aul [data-aul="intel"] {background:linear-gradient(165deg,#85432aee,#521d1bec);margin:auto}
 #aul [data-scouts] {margin-top:5px;line-height:1.85;text-align:left;padding:.6em 1em}
@@ -54,11 +59,13 @@ body.defending #world {filter:none}
   font-weight:700;display:grid;align-items:center;min-height:36px;border-radius:20px;
   max-width:94%;white-space:normal;text-align:center;padding:.4em 1em;
 }
-.aul-ride {position:absolute;bottom:var(--bottom);left:var(--left);font-size:.91em;pointer-events:none}
-#aul .aul-ride,#aul .aul-tip {border:0;background:#0a1c21ba;box-shadow:none}
+.aul-ride,.aul-aim {position:absolute;bottom:var(--bottom);left:var(--left);font-size:.91em;pointer-events:none}
+.aul-aim {border-radius:8px;min-height:44px;padding:0 .9em}
+#aul .aul-ride,#aul .aul-tip,#aul .aul-aim {border:0;background:#0a1c21ba;box-shadow:none}
 #aul .aul-tip {pointer-events:none}
 #aul kbd {font-size:.86em;line-height:1.35;background:#0002}
-.aul-ride kbd:nth-of-type(2) {margin-left:.5em}
+.aul-ride kbd:nth-of-type(2),.aul-aim kbd:nth-of-type(2) {margin-left:.5em}
+#aul:has(.aul-aim:not([hidden])) .aul-tip {bottom:calc(var(--bottom) + 60px);left:50%;transform:translateX(-50%)}
 #aul [data-aul="stick"] {
   display:none;position:absolute;left:var(--left);bottom:var(--bottom);width:clamp(96px,25vmin,138px);aspect-ratio:1;
   background:#10212482;border:2px solid #ffefbdad;border-radius:50%;touch-action:none;
@@ -81,14 +88,14 @@ body.defending #world {filter:none}
   .aul-tip {max-width:25vw}
   .aul-actions:has(button[data-aul="buy"]:not([hidden])) {font-size:.92em}
   #aul:has([data-aul="buy"]:not([hidden])) .aul-ride {display:none}
-  #aul:has([data-aul="buy"]:not([hidden])) .aul-tip {left:var(--left);transform:none;max-width:41vw}
+  #aul:has([data-aul="buy"]:not([hidden])):has(.aul-aim[hidden]) .aul-tip {left:var(--left);transform:none;max-width:41vw}
 }
 @media(min-width:941px) and (max-width:1140px) and (pointer:fine) and (min-height:521px) {
   .aul-ride {display:none}
   .aul-tip {left:var(--left);transform:none;max-width:47vw}
 }
 @media (pointer:coarse),(max-width:940px),(max-height:520px) {
-  .aul-ride,#aul kbd {display:none}
+  .aul-ride,.aul-aim,#aul kbd {display:none}
   #aul [data-aul="stick"] {display:block}
   #aul .aul-actions button {min-height:46px;padding:0 .8em}
   .aul-tip {bottom:calc(var(--bottom) + 58px);max-width:60vw;left:50%}
@@ -100,6 +107,15 @@ body.defending #world {filter:none}
   #aul [data-aul="intel"] {margin:0;min-height:44px}
   .aul-actions {flex-direction:column;align-items:stretch}
   .aul-tip {bottom:calc(var(--bottom) + 162px);width:max-content;max-width:94vw}
+}
+@media(max-width:365px) {
+  .aul-status {padding:0 .5em;gap:.4em;font-size:1em}
+  .aul-status span {gap:.35em}
+  .aul-status strong {padding-right:.4em}
+  .aul-view {gap:4px}
+}
+@media(max-width:830px) and (min-height:481px) {
+  #aul:has(.aul-aim:not([hidden])) .aul-tip {bottom:calc(var(--bottom) + 130px)}
 }
 @media(max-height:480px) {
   .aul-veil section {padding:.6em 1.5em;width:min(460px,90vw);font-size:12px}
@@ -114,4 +130,12 @@ body.defending #world {filter:none}
 @media(max-width:650px) and (max-height:480px) {
   #aul .aul-actions button {font-size:12px}
   #aul .aul-actions .i {display:none}
+}
+/* Keep the prices along the river clear in the short landscape view. */
+@media(min-width:560px) and (max-height:480px) {
+  #aul:has([data-aul="buy"][hidden]) .aul-tip {
+    left:calc(var(--left) + max(96px,25vmin) + 10px);
+    right:calc(var(--right) + 255px);bottom:var(--bottom);
+    transform:none;width:fit-content;max-width:none;min-height:44px;margin-inline:auto;
+  }
 }

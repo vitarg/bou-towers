@@ -48,6 +48,64 @@ function patrol(game,crossings,aim=true) {
   assert.equal(game.phase,'dawn')
 }
 
+test('Отметка меняет приоритет огня, сохраняется вдали и снимается после выстрела насмерть', () => {
+  const game=new AulBattle()
+  const first=night(game)
+  run(game,.75)
+  const second=game.enemies[1]
+  Object.assign(game.hero,{x:-7,z:5})
+  assert.equal(game.target,first)
+  game.cycleTarget()
+  assert.equal(game.target,second)
+  game.designate(second)
+  assert.equal(game.target,first)
+  game.designate(second)
+  game.hero.x=-5.7
+  assert.equal(game.mark,second)
+  assert.equal(game.target,first)
+  game.hero.x=-7
+  assert.ok(game.shoot())
+  assert.equal(second.hp,0)
+  assert.equal(game.mark,null)
+  assert.equal(game.target,first)
+})
+
+test('Разгон на дороге даёт один удар, тяжёлого бойца он задерживает меньше', () => {
+  for (const heavy of [false,true]) {
+    const game=new AulBattle()
+    const enemy=night(game)
+    Object.assign(enemy,{x:-6,z:5,heavy,hp:heavy?95:32})
+    Object.assign(game.hero,{x:-2,z:5,lastAttack:game.time})
+    for(let i=0;i<34;i++)game.tick(-1,0,true)
+    const h=game.hero
+    assert.equal(enemy.hp,heavy?83:8)
+    assert.equal(h.hp,h.maxHp)
+    assert.ok(Math.abs(enemy.staggerUntil-h.lastCharge-(heavy?.28:.68))<1e-6)
+    const x=enemy.x
+    run(game,.1)
+    assert.equal(enemy.x,x)
+    assert.equal(h.run,0)
+  }
+})
+
+test('Шаг, узкая тропа и закрытые ворота исключают удар с разгона', () => {
+  const game=new AulBattle()
+  purchase(game,'gate')
+  const enemy=night(game)
+  const h=game.hero
+  Object.assign(enemy,{x:-1.45,z:5})
+  Object.assign(h,{x:2,z:5,lastAttack:game.time})
+  for(let i=0;i<36;i++)game.tick(-1,0,true)
+  assert.ok(h.run>1.6 && h.x>-1 && h.x-enemy.x<1.16)
+  assert.equal(enemy.hp,32)
+  game.tick(-1,0)
+  assert.equal(h.run,0)
+  for(let i=0;i<30;i++)game.tick(0,-1,true)
+  assert.ok(onTrail(h))
+  assert.equal(h.run,0)
+  assert.equal(h.lastCharge,-Infinity)
+})
+
 test('Начало защиты, проверка места и цены при оплате, запрет ночной стройки', () => {
   const game = new AulBattle()
   run(game,30)

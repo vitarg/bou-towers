@@ -55,7 +55,7 @@ test('Оба ствола дают вспышку у среза, а дым ух�
 test('Сабля касается через десятую долю секунды, из ворот летят щепки, со стены — крошка и искры',()=>{
   const {fx,draw,chips,hits}=field()
   fx.strike('hit',enemy,rider,0)
-  assert.deepEqual(hits,[[rider,.1]])
+  assert.deepEqual(hits,[[rider,.1,true]])
   assert.deepEqual(draw(.099),[])
   assert.ok(draw(.1).some(p=>p.kind===streak))
   fx.reset()
@@ -74,6 +74,22 @@ test('Сабля касается через десятую долю секун�
   assert.ok(stone.some(p=>p.kind===smoke) && stone.some(p=>p.kind===streak))
   assert.ok(chips.count>0)
   assert.equal(hits.length,1)
+})
+
+test('Звук удара совпадает с замахом тяжёлого бойца и не повторяется на следующем кадре',()=>{
+  const {fx,muzzle,hits}=field(), sounds=[]
+  const frame=time=>fx.update(time,muzzle,0,52,false,false,sound=>sounds.push(sound))
+  fx.strike('hit',{...enemy,heavy:true},rider,0)
+  assert.deepEqual(hits,[[rider,.22,true]])
+  frame(.19)
+  assert.deepEqual(sounds,[])
+  frame(.22)
+  frame(.23)
+  assert.deepEqual(sounds,['shield'])
+  fx.strike('charge',rider,enemy,.3)
+  frame(.3)
+  assert.deepEqual(hits.at(-1),[enemy,.3,false])
+  assert.deepEqual(sounds,['shield','land'])
 })
 
 test('Прицельный выстрел заметнее, уменьшение движения оставляет только слабую вспышку и след',()=>{

@@ -21,6 +21,8 @@ function river(x,z) {
   return abs(hypot(x+3.7,z-5)-3.3)-1.17
 }
 
+export const inShallows=(x,z)=>z>3.7 && river(x,z)<0
+
 function road(x,z) {
   const bend=(.32*sin(x*.93+Math.sign(z))+.16*cos(x*1.72))*ramp(.5,4,abs(x+1))
   const u=clamp(((x-5)*3+(5-abs(z))*5)/34)
@@ -39,8 +41,9 @@ function yard(x,z) {
 function groundY(x,z) {
   const y=height(x,clamp(z,-7,7))
   const bank=river(x,z)
-  const rise=max(0,-z-7.5,x-12.5,z-9.3)
+  const rise=max(0,-z-7.5,x-12.5)
   const hill=(.42+.18*sin(x*.93+z*.44)+.19*cos(z*1.3-x*.4))*min(rise,7)
+    +(.27+.06*sin(x*.64+z*.23)+.04*cos(z*.76-x*.5))*min(max(0,z-9.3),7)
   const water=height(-7,z)-.1*ramp(7,7.25,z)
   return blend(y+hill,water,ramp(.15,-.04,bank))
 }
@@ -65,6 +68,7 @@ export function createLandscape() {
     const bank=river(x,z), path=road(x,z), track=trail(x,z)
     const stripes=.5+.24*sin(x*.84-z*1.23)+.2*cos(x*1.52+z*.77)+.12*sin(2*x+3*z)
     const field=moss.clone().lerp(grass,clamp(stripes+.14-.31*ramp(4,8,z)))
+    field.lerp(moss,ramp(10,14,z)).multiplyScalar(1-.48*ramp(11,17,z))
     const crags=max(-z-8,3.6-abs(z)-max(0,x-4)*1.7)
     field.lerp(stone,ramp(0,1.5,crags)*ramp(.68,1.23,track))
     const doors=hypot(min(abs(x-3),abs(x-6),z>0?abs(x-1):99),max(0,5-abs(z),abs(z)-6.3))
@@ -352,6 +356,12 @@ export function createLandscape() {
     const h=rand(.069,.2),flower=i%9===0
     stamp(flower?'woods-daisy':'woods-blades',x,groundY(x,z),z,h*1.3,h,h,
       tint(0xfffada,rand(.72,1.38)),rand(0,PI*2),meadow)
+  }
+  // Stagger the near tree line beyond the bank. Leave a low gap at the
+  // mill so the wheel and both roads stay clear even at grazing angles.
+  for(let i=0;i<60;i++){
+    const x=-19+i*.64+rand(-.22,.22), z=rand(13.6,16.9)
+    tree(x,z,rand(1.47,abs(x-1)<2?2.45:3.71),false)
   }
   let last=[]
   for(let z=-30;z<=26;z+=abs(z)>10?.85:.2) {

@@ -1,12 +1,12 @@
-import { nearestSite } from './map.js'
+import { nearestSite, stopRide } from './map.js'
 
-const actions = {KeyE:'buy', Space:'night', KeyR:'order'}
+const actions = {KeyE:'buy', Space:'night', KeyR:'order', KeyQ:'target', KeyV:'camera'}
 const controls = new Set([
   ...Object.keys(actions), 'KeyP', 'Escape', 'ShiftLeft', 'ShiftRight',
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
 ])
 
-export function createInput(root, getBattle, pause, enabled) {
+export function createInput(root, getBattle, pause, enabled, camera) {
   const view = root.ownerDocument.defaultView
   const keys = new Set()
   const stick = root.querySelector('[data-aul="stick"]')
@@ -16,13 +16,17 @@ export function createInput(root, getBattle, pause, enabled) {
 
   function reset() {
     keys.clear()
+    const hero=getBattle()?.hero
+    if(hero)stopRide(hero)
     steering = hold = null
     knob.style.transform = ''
   }
 
   function press(action, source) {
     const battle = getBattle()
+    if (action === 'camera') return camera()
     if (battle.hero.wounded) return
+    if (action === 'target') return battle.cycleTarget()
     if (action === 'order') return battle.command()
     if (action === 'buy' && battle.phase === 'night') return battle.shoot()
     if (battle.phase !== 'day' || hold) return

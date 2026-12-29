@@ -71,7 +71,8 @@ export class AulBattle {
     this.homeHp = this.home.hp
     this.lastLane = null
     this.losses = []
-    this.hero = {...fighter(heroStart,75,-Math.PI/2), cooldown:0, wounded:0}
+    this.hero = {...fighter(heroStart,75,-Math.PI/2), cooldown:0, wounded:0, run:0, lastCharge:-Infinity}
+    this.mark = null
     this.guards = formation.map((_,i) => fighter(position(troopStart,i),50,-Math.PI/2))
     this.following = false
     this.flag = {...troopStart}
@@ -81,7 +82,19 @@ export class AulBattle {
   }
 
   get target() {
-    return this.hero.hp ? nearest(this.hero,this.enemies,4.5) : null
+    if (!this.hero.hp) return null
+    if (this.mark?.hp && dist(this.hero,this.mark)<=4.5) return this.mark
+    return nearest(this.hero,this.enemies,4.5)
+  }
+
+  designate(enemy) {
+    if (this.phase!=='night' || !this.hero.hp) return
+    this.mark=enemy?.hp && this.enemies.includes(enemy) && enemy!==this.mark ? enemy : null
+  }
+
+  cycleTarget() {
+    const nearby=this.enemies.filter(e=>dist(this.hero,e)<=4.5)
+    if(nearby.length) this.designate(nearby[(nearby.indexOf(this.target)+1)%nearby.length])
   }
 
   buy(site) {
@@ -140,6 +153,7 @@ export class AulBattle {
     }
 
     const hero = this.hero
+    const heading=hero.yaw
     hero.cooldown = decay(hero.cooldown)
     if (hero.wounded) {
       const arrived = travel(hero,heroStart,5*step,true)
@@ -162,6 +176,7 @@ export class AulBattle {
       } else march(guard,target ?? position(destination,i,hero),2,this.guards)
     })
     if (this.phase !== 'night') return
+    this.charge(hits,gallop,heading)
     this.attack(hits,hero,this.target,14,1,'shot')
     for (const site of this.sites) {
       if (site.kind === 'tower' && site.hp) {
@@ -170,6 +185,10 @@ export class AulBattle {
     }
     const allies = [hero,...this.guards]
     for (const enemy of this.enemies) {
+      if (this.time<enemy.staggerUntil) {
+        enemy.speed=0
+        continue
+      }
       const building = this.sites.find(s => s.lane === enemy.lane && s.hp) ?? this.home
       const target = nearest(enemy,allies.filter(a => !behindGate(enemy,a,this.sites)),1)
       if (target || dist(enemy,building) <= 1+building.r) {
@@ -180,6 +199,28 @@ export class AulBattle {
       }
     }
     this.resolve(hits)
+  }
+
+  // Only a sustained forward gallop can break a line. Turning on the
+  // spot, steering through the shortcut or backing up loses the run-up.
+  charge(hits,gallop,heading) {
+    const h=this.hero
+    if (!gallop || !h.hp || h.speed<4.2 || onTrail(h) || Math.cos(h.yaw-heading)<.94) {
+      h.run=0
+      return
+    }
+    h.run+=Math.min(h.speed,5)*step
+    if (h.run<1.6 || this.time-h.lastCharge<1.2) return
+    const dx=Math.sin(h.yaw), dz=Math.cos(h.yaw)
+    const target=nearest(h,this.enemies.filter(e=>{
+      const x=e.x-h.x, z=e.z-h.z
+      return x*dx+z*dz>0 && Math.abs(x*dz-z*dx)<.62 && !behindGate(h,e,this.sites)
+    }),1.16)
+    if(!target) return
+    h.lastCharge=this.time
+    h.run=0
+    target.staggerUntil=this.time+(target.heavy?.28:.68)
+    hits.push({type:'charge',source:h,target,damage:Math.round((target.heavy?12:24)*Math.min(1,h.speed/5))})
   }
 
   advance(enemy,building) {
@@ -211,6 +252,7 @@ export class AulBattle {
         this.emit('wound',target)
       } else if (target.built) this.emit('ruin',target)
     }
+    if (!this.mark?.hp || !this.hero.hp) this.mark=null
     if (!this.guards.some(g => g.hp)) this.following = false
     this.enemies = this.enemies.filter(e => e.hp)
     if (!this.home.hp) {

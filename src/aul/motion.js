@@ -14,6 +14,8 @@ export function createMotion() {
     }
     track.x=actor.x
     track.z=actor.z
+    track.lean=actor.lean??0
+    track.speed=actor.speed
     // The horse changes its heading over several steps, even on a U-turn.
     const turn=actor.yaw-track.yaw
     track.yaw+=Math.max(-.36,Math.min(.36,Math.atan2(Math.sin(turn),Math.cos(turn))))
@@ -29,8 +31,14 @@ export function createMotion() {
       if(!tracks.has(actor))remember(actor)
       const last=tracks.get(actor)
       const {pose,x,z,yaw}=last
-      pose.x=x+(actor.x-x)*fraction
-      pose.z=z+(actor.z-z)*fraction
+      // Input can stop the horse between ticks when a menu opens.
+      const progress=actor===game.hero && !actor.speed ? 1 : fraction
+      pose.x=x+(actor.x-x)*progress
+      pose.z=z+(actor.z-z)*progress
+      if(actor===game.hero) {
+        pose.lean=last.lean+((actor.lean??0)-last.lean)*progress
+        pose.speed=last.speed+(actor.speed-last.speed)*progress
+      }
       const turn=actor.yaw-yaw
       pose.yaw=yaw+Math.max(-.36,Math.min(.36,Math.atan2(Math.sin(turn),Math.cos(turn))))*fraction
       return pose
@@ -40,7 +48,8 @@ export function createMotion() {
       phase:game.phase, phaseTime:Math.max(0,game.phaseTime+elapsed-step),
       time:Math.max(0,game.time+elapsed-step),
       hero:at(game.hero), guards:game.guards.map(at), enemies:game.enemies.map(at),
-      target:target && at(target), following:game.following, flag:game.flag,
+      target:target && at(target), mark:game.mark && at(game.mark),
+      following:game.following, flag:game.flag,
       sites:game.sites, gold:game.gold, income:game.income,
       canCommand:()=>game.canCommand(),
     }

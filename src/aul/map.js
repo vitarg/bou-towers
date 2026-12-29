@@ -78,10 +78,10 @@ function move(p,x,z) {
   p.z=z
 }
 
-export function ride(p,dx,dz,distance) {
-  if(onTrail(p)) distance*=.56
-  let x=clamp(p.x+dx*distance,-11,9.55)
-  let z=clamp(p.z+dz*distance,-streetEdge(x),streetEdge(x))
+function moveHorse(p,dx,dz) {
+  if(onTrail(p)) {dx*=.56;dz*=.56}
+  let x=clamp(p.x+dx,-11,9.55)
+  let z=clamp(p.z+dz,-streetEdge(x),streetEdge(x))
   if (Math.abs(z)<3.9) {
     const edge=7-Math.abs(z)*.52
     // At either gate, guide the horse towards the narrow mouth of the
@@ -92,12 +92,34 @@ export function ride(p,dx,dz,distance) {
       if (onTrail(p)) x+=trailX(z)-trailX(p.z)
       x=clamp(x,trailX(z)-.78,trailX(z)+.78)
     } else if (p.x<4.95) {
-      if(!dx && Math.abs(x)<1.55 && dz*p.z<0) x-=Math.sign(x)*distance
+      if(Math.abs(dx)<.35*Math.abs(dz) && Math.abs(p.x)<1.55 && dz*p.z<0)
+        x=p.x-Math.sign(p.x)*Math.abs(dz)
       z=Math.sign(p.z)*3.9
     }
     else x=Math.max(x,edge)
   }
   move(p,x,z)
+}
+
+export function stopRide(hero) {
+  hero.driveX=hero.driveZ=hero.speed=hero.lean=hero.run=0
+}
+
+export function ride(hero,dx,dz,distance) {
+  // Steer in screen space, before the trail adds its bend and slows the horse.
+  // At 60 Hz reach a gallop in seven steps and brake in five.
+  const {driveX=0,driveZ=0,yaw=0,speed=0,lean=0}=hero
+  const x=dx*distance, z=dz*distance
+  const change=Math.hypot(x-driveX,z-driveZ)
+  const limit=x||z ? .0125 : .02
+  hero.driveX=change>limit ? driveX+(x-driveX)*limit/change : x
+  hero.driveZ=change>limit ? driveZ+(z-driveZ)*limit/change : z
+  moveHorse(hero,hero.driveX,hero.driveZ)
+  if(!hero.speed) return stopRide(hero)
+
+  // Bank into the actual turn, even when a wall diverts the horse.
+  const bank=clamp(-Math.sin(hero.yaw-yaw)*.85,-.16,.16)*Math.min(1,speed/3.5)
+  hero.lean=lean+(bank-lean)*.35
 }
 
 export function troopGoal(hero) {
@@ -108,8 +130,9 @@ export function troopGoal(hero) {
 // The two bends and the courtyard are the only turns available to infantry.
 // Go straight to a flag on the same road, including when it moves each tick.
 export function travel(actor,goal,distance,mounted=false) {
+  if (mounted) stopRide(actor)
   if (mounted && onTrail(actor)) {
-    ride(actor,0,Math.sign(actor.z)||1,distance)
+    moveHorse(actor,0,(Math.sign(actor.z)||1)*distance)
     return false
   }
   const side=Math.sign(actor.z)

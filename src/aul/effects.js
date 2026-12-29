@@ -2,6 +2,7 @@ import { MathUtils, Vector2, Vector3 } from 'three'
 import { Fragments } from '../argun/fragments.js'
 import { particles, smoke, flash, streak, soil } from '../argun/powder.js'
 import { height } from './map.js'
+import { meleeDelay } from './people.js'
 
 const {min,max,sin,cos,sqrt}=Math
 const terrain={land:{heroY:height}}
@@ -20,7 +21,7 @@ export function createEffects(scene,sun,people) {
 
   function strike(type,source,target,time) {
     const site=type==='built' || type==='ruin'
-    const contact=type==='hit' ? time+.1 : time
+    const contact=type==='hit' ? time+meleeDelay(source) : time
     const hit=new Vector3(target.x,height(target.x,target.z)+(site?.26:target.heavy?.94:.8),target.z)
     // At blade's reach the contact is on the near wall, not inside the house.
     const axis=new Vector3(target.x-source.x,0,target.z-source.z).normalize()
@@ -28,10 +29,11 @@ export function createEffects(scene,sun,people) {
     const barrel=type==='shot' && source.kind==='tower'
       ? scene.getObjectByName(source.id).getObjectByName('aul-muzzle').userData : null
     if(barrel)barrel.aim=hit.clone()
-    if(!target.kind)people.hit(target,contact)
+    if(!target.kind)people.hit(target,contact,type==='hit')
+    const sound=type==='charge'?'land':type==='hit'?(target.kind?'land':'shield'):null
     const surface=target.kind==='gate'?'wood':target.kind?'stone':null
     const debris=surface && type!=='built' && {...hit,t:contact,surface,range:site?1.32:.39}
-    events.push({type,contact,hit,axis,barrel,surface,debris,site,aimed:source.cooldown===10,
+    events.push({type,contact,hit,axis,barrel,surface,debris,site,sound,aimed:source.cooldown===10,
       shield:target.heavy,seed:contact+hit.x*.71+hit.z*.43})
   }
 
@@ -79,6 +81,14 @@ export function createEffects(scene,sun,people) {
   function impact(event,age,width,cheap) {
     const {hit,axis,seed,type,site,surface,shield,debris}=event
     const {x,y,z}=hit, shot=type==='shot', ruin=type==='ruin'
+    if(type==='charge' && age<.35) {
+      const t=age/.35
+      for(const side of [-1,1]){
+        const dx=t*(.72*axis.x+side*.4*axis.z),dz=t*(.72*axis.z-side*.4*axis.x)
+        const floor=height(x+dx,z+dz)
+        put(soil,x+dx,floor+.14+.27*t,z+dz,.26+.36*t,t,.78*(1-t),.62,seed+side,floor,.8)
+      }
+    }
     if(debris)chips.scatter(terrain,debris,age,cheap || !ruin)
     if(surface || shot){
       const n=site?12:4
@@ -121,7 +131,7 @@ export function createEffects(scene,sun,people) {
     cloud.visible=chips.visible=false
   }
   reset()
-  function update(time,muzzle,light,scale,reduced,cheap) {
+  function update(time,muzzle,light,scale,reduced,cheap,play) {
     chips.count=g.instanceCount=0
     uniforms.dusk.value=(1-light)*.77
     const width=MathUtils.clamp(2.2/scale,.029,.08)
@@ -131,6 +141,10 @@ export function createEffects(scene,sun,people) {
       if(age>=1.12)continue
       events[active++]=event
       if(age<0)continue
+      if(event.sound && play){
+        play(event.sound,event.hit.x)
+        event.sound=null
+      }
       if(event.type==='shot')fire(event,age,muzzle,width,reduced,cheap)
       if(!reduced)impact(event,age,width,cheap)
     }

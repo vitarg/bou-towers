@@ -21,7 +21,7 @@ const classicPaths=[
   [[4.83,8.58],[4.03,9.79],[2.46,10.06],[2.18,11.55],[2.01,12.39]],
 ]
 
-export function createFlock(land,painted){
+export function createFlock(land,painted,trails=painted?paths:classicPaths){
   const origin=new T.Object3D(),part=new T.Object3D(),matrix=new T.Matrix4()
   const forward=new T.Vector3(),foot=new T.Vector3()
   const downAxis=new T.Vector3(0,-1,0),linkAxis=new T.Vector3(),inverse=new T.Matrix4()
@@ -36,7 +36,7 @@ export function createFlock(land,painted){
     origin.rotation.y=rest+angle*turnProgress(age)
     return angle
   }
-  const routes=(painted?paths:classicPaths).map((points,i)=>{
+  const routes=trails.map((points,i)=>{
     const curve=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z)))
     const size=[1,.94,.77,1.04,.89][i],rest=[1.21,-1.31,-1.96,.79,2.1][i]
     // Sample the middle of each stance once. Anchors stay put in world

@@ -7,6 +7,7 @@ import { height } from './map.js'
 
 const { smoothstep } = MathUtils
 const pulse=(t,start,peak,end)=>smoothstep(t,start,peak)-smoothstep(t,peak,end)
+export const meleeDelay=source=>source.heavy ? .22 : .1
 
 // Keep the campaign's two-handed grip, moustache and weapons. The legs
 // straddle the saddle, independently of where the upper body is aiming.
@@ -47,9 +48,17 @@ function seatRider(horse, leader, knife) {
     if(mesh.isMesh) mesh.castShadow=mesh.receiveShadow=true
   })
   const turn=new Euler(0,0,0,'YXZ'), wind=new Quaternion(), tip=new Vector3()
-  let mark, seen=-Infinity, previous=-Infinity, twist=0, tilt=0, roll=0
-  return ({hero,target,time},hitAge)=>{
-    const moving=Math.min(1,hero.speed/5)
+  let mark, seen=-Infinity, previous=-Infinity, twist=0, tilt=0, roll=0, pace=0, weight=0
+  return ({hero,target,time},hitAge,brace,impact)=>{
+    const dt=time-previous
+    previous=time
+    // The rider gets up in the stirrups first. His weight catches up
+    // with the horse a little later, reversing the shift when braking.
+    pace=MathUtils.lerp(pace,Math.min(1,hero.speed/5),dt<0 ? 1 : 1-Math.exp(-19*dt))
+    weight=MathUtils.lerp(weight,pace,dt<0 ? 1 : 1-Math.exp(-5*dt))
+    const push=pace-weight
+    const drive=.16*pace+.23*push+.095*brace-.18*impact
+    const bank=horse.rotation.z
     const sway=Math.sin(time*2.7)
     const age=Math.max(0,Math.min(time-hero.lastAttack,10-hero.cooldown))
     const kick=pulse(age,0,.05,.255)
@@ -60,7 +69,7 @@ function seatRider(horse, leader, knife) {
     if (time<seen || age>=.21 || time-seen>.3) mark=target
     if (target && !mark) mark=target
     if (mark===target) seen=time
-    let yaw=.56, pitch=-.27
+    let yaw=.56+.34*pace, pitch=-.27
     if (mark && !wound) {
       const dx=mark.x-hero.x, dz=mark.z-hero.z
       const angle=Math.atan2(dx,dz)-hero.yaw
@@ -70,24 +79,25 @@ function seatRider(horse, leader, knife) {
     }
     // Follow the next target smoothly, but line up the shot on the firing
     // frame. The rifle rests across the body at .62 radians.
-    const dt=time-previous
-    previous=time
     const follow=dt<0 || age<=dt ? 1 : 1-Math.exp(-13*dt*smoothstep(age,.18,.4))
     twist=MathUtils.lerp(twist,Math.atan2(Math.sin(yaw-.62),Math.cos(yaw-.62)),follow)
-    tilt=MathUtils.lerp(tilt,wound ? .47 : pitch*.61,follow)
-    roll=MathUtils.lerp(roll,wound ? -.23 : 0,follow)
+    // Lean along the horse's heading even with the rifle across the chest.
+    const bend=mark ? .5*drive : drive
+    tilt=MathUtils.lerp(tilt,wound ? .47 : pitch*.61+Math.cos(yaw)*bend,follow)
+    roll=MathUtils.lerp(roll,wound ? -.23 : Math.sin(yaw)*bend,follow)
     // Share far turns with the hips, keeping both boots in the stirrups.
     const seat=MathUtils.clamp(twist*.26,-.64,.64)
     rider.rotation.y=seat
     for (const {thigh,rest} of legs) thigh.quaternion.setFromAxisAngle(up,-seat).multiply(rest)
-    rider.position.set(0,-.183-.26*horse.rotation.x,-.054)
+    rider.position.set(-.08*bank,-.183-.26*horse.rotation.x+.014*pace,-.054+.09*drive-.025*impact)
     const aim=.62+MathUtils.clamp(twist-seat,-1.86,1.86)
     // Keep the muzzle above the ears on the way across to a new target.
     const elevation=wound ? tilt : Math.min(tilt,(-.15+Math.abs(aim+seat)*.55)*.61)
-    turn.set(elevation-.21*kick+.026*settle+.022*sway-.1*flinch,aim,roll-.035*kick+.13*flinch)
+    turn.set(elevation-.21*kick+.026*settle+.022*sway-.14*flinch,aim,
+      roll+.55*bank-.035*kick+.2*flinch)
     chest.quaternion.setFromEuler(turn).multiply(grip)
     // Let the cloak trail over the blanket even when turning to fire.
-    wind.setFromEuler(turn.set(-2.01+.23*moving+.05*sway+.09*pulse(age,.03,.13,.39),.39*twist+.06*sway,0))
+    wind.setFromEuler(turn.set(-2.01+.32*pace+.05*sway+.09*pulse(age,.03,.13,.39),.39*twist+.06*sway+.6*bank,0))
     cape.quaternion.copy(chest.quaternion).invert().multiply(wind)
     barrel.updateWorldMatrix(true,false)
     return tip.set(0,.803,.057).applyMatrix4(barrel.matrixWorld)
@@ -97,6 +107,7 @@ function seatRider(horse, leader, knife) {
 function mounted(root,leader,knife) {
   const mount=createUnit('officer')
   const horse=mount.root.getObjectByName('officer-horse')
+  const neck=horse.getObjectByName('officer-neck')
   horse.remove(horse.getObjectByName('officer-rider'))
   // Both hands are on the rifle. Fasten the reins to the saddle bow.
   const reins=horse.children.filter(child=>child.name==='rein')
@@ -113,18 +124,49 @@ function mounted(root,leader,knife) {
   const pose=seatRider(horse,leader,knife)
   root.add(mount.root)
   mount.root.scale.setScalar(1.08)
-  return (battle,hitAge)=>{
-    const {x,z,yaw,speed}=battle.hero
+  const point=new Vector3(), normal=new Vector3()
+  const k=mount.root.scale.x
+  function floor(along,across) {
+    // The horse follows the average slope. Solve for each sole separately
+    // where the slope changes, moving along the horse's local vertical.
+    point.set(across,0,along).multiplyScalar(k).applyQuaternion(mount.root.quaternion).add(mount.root.position)
+    let lift=0
+    for(let i=0;i<4;i++) {
+      const gap=height(point.x,point.z)-point.y
+      if(Math.abs(gap)<1e-6)break
+      lift+=gap*normal.y
+      point.addScaledVector(normal,gap*normal.y)
+    }
+    return lift/k
+  }
+  return (battle,hitAge,onHoof)=>{
+    const {x,z,yaw,speed,lean=0,run=0,lastCharge=-Infinity}=battle.hero
     mount.root.position.set(x,height(x,z),z)
-    const tilt=Math.atan(height(x,z-.5)-height(x,z+.5))
-    mount.root.rotation.set(tilt,yaw,0)
-    mount.animate(battle.time,speed)
+    const sin=Math.sin(yaw), cos=Math.cos(yaw)
+    const tilt=Math.atan(height(x-.5*sin,z-.5*cos)-height(x+.5*sin,z+.5*cos))
+    mount.root.rotation.set(tilt,yaw,0,'YXZ')
+    normal.copy(up).applyQuaternion(mount.root.quaternion)
+    mount.animate(battle.time,speed,.6*pulse(hitAge,0,.07,.29),0,onHoof && ((along,across,age)=>{
+      if(age>.1)return
+      floor(along,across)
+      onHoof(point.x-sin*speed*age,point.z-cos*speed*age,age)
+    }),floor)
+    // Bank the saddle and turn the neck without rolling the planted legs.
+    horse.rotation.z=lean
+    horse.position.x=-.26*lean
+    neck.rotation.y-=.85*lean
+    const age=battle.time-lastCharge
+    const brace=Math.max(smoothstep(run,.55,1.55),1-smoothstep(age,0,.2))
+    const impact=pulse(age,0,.065,.28)
+    neck.rotation.x+=.12*brace+.16*impact
+    horse.position.y-=.038*impact
     for (const strap of reins) {
+      strap.position.set(Math.sign(strap.position.x)*.16,.295,-.036).applyQuaternion(neck.quaternion).add(neck.position)
       end.set(Math.sign(strap.position.x)*.115,.35,.196).sub(strap.position)
       strap.scale.y=end.length()
       strap.quaternion.setFromUnitVectors(up,end.normalize())
     }
-    return pose(battle,hitAge)
+    return pose(battle,hitAge,brace,impact)
   }
 }
 
@@ -147,8 +189,9 @@ function uniform(name,ally) {
 }
 
 function infantry(root,ally,hits,heavy=false) {
+  const kind=ally || heavy ? 'guard' : 'infantry'
   const coat=uniform('gar-rifle-defender',ally)
-  const arm=uniform(ally ? 'guard-arm' : 'infantry-arm',ally)
+  const arm=uniform(kind+'-arm',ally)
   const sword=uniform('mount-sabre-arm',ally)
   const hat=ally ? model('gar-cannon-head') : uniform('infantry-head',false)
   const shield=heavy && model('buckler').clone()
@@ -159,12 +202,13 @@ function infantry(root,ally,hits,heavy=false) {
       if(g>color.getX(i)*3)color.setXYZ(i,g*2.7,g*.24,g*.28)
     }
   }
-  const kind=ally || heavy ? 'guard' : 'infantry'
+  const hand=new Vector3(), front=new Vector3(0,0,1), flat=new Quaternion()
   function recruit(index) {
     const unit=createUnit(kind,index)
     const body=unit.root.getObjectByName(kind)
     body.geometry=coat
-    body.getObjectByName(kind+'-arm').geometry=arm
+    const sleeve=body.getObjectByName(kind+'-arm')
+    sleeve.geometry=arm
     const head=body.getObjectByName(kind+'-head')
     head.geometry=hat
     head.position.y=.325
@@ -177,7 +221,7 @@ function infantry(root,ally,hits,heavy=false) {
       unit.shield.scale.set(1.32,1.36,1)
       head.scale.set(1.16,1.21,1.16)
     }
-    return {unit,body,sabre,head,seed:index*2.4}
+    return {unit,body,sabre,head,sleeve,seed:index*2.4}
   }
   const pool=[], fallDuration=.66
   return (fighters,time)=>{
@@ -186,8 +230,8 @@ function infantry(root,ally,hits,heavy=false) {
     for (const slot of pool) {
       const {fighter}=slot
       if (!fighter) continue
-      const impact=hits.get(fighter.actor??fighter)
-      if (fighter.hp ? fighters.includes(fighter) : time>=impact-.11 && time<impact+fallDuration) continue
+      const impact=hits.get(fighter.actor??fighter)?.time
+      if (fighter.hp ? fighters.includes(fighter) : time>=impact-.25 && time<impact+fallDuration) continue
       slot.fighter=null
       slot.unit.root.visible=false
     }
@@ -203,33 +247,62 @@ function infantry(root,ally,hits,heavy=false) {
       slot.unit.root.visible=true
     }
     for (const slot of pool) {
-      const {unit,body,sabre,head,seed,fighter}=slot
+      const {unit,body,sabre,head,sleeve,seed,fighter}=slot
       if (!fighter) continue
-      const hitAge=time-(hits.get(fighter.actor??fighter)??-Infinity)
+      const hit=hits.get(fighter.actor??fighter)
+      const hitAge=time-(hit?.time??-Infinity)
       const death=fighter.hp ? 0 : Math.max(0,hitAge/fallDuration)
       const fall=smoothstep(death,.14,.82)
       const {x,z,yaw,speed,lastAttack}=fighter
       unit.root.position.set(x,height(x,z),z)
-      unit.root.rotation.set(fall*Math.atan(height(x,z)-height(x,z+1)),yaw,0)
+      if(fall)unit.root.rotation.set(fall*Math.atan(height(x,z-.5)-height(x,z+.5)),yaw,
+        fall*Math.atan(height(x+.5,z)-height(x-.5,z)),'XZY')
+      else unit.root.rotation.set(0,yaw,0)
       const k=unit.root.scale.x, sin=k*Math.sin(yaw), cos=k*Math.cos(yaw)
       const floor=(along,across)=>(1-fall)*(height(x+along*sin+across*cos,z+along*cos-across*sin)-unit.root.position.y)/k
-      unit.animate(time,fighter.hp ? speed : 0,.68*pulse(hitAge,0,.048,.22),death,null,floor)
-
-      // The shoulders lead the cut. Bring the sabre back low and outside
-      // the target instead of playing the strike backwards.
       const age=time-lastAttack
-      const wind=pulse(age,0,.032,.082)
-      const lean=smoothstep(age,.017,.127)-smoothstep(age,.187,.48)
-      const slash=smoothstep(age,.03,.142)-smoothstep(age,.18,.55)
-      const draw=pulse(age,.145,.32,.6)
+      const swing=age-meleeDelay(fighter)+.1
+      // When both fighters strike, the cut must still reach its target.
+      const hurt=pulse(hitAge,0,.062,.28)*(1-fall)*(1-pulse(swing,.01,.1,.24))
+      const stagger=fighter.staggerUntil>time ? smoothstep(hitAge,0,.12)*
+        (1-smoothstep(time,fighter.staggerUntil-.22,fighter.staggerUntil))*(1-fall) : 0
+      unit.animate(time,fighter.hp ? speed : 0,.68*hurt,death,null,floor)
+
+      // The heavy fighter loads the back shoulder longer, cuts just as
+      // fast at contact and takes longer to recover the weight of the blade.
+      const wind=heavy ? pulse(age,0,.116,.2) : pulse(age,0,.032,.082)
+      const lean=smoothstep(swing,.017,.127)-smoothstep(swing,.187,heavy ? .62 : .48)
+      const slash=smoothstep(swing,.03,.142)-smoothstep(swing,.18,heavy ? .68 : .55)
+      const draw=pulse(swing,.145,heavy ? .4 : .32,heavy ? .79 : .6)
+      const slam=heavy ? pulse(swing,.043,.156,.52) : 0
       const breath=.085*Math.sin(time*3+seed)*(1-lean)
-      body.rotation.x+=.165*lean-.05*wind
-      body.rotation.y+=.115*wind-.38*lean
-      body.rotation.z-=.075*lean
-      head.rotation.y+=.26*lean-.08*wind
-      sabre.rotation.set(MathUtils.lerp(.24+breath-.41*wind+.89*slash+.24*draw,.84,fall),
-        MathUtils.lerp(.16*wind-.18*slash+.65*draw,body.parent.rotation.z>0 ? -.72 : -.31,fall),
-        MathUtils.lerp(-.19+.29*wind+.44*slash-.21*draw,.04,fall),'YXZ')
+      body.rotation.x+=(.165*lean-(heavy ? .17 : .05)*wind+.17*slam)*(1-fall)-.09*hurt-.2*stagger
+      body.rotation.y+=((heavy ? .28 : .115)*wind-.38*lean)*(1-fall)+.19*hurt
+      body.rotation.z+=.18*stagger-(.075*lean+.05*slam)*(1-fall)
+      head.rotation.y+=(.26*lean-.08*wind)*(1-fall)-.15*hurt
+      const land=smoothstep(death,.14,.64)
+      const side=body.parent.rotation.z
+      if(side<0)body.parent.position.y+=land*(unit.shield ? .03 : .078)
+      sabre.rotation.set(MathUtils.lerp(.24+breath-(heavy ? .67 : .41)*wind+.89*slash+.24*draw-.26*hurt,.72,land),
+        MathUtils.lerp(.16*wind-.18*slash+.65*draw+.26*hurt,-.72,land),
+        MathUtils.lerp(-.19+.29*wind+.44*slash-.21*draw,side>0 ? .04 : -.4,land),'YXZ')
+      if (unit.shield) {
+        const guard=unit.shield
+        const block=(hit?.melee ? pulse(hitAge,-.1,-.005,.24) : .6*hurt)*(1-.9*slash)*(1-fall)
+        const open=(.35*wind+.6*slash)*(1-fall)
+        sleeve.rotation.set(sleeve.rotation.x-.95*block-.23*open,.57*block-.52*open,-.14*block,'YXZ')
+        guard.rotation.x+=.39*block-.13*hurt
+        guard.rotation.y+=.76*block-.4*open
+        if(side>0) {
+          // Lay the shield flat before the shoulder reaches the ground.
+          sleeve.rotation.y+=.61*land
+          const down=hand.set(-Math.sin(side),-Math.cos(side),0).applyQuaternion(flat.copy(body.quaternion).invert())
+          guard.quaternion.slerp(flat.setFromUnitVectors(front,down),land)
+        }
+        // Keep the handle in the palm through a block, a cut and the fall.
+        hand.set(-.048,-.079,.163).applyQuaternion(sleeve.quaternion).add(sleeve.position)
+        guard.position.set(0,0,.068).applyQuaternion(guard.quaternion).add(hand)
+      }
     }
   }
 }
@@ -239,12 +312,12 @@ export function createPeople(root,leader,knife) {
   const ride=mounted(root,leader,knife)
   const defend=infantry(root,true,hits), advance=infantry(root,false,hits)
   const armored=infantry(root,false,hits,true)
-  function people(battle) {
+  function people(battle,onHoof) {
     defend(battle.guards,battle.time)
     advance(battle.enemies,battle.time)
     armored(battle.enemies,battle.time)
-    return ride(battle,battle.time-(hits.get(battle.hero.actor??battle.hero)??-Infinity))
+    return ride(battle,battle.time-(hits.get(battle.hero.actor??battle.hero)?.time??-Infinity),onHoof)
   }
-  people.hit=(target,time)=>hits.set(target,time)
+  people.hit=(target,time,melee=true)=>hits.set(target,{time,melee})
   return people
 }
