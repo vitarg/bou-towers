@@ -230,7 +230,7 @@ function load(index,opening,menu=false) {
   if(opening) battle.restore(opening)
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
-  audio.resetAmbience()
+  audio.resetAmbience(battle)
   elapsed=0
   if(menu)return home(false)
   modal(null)

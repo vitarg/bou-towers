@@ -81,6 +81,53 @@ test('При возврате в Долину и перезапуске геро
   }
 })
 
+test('Стадо пугает только первый пушечный залп в главе, перезапуск возвращает овец',()=>{
+  const view=scene(0)
+  view.heroes.zelimkhan={reset(){}}
+  Object.assign(view,{sites:{},resize(){},reset(){}})
+  const start=()=>view.load(new Battle(0,(type,data)=>view.event(type,data)))
+  start()
+  const {b}=view
+  b.build(0,'rifle')
+  b.build(1,'cannon')
+  b.start()
+  for(const id of [0,1,1]){
+    const pad=b.pads[id]
+    b.time+=4
+    b.spawn({kind:'guard',path:0})
+    Object.assign(b.enemies.at(-1),{x:pad.x,z:pad.z+2})
+    b.attack(pad,4)
+    assert.equal(view.scareAt,id?8:Infinity)
+  }
+  assert.equal(b.pads[1].tower.shots,2)
+  start()
+  assert.equal(view.scareAt,Infinity)
+})
+
+test('Дозорный и огонь переходят к прошлой волне в повторе и возвращаются без новой тревоги',()=>{
+  const view=scene(2),{b}=view
+  let post,light
+  view.sentries={update(...args){post=args}}
+  view.land.signals={update(...args){light=args}}
+  b.wave=1
+  b.state='ready'
+  b.time=16
+  view.event('clear')
+  view.animateScenery(16.25)
+  assert.deepEqual(post,[16.25,1,false,.25,Infinity])
+  assert.deepEqual(light,[1,16.25,.25])
+  view.animateScenery(15)
+  assert.deepEqual(post,[15,0,true,15,Infinity])
+  assert.deepEqual(light,[0,15,Infinity])
+  view.animateScenery(16.5)
+  assert.deepEqual(light,[1,16.5,.5])
+  b.time=16.5
+  b.start()
+  view.animateScenery(16.75)
+  assert.deepEqual(post,[16.75,1,true,.25,.5])
+  assert.deepEqual(light,[1,16.75,.75])
+})
+
 test('Лёгкая графика уменьшает только карту и тени, а авто возвращает исходное разрешение',()=>{
   for(const [w,h,dpr,shadowSize,low] of [[1440,900,1,2048,.75],[390,844,1.5,1024,1],[3840,2160,.63,2048,.4725]]){
     const view=scene(), {renderer}=view

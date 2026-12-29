@@ -1,3 +1,5 @@
+import { trackDistance } from './terrain.js'
+
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
 // A cannon adds more pressure to a volley but should stay clear over smaller shots.
 const weapons = {
@@ -16,6 +18,37 @@ const combat = {
 
 const controls = {click:.31, select:.36, buy:.39, sell:.43, deny:.36}
 const classicRiver = {level: .11, pan: -.16, hz: 5100}
+
+// Delay, stereo position, level and high-frequency cutoff for each reflection.
+const reflections = {
+  field: [[.16, -.72, .21, 1450], [.32, .68, .11, 1450]],
+  ridge: [[.19, -.58, .42, 3400], [.41, .61, .27, 2450], [.67, -.32, .16, 1650]],
+  ford: [[.066, .19, .12, 980]],
+}
+
+function passAcoustics(roads) {
+  const [ridge, ford] = roads.map(road => trackDistance([road]))
+  const shots = new WeakMap()
+  return shot => {
+    // Both the hero and the target may have moved by the time we replay this shot.
+    if (shots.has(shot)) return shots.get(shot)
+    const source = shot.from ?? shot.origin ?? shot.pad
+    if (!source) return
+    const toRidge = ridge(source.x, source.z), toFord = ford(source.x, source.z)
+    let road
+    if (toRidge + 1 < toFord) road = 'ridge'
+    else if (toFord + 1 < toRidge) road = 'ford'
+    else if (Math.min(toRidge, toFord) > 1 && shot.target) {
+      // The middle towers cover both approaches. Once the roads meet,
+      // the enemy's original gate no longer tells us where the shot went.
+      const {x, z, path} = shot.target
+      if (path === 0 && ford(x, z) > 1) road = 'ridge'
+      if (path === 1 && ridge(x, z) > 1) road = 'ford'
+    }
+    shots.set(shot, road)
+    return road
+  }
+}
 
 export class GameAudio {
   constructor() {
@@ -108,7 +141,7 @@ export class GameAudio {
   }
 
   // Each one-shot file contains three equal-length takes.
-  sample(name, out, level, pitch, flight, take) {
+  sample(name, out, level, pitch, {flight, take, short} = {}) {
     const clip = this.samples[name]
     if (!clip) return
     const source = this.ctx.createBufferSource()
@@ -116,7 +149,10 @@ export class GameAudio {
     const length = clip.buffer.duration / 3
     clip.take = take ?? (clip.take < 0 ? 0 : (clip.take + 1 + Math.floor(Math.random() * 2)) % 3)
     source.playbackRate.value = flight ? length / flight : pitch
-    source.connect(this.gain(out, level))
+    const volume = this.gain(out, level)
+    // At the ford let the water mask the reflections baked into the clip.
+    if (short) volume.gain.setTargetAtTime(0, this.ctx.currentTime + .3 * length / pitch, .09 * length / pitch)
+    source.connect(volume)
     source.start(this.ctx.currentTime, clip.take * length, length)
     return source
   }
@@ -129,7 +165,7 @@ export class GameAudio {
     const take = {archer:0, rifle:1, cannon:2}[pad.tower.kind]
     const name = speed === 2 ? action + '-fast' : action
     const bus = this.gain(this.battle, .47)
-    const source = this.sample(name, this.pan(bus, pad.x / 30), 1, random(.98, 1.02), undefined, take)
+    const source = this.sample(name, this.pan(bus, pad.x / 30), 1, random(.98, 1.02), {take})
     if (!source) return
     this.sites.set(pad, bus)
     source.onended = () => {
@@ -144,13 +180,12 @@ export class GameAudio {
     this.sites.delete(pad)
   }
 
-  echoes(out) {
-    // Two distant slopes reflect the sounds of the fight.
+  echoes(out, road = 'field') {
     const field = this.gain(out, 1)
-    for (const [seconds, side, level] of [[.16, -.72, .21], [.32, .68, .11]]) {
+    for (const [seconds, side, level, hz] of reflections[road]) {
       const echo = this.ctx.createDelay()
       echo.delayTime.value = seconds
-      echo.connect(this.filter(this.pan(this.gain(out, level), side), 'lowpass', 1450, .45))
+      echo.connect(this.filter(this.pan(this.gain(out, level), side), 'lowpass', hz, .45))
       field.connect(echo)
     }
     return field
@@ -220,7 +255,8 @@ export class GameAudio {
     if (!this.paused && !this.muted) this.timer = setInterval(() => this.ambient(), 100)
   }
 
-  resetAmbience() {
+  resetAmbience(battle) {
+    this.shotRoad = battle?.index === 1 ? passAcoustics(battle.roads) : null
     this.setApproach(0)
     for (const pad of this.sites.keys()) this.finishSite(pad)
     this.hushUntil = 0
@@ -454,6 +490,8 @@ export class GameAudio {
     const slow = gain !== undefined
     const weapon = weapons[name]
     const interval = weapon?.interval ?? combat[name]
+    const road = shot && (name === 'rifle' || name === 'pistol' || name === 'cannon')
+      ? this.shotRoad?.(shot) : undefined
     // Follow live events even with sound off. A replay can't quiet the
     // valley, and unmuting mid-wave mustn't bring the birds back early.
     if (!slow && !this.paused && weapon && name !== 'impact' && name !== 'blast' && this.nextBird !== Infinity) {
@@ -479,7 +517,7 @@ export class GameAudio {
     const boot = name.startsWith('step-')
     const footfall = boot || name.startsWith('hoof-')
     const clip = name === 'impact' && shot?.tower?.kind === 'archer' ? 'arrow' : name
-    const key = weapon ? clip + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right')
+    const key = weapon ? clip + (shot?.origin ? 'Hero' : pan < 0 ? 'Left' : 'Right') + (road ?? '')
       : footfall && gain >= .42 ? name + 'Near' : name
     const last = group.last[key]
     const followUp = last && shot && shot.tower === last.tower && shot.time !== last.time
@@ -496,7 +534,10 @@ export class GameAudio {
     // The clips already contain stereo reflections. Keep the centre clear when
     // an entire wave approaches along one side of the map.
     const width = slow ? .52 + .26 * gain : weapon ? .48 : .78
-    const out = this.pan(bus, pan * width)
+    // Share each road's reflections across a volley. Only the muzzle report
+    // goes through them, never the moving projectile or its impact.
+    const launch = road ? (group[road] ??= this.echoes(slow ? group.out : bus, road)) : bus
+    const out = this.pan(launch, pan * width)
     if (controls[name]) {
       this.sample(name, out, controls[name], random(.976, 1.024))
       return
@@ -519,7 +560,7 @@ export class GameAudio {
       level = 1 / Math.sqrt(1 + recent * weapon.sensitivity)
       if (shot?.origin) level *= name === 'impact' ? .44 : .91
       const volume = level * (gain ?? 1)
-      this.sample(clip, out, volume, random(.966, 1.035) * (slow ? .74 : 1))
+      this.sample(clip, out, volume, random(.966, 1.035) * (slow ? .74 : 1), {short:road === 'ford'})
       if (name === 'archer' || name === 'cannon') {
         // Keep the bow or barrel at the tower. Only the projectile moves.
         const arrow = name === 'archer'
@@ -529,7 +570,7 @@ export class GameAudio {
           pass.pan.setValueAtTime(pan * width, now)
           pass.pan.linearRampToValueAtTime(slow ? 0 : shot.target.x / 21 * width, now + flight)
         }
-        this.sample(arrow ? 'flight' : 'shell', pass, volume, 1, flight)
+        this.sample(arrow ? 'flight' : 'shell', pass, volume, 1, {flight})
       }
       if (name !== 'blast' || !surface) return
     }

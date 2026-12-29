@@ -13,6 +13,15 @@ export const watch=[
 ]
 const {sin,cos,PI}=Math
 
+// The watchmen stand on the upper face of the capstone, in the same
+// coordinates as the gaps between the corner merlons.
+export function watchDeck(id){
+  const [x,z,y,w]=watch[id]
+  const angle=.13+sin(id*4.52)*.32
+  const deck=y-w*.22
+  return {x,z,y,w,angle,deck,top:deck+w*.049}
+}
+
 // Battered stone walls, an overhanging parapet borne on corbels and an
 // open iron basket. All seven hearths share the existing stone and oak draws.
 export function lookouts(stone,wood,mill,land,cloth){
@@ -20,8 +29,8 @@ export function lookouts(stone,wood,mill,land,cloth){
   const log=tint('#623723'),limestone=tint('#e0cb9c'),slate=tint('#7a6a55')
   let seed=8658150
   const roll=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  for(const [id,[x,z,y,w]] of watch.entries()){
-    const angle=.13+sin(id*4.52)*.32
+  for(const id of watch.keys()){
+    const {x,z,y,w,angle,deck}=watchDeck(id)
     function box(a,b,c,dx,h,dz,col,turn=0){
       const theta=angle+turn
       stone.box(x+a*cos(theta)+c*sin(theta),b,z+c*cos(theta)-a*sin(theta),dx,h,dz,theta,col)
@@ -29,7 +38,7 @@ export function lookouts(stone,wood,mill,land,cloth){
     const corners=[-1,1].flatMap(a=>[-1,1].map(b=>land.height(x+a*w*.53,z+b*w*.53)))
     const base=Math.min(land.height(x,z),...corners)
     land.ao(x,z,w*1.21,.91)
-    const deck=y-w*.22, roof=w*.833
+    const roof=w*.833
     const rows=Math.max(2,Math.ceil((deck-base+.48)/.225))
     const rise=(deck-base+.48)/rows
     box(0,(deck+base-.48)*.5,0,w*.727,deck-base+.48,w*.727,slate)

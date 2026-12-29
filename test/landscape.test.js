@@ -522,12 +522,12 @@ test('Семь огней загораются по одному. Вода, фл
   assert.equal(watch.length,b.map.waves.length)
   const active=()=>Array.from(u.power.value).filter(k=>k===1).length
   for(let i=0;i<watch.length;i++){
-    signals.update(i,i*12)
+    signals.update(i,i*12,i?0:Infinity)
     assert.equal(active(),Math.max(1,i))
-    signals.update(i,i*12+1)
+    signals.update(i,i*12+1,1)
     assert.equal(active(),i+1)
   }
-  signals.update(0,0)
+  signals.update(0,0,Infinity)
   assert.equal(active(),1)
   const [x,z,y]=watch[0]
   const camera=new PerspectiveCamera()

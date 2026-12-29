@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { FrameBudget } from './argun/quality.js'
 import { Panorama } from './argun/panorama.js'
 import { frameTitle } from './argun/framing.js'
+import { createEagle } from './argun/eagle.js'
+import { createFlock } from './argun/sheep.js'
+import { createSentries } from './stand/sentries.js'
 import { craft,stoneCircle } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { groundRing, roadSigns, towerCoverage } from './markers.js'
@@ -215,6 +218,12 @@ export class View {
     this.sites.setColorAt(0,stoneTint.setScalar(1))
     this.land.scene.add(this.sites)
     this.scene.add(this.land.scene)
+    this.eagle=this.b.index===0?createEagle(this.camera):null
+    this.flock=this.b.index===0?createFlock(this.land,painted):null
+    this.sentries=this.land.signals?createSentries(this.land):null
+    if(this.eagle)this.scene.add(this.eagle.root,this.flock.root)
+    if(this.sentries)this.scene.add(this.sentries.root)
+    this.sceneryTime=null
     for(const ally of this.allies??[])this.dress(ally)
     if(painted) {
       for(const [i,cloth] of unitMaterials.entries())this.land.lamps.tint(cloth,i/(unitMaterials.length-1))
@@ -242,6 +251,9 @@ export class View {
   load(battle) {
     const changed=this.b?.map!==battle.map
     this.b=battle
+    this.scareAt=this.restDuration=Infinity
+    this.restSince=0
+    this.sceneryTime=null
     // A restart reuses the terrain, but not the time or the old build sites.
     if(changed) this.scenery(!this.options.classic)
     else {
@@ -490,9 +502,16 @@ export class View {
   event(name,data) {
     const b=this.b
     if(name==='wave'||name==='lose')this.reel?.clear()
-    if(name==='wave')this.aftermath?.wave(b.time)
-    if(name==='clear'||name==='win')this.reel?.finish(b.time)
-    if(name==='skill') this.time=null
+    if(name==='wave'){
+      this.aftermath?.wave(b.time)
+      this.restDuration=b.wave?b.time-this.restSince:Infinity
+    }
+    if(name==='clear'||name==='win'){
+      this.restSince=b.time
+      this.reel?.finish(b.time)
+    }
+    if(name==='wave'||name==='clear'||name==='win')this.sceneryTime=this.time=null
+    if(name==='skill')this.time=null
     if(name==='assist') {
       const {origin,target}=data
       const at=this.painted?atTick(target,this.models):target
@@ -558,6 +577,7 @@ export class View {
     }
     if(name==='fire'){
       const {pad,tower,target}=data,model=this.buildings[pad.id]
+      if(tower.kind==='cannon'&&this.scareAt===Infinity)this.scareAt=b.time
       const {pitch=0,yaw,range}=this.painted?train(model,b,pad,b.time,target,this.models):tower
       const rifle=tower.kind==='rifle'
       const at=rifle&&this.painted?atTick(target,this.models):target
@@ -660,6 +680,7 @@ export class View {
       model.animate(time,person.speed,max(0,1-(time-person.lastAction)/.3))
     }
     if(this.painted)makeRoom(b.enemies,this.models,this.time==null?0:max(0,time-this.time),b.hero)
+    const readyTime=b.state==='ready'?time-this.restSince:-1
     let constructing=false
     for(const pad of b.pads) {
       const t=pad.tower
@@ -668,7 +689,8 @@ export class View {
       const aim=this.painted?train(model,b,pad,time,null,this.models):t
       const mark=t.kind==='rifle'&&aim.target?.hp>0?atTick(aim.target,this.models):null
       const target=mark&&v.set(mark.x,this.targetY(aim.target,mark),mark.z)
-      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range,t.cd)){
+      if(readyTime>=0)this.renderer.shadowMap.needsUpdate=true
+      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range,t.cd,readyTime)){
         constructing=true
         this.renderer.shadowMap.needsUpdate=true
       }else if(!model.meshes && t.kind!=='archer') {
@@ -739,6 +761,7 @@ export class View {
   }
 
   showBattle(visible){
+    this.sceneryTime=null
     this.actors.visible=this.instances.visible=this.sites.visible=visible
     if(this.aftermath)this.aftermath.visible=visible
     if(this.approach)this.approach.cloud.visible=visible
@@ -752,10 +775,35 @@ export class View {
     }else this.land.yard?.(0)
   }
 
+  // Scenery follows the displayed frame, including a rewind across the
+  // last shot. Only the battle clock advances the simulation.
+  animateScenery(time,menu=false){
+    if(this.sceneryTime===time)return
+    this.sceneryTime=time
+    if(this.eagle){
+      this.eagle.update(time)
+      this.flock.update(time,menu?Infinity:this.scareAt)
+      this.renderer.shadowMap.needsUpdate=true
+    }
+    if(this.sentries){
+      const {b,restSince}=this
+      const resting=b.state==='ready'||b.state==='won'
+      const beforeClear=!menu&&resting&&time<restSince
+      const wave=beforeClear&&b.state==='ready'?b.wave-1:b.wave
+      const active=!menu&&(beforeClear||!resting)
+      const elapsed=active?time-b.started:wave&&!menu?time-restSince:Infinity
+      const fireAge=active||(!menu&&b.state==='won')?time-b.started+this.restDuration:elapsed
+      this.land.signals.update(wave,time,fireAge)
+      this.sentries.update(time,wave,active,elapsed,this.restDuration)
+      this.renderer.shadowMap.needsUpdate=true
+    }
+  }
+
   renderMenu(time,progress){
     const lens=this.titleLens??=new T.PerspectiveCamera(41,1,.12,240)
     const focus=frameTitle(this,lens,time,progress)
     this.land.stream(time)
+    this.animateScenery(time,true)
     if(this.director){
       this.director.focus=focus
       this.director.light(time,true)
@@ -780,6 +828,7 @@ export class View {
     if(this.b.hero)this.markHero(destination)
     const stage=this.director?.replay??this
     const clock=stage===this?time:stage.clock
+    this.animateScenery(clock)
     this.aftermath?.update(stage,clock)
     this.approach?.update(this,clock)
     const active=this.director?.camera || this.camera

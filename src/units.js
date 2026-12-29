@@ -642,6 +642,11 @@ function loadingArm(arms, kind, coat, accent) {
   };
 }
 
+function gesture(time, start, hold, release, end) {
+  const ease=THREE.MathUtils.smoothstep;
+  return ease(time,start,hold)-ease(time,release,end);
+}
+
 function bow(arms, coat, accent, x) {
   const string = part(arms,'bowstring',[x,.122,.245],p => {
     for (const s of [-1,1]) p.link(ivory,[0,s*.515,0],[0,0,-.239],.004);
@@ -652,17 +657,20 @@ function bow(arms, coat, accent, x) {
   shaft.castShadow=shaft.receiveShadow=true;
   arms.add(shaft);
   const ease=THREE.MathUtils.smoothstep;
-  return recoil => {
+  return (recoil, check, inspect) => {
     const u=Math.min(1,(1-recoil)/.7);
     const reach=ease(u,.01,.34)-ease(u,.34,.68);
     const load=ease(u,.34,.68);
     const pull=ease(u,.68,1);
     // Keep a small positive span so the string never turns inside out.
-    string.scale.z=.12+.88*pull+.88*Math.exp(-32*u)*Math.cos(37*u);
+    // Ease the tension, test it twice and keep the arrow on the string.
+    const tug=gesture(check,.5,.82,.9,1.17)+.7*gesture(check,1.18,1.43,1.49,1.76);
+    string.scale.z=.12+.88*pull+.88*Math.exp(-32*u)*Math.cos(37*u)-.73*inspect+.5*tug;
     const nock=.245-.239*string.scale.z;
     shaft.position.set(x,.122,nock+arrowLength);
     shaft.visible=u>=.68;
     draw(x+.021+.151*reach,.122+.129*reach,.006-.113*reach+(nock-.006)*load);
+    return shaft.position.z;
   };
 }
 
@@ -673,7 +681,7 @@ function rifleReload(arms, coat, accent) {
     p.link(gold,[0,0,.043],[0,0,.065],.015,.009);
   });
   const ease=THREE.MathUtils.smoothstep;
-  return u => {
+  return (u, stroke) => {
     // Leave the fore-end in the supporting hand. The other hand goes
     // from the trigger to the belt pouch, loads the charge and grips again.
     const reach=ease(u,.13,.27)-ease(u,.3,.43);
@@ -682,24 +690,66 @@ function rifleReload(arms, coat, accent) {
     const x=.14+.09*reach+.014*lift;
     const y=.087-.165*reach+.093*lift-.028*push;
     const z=.245-.065*reach-.048*lift+.089*push;
-    draw(x,y,z);
+    draw(x,y+.028*stroke,z+.131*stroke);
     charge.position.set(x-.04,y-.009,z);
     charge.scale.setScalar(ease(u,.27,.325)-ease(u,.45,.49));
     return ease(u,.055,.25)-ease(u,.54,.76);
   };
 }
 
-export function createDefender(kind, seed = 0) {
+// One spare ball stays beside each wheel. Keep it on the floor, independent
+// of the bending torso, with the same radius and iron as a flying shot.
+function gunnerArms(root, soldier, arms, coat, accent, side) {
+  const cradle=group(root);
+  // The spare follows the narrow strip between the wheel and the low rim.
+  cradle.rotation.y=side*.065;
+  const radius=.131;
+  const ball=part(cradle,'cannonball',[side*.17,radius,.564],p => {
+    p.add(new THREE.IcosahedronGeometry(radius,1),0x4a4541,[0,0,0]);
+  });
+  const [hand,brace]=[side,-side].map(s => part(arms,s<0 ? 'cannon-left-arm' : 'cannon-right-arm',[s*.16,0,0],p => {
+    p.link(coat,[0,0,0],[s*.052,-.148,.057],.063,.055);
+    p.link(accent,[s*.052,-.148,.057],[s*.01,-.135,.24],.056,.042);
+    p.oval(skin,[s*.01,-.135,.254],[.045,.047,.049]);
+  }));
+  soldier.rotation.order='YXZ';
+  hand.rotation.order='YXZ';
+  return check => {
+    const bend=gesture(check,0,.68,1.96,2.52);
+    const pull=gesture(check,.68,1.12,1.28,1.88);
+    // Lean sideways from the hips to keep the hat clear of the wheel.
+    // Reach back in with the outer hand so the palm stays on the ball.
+    soldier.rotation.y=cradle.rotation.y*bend;
+    soldier.rotation.x=THREE.MathUtils.lerp(soldier.rotation.x,1.125,bend)-.175*pull;
+    soldier.rotation.z=-side*.37*bend;
+    soldier.position.y=.382-.031*bend+.037*pull+.049*pull*(1-pull);
+    soldier.position.z=.065*bend-.03*pull;
+    hand.rotation.x=-.68*bend+.4*pull;
+    hand.rotation.y=-side*.44*bend;
+    brace.rotation.x=.84*bend;
+    ball.position.z=.564-.204*pull;
+    ball.rotation.x=-.204*pull/radius;
+    return bend;
+  };
+}
+
+export function createDefender(kind, seed = 0, side = -1) {
   const archer = kind === 'archer', gunner = kind === 'cannon';
   const grip=.128, nock=.157;
   const accent = archer ? 0x149586 : gunner ? 0xe7a138 : 0xad2633;
   const coat = archer ? 0x195149 : gunner ? 0x6a4832 : 0x4a3036;
   const root = group();
-  part(root,'defender-legs',[0,0,0], p => {
+  const balcony = kind === 'rifle';
+  part(root,balcony ? 'rifle-legs' : 'defender-legs',[0,0,0], p => {
     for (const s of [-1,1]) {
-      p.link(ink,[s*.072,.398,0],[s*.121,.175,-s*.107],.091,.055);
-      p.link(boot,[s*.12,.216,-s*.082],[s*.126,.048,-s*.097],.067,.048);
-      p.box(ink,[s*.129,.038,.03-s*.097],[.105,.075,.174],[0,s*.24,0]);
+      // The rifleman's shoulders lean over the rail while both feet stay
+      // on the narrow walkway, including at a corner of the balcony.
+      const knee=balcony ? -.023-s*.019 : -s*.107;
+      const heel=balcony ? -.103-s*.012 : -s*.097;
+      const foot=balcony ? .094 : .129;
+      p.link(ink,[s*.072,.398,0],[s*.121,.175,knee],.091,.055);
+      p.link(boot,[s*.12,.216,balcony?knee:-s*.082],[s*(foot-.003),.048,heel],.067,.048);
+      p.box(ink,[s*foot,.038,.03+heel],[.105,.075,.174],[0,s*.24,0]);
     }
   });
   const soldier = part(root, kind+'-defender',[0,.382,0],p => {
@@ -732,26 +782,18 @@ export function createDefender(kind, seed = 0) {
     }
   });
   const cap = part(soldier,kind+'-head',[0,.321,.023],p => head(p,kind));
-  const arms = part(soldier,kind+'-arms',[0,.276,0],p => {
-    if (gunner) {
-      for (const s of [-1,1]) {
-        p.link(coat,[s*.16,0,0],[s*.212,-.148,.057],.063,.055);
-        p.link(accent,[s*.212,-.148,.057],[s*.17,-.135,.24],.056,.042);
-        p.oval(skin,[s*.17,-.135,.254],[.045,.047,.049]);
-      }
-    } else {
-      p.link(coat,[-.15,0,0],[-.092,.028,.231],.064,.047);
-      const x=archer ? grip : .066;
-      p.link(accent,[-.092,.028,.231],[x,.093,.438],.053,.039);
-      p.oval(skin,[x,.093,.439],[.046,.048,.051]);
-    }
+  const arms = gunner ? group(soldier,0,.276) : part(soldier,kind+'-arms',[0,.276,0],p => {
+    p.link(coat,[-.15,0,0],[-.092,.028,.231],.064,.047);
+    const x=archer ? grip : .066;
+    p.link(accent,[-.092,.028,.231],[x,.093,.438],.053,.039);
+    p.oval(skin,[x,.093,.439],[.046,.048,.051]);
     if (archer) {
       for (const s of [-1,1]) {
         p.link(wood,[grip,.122,.486],[grip,.122+s*.299,.435],.02,.016);
         p.link(wood,[grip,.122+s*.299,.435],[nock,.122+s*.515,.245],.016,.009);
         p.link(gold,[nock-.007,.122+s*.458,.296],[nock,.122+s*.515,.245],.013,.011);
       }
-    } else if (!gunner) {
+    } else {
       p.link(wood,[.155,.077,.022],[.107,.11,.527],.049,.021);
       p.link(ink,[.111,.131,.224],[.105,.122,.91],.026,.018);
       p.box(steel,[.121,.122,.266],[.061,.037,.103]);
@@ -760,9 +802,10 @@ export function createDefender(kind, seed = 0) {
   });
   const draw = archer && bow(arms,coat,accent,nock);
   const load = kind === 'rifle' && rifleReload(arms,coat,accent);
+  const roll = gunner && gunnerArms(root,soldier,arms,coat,accent,side);
   const muzzle = group(arms,archer ? nock : .105,.122,archer ? .006+arrowLength : .91);
   let pitch = 0, heading, previous = 0;
-  function animate(time, recoil = 0, target, elevation = 0, reload = 1) {
+  function animate(time, recoil = 0, target, elevation = 0, reload = 1, check = -1) {
     const breath = Math.sin(time*2.7 + seed*4);
     if (kind === 'rifle') {
       // Pick up the target before the shot. Each barrel converges on
@@ -785,20 +828,40 @@ export function createDefender(kind, seed = 0) {
       } else if (reload>=.25) pitch = Math.max(0,pitch-3*dt);
       if (heading!==undefined) root.rotation.y = heading;
       const kick = recoil>.5 ? Math.sin(tau*(1-recoil)) : 0;
-      const lower = load(reload);
+      // Lower the lock below the chin and turn outwards on a shared balcony.
+      // Follow the hand down the stock, then bring the barrel back to the road.
+      const inspect = gesture(check,0,.57,1.72,2.37);
+      const stroke = gesture(check,.57,1.06,1.21,1.68);
+      const lower = load(reload,stroke);
       const lean = THREE.MathUtils.lerp(.39*THREE.MathUtils.smoothstep(pitch,.54,1.05),.13,lower);
       soldier.position.z = .24*lean;
       soldier.rotation.x = lean+.015*breath-.06*kick;
-      cap.rotation.x = THREE.MathUtils.lerp(.35*pitch,.52,lower)-lean;
-      arms.rotation.x = THREE.MathUtils.lerp(pitch,1,lower)-lean-.12*kick;
-      arms.rotation.y = -.2*lower;
+      soldier.rotation.y = side*.37*inspect;
+      cap.rotation.x = THREE.MathUtils.lerp(.35*pitch,.52,lower)-lean+.58*inspect-.13*stroke;
+      cap.rotation.y = (.29+.35*side)*inspect-.1*stroke;
+      arms.rotation.x = THREE.MathUtils.lerp(pitch,1,lower)-lean-.12*kick+.48*inspect;
+      arms.rotation.y = -.2*lower+side*.44*inspect;
+      arms.rotation.z = -.1*inspect+.12*stroke;
       return;
     }
     const kick = Math.min(1,(1-recoil)*9)*recoil*recoil;
     soldier.rotation.x = .015*breath - (gunner ? .28*recoil : .13*kick);
     cap.rotation.y = .036*breath + (archer ? .151 : 0);
     arms.rotation.x = gunner ? -1.11*recoil : -.06*kick-elevation-.015*breath;
-    if (archer) draw(recoil);
+    if (archer) {
+      const inspect=gesture(check,0,.49,1.8,2.31);
+      cap.rotation.x=.34*inspect;
+      cap.rotation.y+=.21*inspect;
+      arms.rotation.x+=.22*inspect;
+      arms.rotation.z=-.42*inspect;
+      const tip=draw(recoil,check,inspect);
+      muzzle.position.z=inspect ? tip : .006+arrowLength;
+    } else {
+      const bend=roll(check);
+      cap.rotation.x=.23*bend;
+      cap.rotation.y+=side*.26*bend;
+      cap.rotation.z=-side*.23*bend;
+    }
   }
   animate(0);
   return {root, animate, muzzle, arms};

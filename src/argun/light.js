@@ -227,7 +227,6 @@ export function daylight(view) {
       last=view.land
       weather(last.scene,clock,footsteps,prints,last.lamps,passes,last.signals,view.volley.scorches)
     }
-    last.signals?.update(view.b.wave,time)
     const replay=view.director.replay,stage=replay??view
     const allies=menu?[]:stage.allies
     last.wake.update(allies,stage.b.hero)

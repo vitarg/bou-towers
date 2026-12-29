@@ -198,18 +198,12 @@ export function beacons(scene){
   draw('firelight',new T.PlaneGeometry(),halo,1,3)
   draw('cinders',new T.OctahedronGeometry(),sparks,53,4)
 
-  // Each warning is lit by the start of the corresponding wave. Only a
-  // transition from the preceding wave plays the ignition. Reopening a
-  // photo, entering a map and restarting a battle must be deterministic.
-  let current,since
-  function update(wave,time){
-    if(wave!==current||time<since){
-      since=wave===current+1?time:time-5
-      current=wave
-    }
+  // The newest fire and its watchman share the same clock, including when
+  // the player rewinds past the all-clear and then returns to the field.
+  function update(wave,time,age){
     uniforms.fireTime.value=time
     for(let i=0;i<n;i++){
-      burning[i]=i<wave?5:i===wave?min(5,time-since):0
+      burning[i]=i<wave?5:i===wave?min(5,age):0
       power[i]=T.MathUtils.smoothstep(burning[i],0,.91)
     }
   }
@@ -228,16 +222,19 @@ export function beacons(scene){
     }
     return {pan:level?pan/level:0,level:min(1,level)}
   }
-  function illuminate(shader){
+  function illuminate(shader,skinned=false){
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=sources+'varying float fire;\n'+shader.vertexShader.replace('#include <begin_vertex>',/*glsl*/`
-      #include <begin_vertex>
+    // The sentries share a world-space skeleton. Sample their moving
+    // positions and normals after the hands and head have been posed.
+    const hook=skinned?'#include <skinning_vertex>':'#include <begin_vertex>'
+    shader.vertexShader=sources+'varying float fire;\n'+shader.vertexShader.replace(hook,/*glsl*/`
+      ${hook}
       fire=0.;
       for(int i=0;i<${n};i++){
-        vec3 ray=(hearth[i].xyz-position)/hearth[i].w+vec3(.08,.42,0.);
+        vec3 ray=(hearth[i].xyz-${skinned?'transformed':'position'})/hearth[i].w+vec3(.08,.42,0.);
         float d=dot(ray,ray);
         float reach=max(0.,1.-d*.126);
-        float face=max(0.,dot(normal,ray)*inversesqrt(d+.003));
+        float face=max(0.,dot(${skinned?'normalize(objectNormal)':'normal'},ray)*inversesqrt(d+.003));
         fire+=flare(i)*reach*reach*(.187+.813*face)/(.36+d);
       }`)
     shader.fragmentShader='varying float fire;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',/*glsl*/`

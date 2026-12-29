@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { GameAudio } from '../src/audio.js'
+import { Battle } from '../src/battle.js'
 import { stormAge } from '../src/passes/weather.js'
 
 test('Быстрый выстрел после улучшения слышен один раз, даже если прошлый ещё звучит', () => {
@@ -70,7 +71,7 @@ function arsenal() {
     connect(node){this.out=node},
     start(t,offset,length){heard.push({name:this.buffer.name,t,offset,length,rate:this.playbackRate.value,out:this.out})},
   })}
-  sound.gain = (channel,level)=>({channel,level,gain:{setTargetAtTime(value){this.value=value}}})
+  sound.gain = (channel,level)=>({channel,level,gain:{setTargetAtTime(value,t,fade){Object.assign(this,{value,t,fade})}}})
   sound.master=sound.gain()
   sound.battle=sound.gain()
   sound.nature=sound.gain()
@@ -138,6 +139,97 @@ test('У башен свои стройка и улучшение, при уск
   sound.setPaused(false)
   sound.construct('upgrade',pads[2],1)
   assert.equal(heard.length,6)
+})
+
+function passes() {
+  const {sound,heard}=arsenal()
+  const battle=new Battle(1)
+  sound.resetAmbience(battle)
+  sound.weapons=sound.gain(sound.battle,.8)
+  // Follow the real connections from a shot through each delay to its mixer.
+  delete sound.echoes
+  const gain=sound.gain
+  sound.gain=(...args)=>({...gain(...args),taps:[],connect(node){this.taps.push(node)}})
+  sound.ctx.createDelay=()=>({delayTime:{},connect(filter){this.filter=filter}})
+  sound.filter=(out,type,hz)=>({out,type,hz})
+  return {sound,heard,battle}
+}
+
+test('Оба выстрела слева слышны вместе, от скал возвращаются три всё более глухих отклика, от воды один',()=>{
+  const {sound,heard,battle}=passes()
+  const fire=(id,path)=>sound.play('rifle',-.4,{pad:battle.pads[id],target:{path,...battle.roads[path].at(7)}})
+  fire(0,0)
+  fire(2,1)
+  assert.equal(heard.length,2)
+  const [ridge,ford]=heard.map(h=>h.out.channel.bus)
+  assert.equal(ridge.channel,sound.weapons)
+  assert.equal(ford.channel,sound.weapons)
+  assert.equal(ridge.taps.length,3)
+  assert.equal(ford.taps.length,1)
+  assert.ok(ford.taps[0].delayTime.value<.1)
+  assert.ok(ridge.taps[0].delayTime.value>.15 && ridge.taps.at(-1).delayTime.value>.5)
+  for (const [i,tap] of ridge.taps.entries()) {
+    assert.equal(tap.filter.type,'lowpass')
+    assert.equal(tap.filter.out.bus.channel,sound.weapons)
+    if (!i) continue
+    const previous=ridge.taps[i-1]
+    assert.ok(tap.delayTime.value>previous.delayTime.value)
+    assert.ok(tap.filter.hz<previous.filter.hz)
+    assert.ok(tap.filter.out.bus.level<previous.filter.out.bus.level)
+  }
+  const tail=heard[1].out.gain
+  assert.equal(tail.value,0)
+  assert.ok(tail.t>heard[1].t && tail.t+tail.fade<heard[1].t+heard[1].length/2)
+  assert.equal(heard[0].out.gain.value,undefined)
+  sound.ctx.currentTime++
+  fire(2,0)
+  assert.equal(heard.at(-1).out.channel.bus,ridge)
+  sound.play('cannon',-.4,{pad:battle.pads[0],target:{x:-7,z:5,path:1}})
+  assert.equal(heard.at(-2).out.channel.bus,ridge)
+  assert.equal(heard.at(-1).out.channel.bus,sound.weapons)
+})
+
+test('У слияния дорог, в первой и третьей главах у выстрела нет эха отдельного перевала',()=>{
+  const {sound,heard,battle}=passes()
+  for (const path of [0,1]) {
+    const target={path,...battle.roads[path].at(battle.roads[path].length-9)}
+    sound.play('rifle',.3,{pad:battle.pads[5],target})
+    sound.ctx.currentTime++
+  }
+  for (const index of [0,2]) {
+    sound.resetAmbience(new Battle(index))
+    sound.play('rifle',-.5,{pad:battle.pads[0]})
+    sound.ctx.currentTime++
+  }
+  assert.equal(heard.length,4)
+  assert.ok(heard.every(h=>h.out.channel.bus===sound.weapons))
+})
+
+test('Повтор помнит место выстрела героя и гасит эхо при перемотке и выключении звука',()=>{
+  const {sound,heard,battle}=passes()
+  const shot={origin:battle.roads[0].at(7),target:{path:0,...battle.roads[0].at(9)}}
+  const cue={type:'fire',kind:'hero',weapon:'pistol',sound:shot}
+  sound.play('pistol',-.4,shot)
+  const live=heard[0].out.channel.bus
+  assert.equal(live.taps.length,3)
+  Object.assign(shot.origin,battle.roads[1].at(6))
+  sound.setPaused(true)
+  sound.play('pistol',-.4,{origin:shot.origin})
+  assert.equal(heard.length,1)
+  sound.action(cue,-.4,null,.8)
+  const replay=heard.at(-1).out.channel.bus
+  assert.equal(replay.taps.length,3)
+  assert.equal(replay.channel,sound.replay.out)
+  assert.notEqual(replay,live)
+  sound.stopReplay()
+  assert.equal(replay.channel.gain.value,0)
+  sound.action(cue,-.4,null,.8)
+  const next=heard.at(-1).out.channel.bus
+  assert.notEqual(next,replay)
+  sound.setMuted(true)
+  assert.equal(next.channel.gain.value,0)
+  sound.action(cue,-.4,null,.8)
+  assert.equal(heard.length,3)
 })
 
 test('Оружие играет по одному варианту за раз, без двух одинаковых подряд',()=>{

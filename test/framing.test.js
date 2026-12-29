@@ -200,7 +200,8 @@ test('Победный облёт посещает все семь дозоро�
 test('Оба моста, огонь и снежная вершина остаются в кадре при повороте телефона',()=>{
   const crest=[22.74,23.77,-53.4],fire=[17.16,4.65,-.81]
   const stone=[11.97,.45,-6.41],wood=[10.66,.47,7]
-  const subjects={river:[stone,fire,crest],guard:[stone],ropes:[wood],hearth:[fire],summit:[crest]}
+  const sentry=[17.01,4.65,-1.47]
+  const subjects={river:[stone,fire,crest],guard:[stone],ropes:[wood],hearth:[fire,sentry],summit:[crest]}
   for(const [w,h] of [[1440,900],[390,844],[768,1024],[844,390]]){
     const v=setup(w,h,2)
     const cam=new PerspectiveCamera(38,1,.12,240)

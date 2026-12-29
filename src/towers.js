@@ -262,16 +262,23 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
     banner.position.x = -.35
     banner.position.z = -.43
   }
+  if (cannon && upgraded) {
+    // Let the second gunner roll a ball beside the wheel. The spare rack
+    // fits diagonally behind his boots through a full turn of the gun.
+    cannon.shot.rotation.y = -Math.PI / 4
+    cannon.shot.position.set(.283, 0, -1.25)
+  }
   const crew = []
   for (const sign of upgraded ? [-1, 1] : [0]) {
-    const person = createDefender(kind, seed + sign)
+    const side = sign || -1
+    const person = createDefender(kind, seed + sign, side)
     if (kind === 'rifle') {
       person.root.name = 'rifleman'
       person.root.userData.rail = upgraded ? .995 : .79
     }
     if (cannon) {
-      person.root.position.set((sign || -1) * 0.64, 0, -0.17)
-      person.root.rotation.y = -(sign || -1) * 0.47
+      person.root.position.set(side * 0.64, 0, -0.17)
+      person.root.rotation.y = -side * 0.47
     } else {
       person.root.position.set(sign * 0.28, 0, kind === 'rifle' ? 0.84 : 0.14)
     }
@@ -284,8 +291,10 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
   const muzzle = new THREE.Object3D()
   const source = cannon || crew[0]
   source.muzzle.add(muzzle)
-  let construction
+  let construction, deckReady = -Infinity
   function startConstruction(start, initialShots = 0) {
+    const rise = upgraded ? 0 : 0.45, close = 0.39
+    deckReady = start + rise + close
     const {root: arriving, arms} = crew.at(-1)
     const uncover = clipAtHatch(arriving, root.position.y + platform.position.y)
     const hatch = mesh('hatch', ({ box }) => {
@@ -297,7 +306,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
     construction = (time, shots) => {
       // Firing always takes priority over an unfinished animation.
       const age = shots > initialShots ? 1 : Math.max(0, time - start)
-      const deck = age - (upgraded ? 0 : 0.45)
+      const deck = age - rise
       body.geometry = constructionStage(deck)
       if (cannon) {
         cannon.gun.visible = cannon.shot.visible = deck >= 0
@@ -308,14 +317,14 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       }
       hatch.position.x = arriving.position.x
       hatch.position.z = arriving.position.z
-      const open = THREE.MathUtils.smoothstep(deck, 0, 0.08) - THREE.MathUtils.smoothstep(deck, 0.28, 0.39)
+      const open = THREE.MathUtils.smoothstep(deck, 0, 0.08) - THREE.MathUtils.smoothstep(deck, 0.28, close)
       hatch.scale.z = open * (kind === 'rifle' ? 0.6 : 1)
       hatch.visible = hatch.scale.z > 0
       arriving.visible = deck >= 0.08
       arriving.position.y = THREE.MathUtils.smoothstep(deck, 0.08, 0.28) - 1
       // Bring the long barrel up through the hatch before lowering it over the rail.
       if (kind === 'rifle') arms.rotation.x -= 1.18 * (1 - THREE.MathUtils.smoothstep(deck, 0.19, 0.34))
-      const spread = THREE.MathUtils.smoothstep(deck, 0.05, 0.39)
+      const spread = THREE.MathUtils.smoothstep(deck, 0.05, close)
       banner.visible = spread > 0
       banner.scale.set(spread, 1, spread)
       if (spread === 1) {
@@ -326,7 +335,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
     }
     construction(start, initialShots)
   }
-  function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity, cooldown = Infinity) {
+  function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity, cooldown = Infinity, readyTime = -1) {
     platform.rotation.y = yaw
     if (target) platform.worldToLocal(target)
     banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
@@ -349,6 +358,9 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       reloadEnd = Math.min(reloadEnd, time + cooldown)
     }
     const reload = Math.min(1, 1 - (reloadEnd - time) / delay)
+    // Let the last impact finish recording (1.24 s) and the rifle settle.
+    // A tower built later starts its own clock as the hatch shuts.
+    const rest = Math.min(time - deckReady, readyTime - (kind === 'rifle' ? delay : 1.3))
     for (const [i, defender] of crew.entries()) {
       if (kind === 'rifle') {
         defender.root.position.x = upgraded ? (i * 2 - 1) * 0.28 : 0
@@ -365,7 +377,10 @@ export function createTower(kind, upgraded = false, seed = 0, socket, preview = 
       // Each archer finishes their own draw while the other one fires.
       if (alternate && active && recoil === 1) defender.fired = time
       const previous = defender.fired ?? -Infinity
-      defender.animate(time, active ? recoil : Math.max(0, 1 - (time - previous) / .45), target, pitch, reload)
+      const kick = active ? recoil : Math.max(0, 1 - (time - previous) / .45)
+      const age = rest - .1 - (seed * .37) % .65 - i * 1.1
+      const check = age > 0 && !target && !kick && reload === 1 ? age % (6.35 + ((seed + i) * .79) % 1.65) : -1
+      defender.animate(time, kick, target, pitch, reload, check)
     }
     if (!construction) return false
     construction(time, shots)
