@@ -5,48 +5,60 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #vista {
   position:fixed;inset:0;z-index:10;
   --s:clamp(18px,4.35vmin,76px);
-  --control:clamp(42px,5.08vmin,62px);
-  --type:clamp(13px,1vw,18px);
-  --key:#f5d39975;
-  --shade:#091e25c9;
+  --control:clamp(44px,5.08vmin,62px);
+  --type:clamp(14px,1vw,18px);
+  --key:#f5d39985;
+  --shade:linear-gradient(145deg,#173739ed,#081a23ed);
+  --rim:inset 0 1px 0 #fff1bd1f,0 3px 12px #02101947;
   --top-safe:max(var(--s),env(safe-area-inset-top));
   --end-safe:max(var(--s),env(safe-area-inset-right));
   --base-safe:max(var(--s),env(safe-area-inset-bottom));
   --start-safe:max(var(--s),env(safe-area-inset-left));
-  background:radial-gradient(ellipse 52% 59% at 0% 50%,rgba(5,20,25,.86),transparent),
+  background:radial-gradient(ellipse 63% 74% at 0% 44%,#051419f0,transparent),
     linear-gradient(0deg,#07141ecc,transparent 23%),
     radial-gradient(ellipse at center,transparent 61%,#05131c46);
   color:#fff6e3;transition:opacity .48s;touch-action:manipulation;
 }
 #vista .wordmark{position:absolute;top:48%;left:max(7%,var(--start-safe));transform:translateY(-46%)}
-#vista .title{font:700 min(9.4vw,16vh)/.94 var(--serif);letter-spacing:-.055em;margin:3.3vh 0 6vh;text-shadow:0 6px 35px #06131f65}
+#vista .title{font:700 min(9.4vw,16vh)/.98 var(--serif);letter-spacing:-.045em;margin:3.3vh 0 6vh;text-shadow:0 2px 6px #06131f78,0 6px 35px #06131f65}
 .province{display:flex;align-items:center;gap:15px;font-size:clamp(11px,1vw,20px);color:#ffe0a2;text-transform:uppercase;letter-spacing:.23em;font-weight:800;text-shadow:0 2px 6px #0008}
 .province span{display:inline-block;width:3.5em;height:1px;background:currentColor;position:relative}
 .province span:after{content:'';position:absolute;right:2px;top:-3px;width:7px;height:7px;transform:rotate(45deg);background:currentColor}
 #enter{background:linear-gradient(120deg,#ffdfa0,#f1b859);color:#222318;border:1px solid #fff4bebf;border-radius:4px;padding:.9em 2em;font-size:clamp(16px,1.34vw,23px);box-shadow:0 6px 24px #13221d54,inset 0 0 0 3px #f4c679,inset 0 0 0 4px #b07e3c;font-weight:800;min-width:11em}
 #enter:hover{filter:brightness(1.11)}#enter .i{width:.9em;height:1.2em}
-#vista .shots,#vista .timeofday{position:absolute;bottom:var(--base-safe);display:flex;align-items:center;gap:.12rem}
-#vista .shots{right:var(--end-safe);gap:10px;font-size:var(--type);font-weight:700;text-shadow:0 1px 5px #0009}
-#vista .shots div{min-width:10em;text-align:center}
-#vista .shots button{font:30px/1 Georgia;padding-bottom:4px}
-#vista .timeofday{left:max(7%,var(--start-safe));padding:4px;background:var(--shade);border:1px solid var(--key);border-radius:36px}
-#vista .timeofday button{padding:0 1.15em;height:calc(var(--control) - 8px);font-size:var(--type);font-weight:700;border-radius:32px}
-#vista .timeofday button[aria-pressed=true]{color:#2c2d27;background:#f8deb0}
+#vista .shots,#vista .timeofday{
+  position:absolute;bottom:var(--base-safe);display:flex;align-items:center;
+  padding:3px;border-radius:36px;font-size:var(--type);
+}
+#vista .shots{right:var(--end-safe)}
+#vista .shots div{min-width:11em;text-align:center;line-height:1.15;white-space:nowrap}
+#vista .shots strong{display:block;font:700 1.16em/1.15 var(--serif)}
+#vista .shots span{font-size:.87em;color:var(--gold);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+#vista .shots button{height:var(--control);border-radius:50%;color:var(--gold)}
+#vista [data-step="-1"] .i{transform:rotate(90deg)}
+#vista [data-step="1"] .i{transform:rotate(-90deg)}
+#vista .timeofday{left:var(--start-safe)}
+#vista .timeofday button{padding:0 1.15em;height:var(--control);font-weight:750;border-radius:32px}
+#vista .timeofday button[aria-pressed=true]{color:#202722;background:linear-gradient(#ffe8b8,#f4c679)}
 #vista .controls{
   position:absolute;display:flex;align-items:center;top:var(--top-safe);
   right:var(--end-safe);gap:9px;font-size:var(--type);font-weight:750;
   z-index:2;
 }
 #vista .select {position:relative}
-#vista [data-select],#vista .controls>button,#vista .shots button,#vista .lenses{
-  height:var(--control);border-radius:40px;border:1px solid var(--key);
-  background:var(--shade);box-shadow:0 4px 14px #06151d2e;
+#vista :where([data-select],.controls>button,.shots,.timeofday,.lenses,.timeline,#replay,#moment){
+  border:1px solid var(--key);background:var(--shade);box-shadow:var(--rim)
 }
+#vista [data-select],#vista .controls>button{height:var(--control);border-radius:40px}
 #vista .shots button,#vista .controls>button{width:var(--control)}
-#vista .controls .i:not(.i-down){width:1.36em;color:#ffe1a5}
+#vista .controls .i:not(.i-down){width:1.45em;color:#ffe1a5}
 #vista [data-select]{padding:0 1em;gap:.62em}
 #vista .controls .i-down{width:.98em;margin:0}
-#vista .controls :is(button:hover,[aria-expanded=true]),#vista .shots button:hover{border-color:#ffe0a0;background-color:#102d32}
+#vista .controls :is(button:hover,[aria-expanded=true]),#vista :is(#replay,#moment):hover{border-color:#ffe0a0;background:#23474a}
+#vista [aria-expanded=true] .i-down{transform:rotate(180deg)}
+#vista :is(.timeofday,.lenses,.timeline,.shots) button:not([aria-pressed=true]):hover{background-color:#ffdf9626}
+#vista :is(.lenses,.shots,.choices,.timeofday,.timeline) :focus-visible{outline-offset:-3px}
+#vista .timeofday [aria-pressed=true]:focus-visible{outline-color:#15272a}
 #vista .choices{
   position:absolute;right:0;top:calc(100% + 9px);display:grid;min-width:12.4em;
   gap:3px;padding:5px;border:1px solid var(--key);border-radius:16px;
@@ -73,11 +85,11 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
 #vista:is(.photo,.field) #enter .i {width:1.1em}
 #vista.field{touch-action:none;cursor:grab}
 #vista.field:active{cursor:grabbing}
-#vista .lenses{display:none;position:absolute;right:var(--end-safe);top:50%;transform:translateY(-50%);height:auto;overflow:hidden}
+#vista .lenses{display:none;position:absolute;right:var(--end-safe);top:50%;transform:translateY(-50%);border-radius:40px;overflow:hidden}
 #vista.field .lenses{display:grid}
-#vista .lenses button{width:var(--control);height:var(--control);font-size:var(--type)}
-#vista .lenses .i{width:1.2em}
-#vista .lenses [data-zoom="0"] .i{width:1.42em}
+#vista .lenses button{width:var(--control);height:var(--control);font-size:var(--type);border-radius:50%;color:#ffe1a5}
+#vista .lenses .i{width:1.45em}
+#vista .lenses [data-zoom="0"] .i{width:1.6em}
 #vista.flying{opacity:0;cursor:pointer}
 #vista.flying>*{pointer-events:none}
 #vista.celebrate .title {font-size:min(8vw,14vh)}
@@ -93,17 +105,18 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
   position:absolute;display:flex;align-items:center;gap:12px;
   left:var(--start-safe);right:var(--end-safe);bottom:var(--base-safe);margin:auto;
   width:min(440px,calc(100% - var(--start-safe) - var(--end-safe)));
-  padding:0 3px;border-radius:32px;background:var(--shade);border:1px solid var(--key);
-  box-shadow:0 4px 12px #091a2838;color:#ffe4ae;
+  padding:3px;border-radius:32px;color:#ffe4ae;
 }
 #vista .timeline button{
   width:var(--control);height:var(--control);font-size:var(--type);border-radius:50%;
 }
-#vista .timeline button:hover{background:#ffdf9626}
+#vista .timeline #cruise{background:#ffe0a0;color:#14282a}
+#vista .timeline #cruise:focus-visible{outline-color:#14282a}
 #vista .timeline input{
   flex:1;min-width:0;height:var(--control);margin:0;cursor:pointer;touch-action:none;
   accent-color:#ffcf80;
 }
+#vista .timeline input:focus-visible{outline:2px solid #fff3a7;border-radius:9px}
 #vista .timeline time{font-weight:750;font-size:var(--type);font-variant-numeric:tabular-nums}
 
 @keyframes welcome{0%,30%{opacity:0}100%{opacity:1}}
@@ -118,47 +131,56 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
     background:linear-gradient(0deg,#07141ecc,transparent 58%),
       radial-gradient(ellipse 96% 33% at 0% 64%,rgba(4,22,25,.75),transparent)
   }
-  #vista .wordmark{top:auto;bottom:max(22%,calc(var(--base-safe) + var(--control) + 70px));transform:none}
+  #vista .wordmark{top:auto;bottom:max(22%,calc(var(--base-safe) + 2 * var(--control) + 44px));transform:none}
   #vista .title{font-size:min(17vw,12vh);margin:2vh 0 3.5vh}
-  #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
-  #vista .shots{bottom:calc(var(--base-safe) + max(56px,var(--control) + 12px))}
-  #vista .timeofday button{padding:0 2.5vw}
   #vista.opening.stand .title{font-size:min(14.55vw,10vh)}
   #vista.celebrate .title {font-size:min(16vw,11vh)}
   #vista.celebrate:not(.photo) .wordmark {bottom:12%}
 }
-@media (max-width:680px){
-  #vista{--type:clamp(11px,3.16vw,13px);--s:clamp(12px,4.6vw,22px)}
+@media (max-width:760px){
+  #vista{--type:clamp(12px,3.4vw,14px);--s:clamp(12px,4.6vw,22px)}
   #vista .controls{gap:6px}
   #vista:is(.photo,.field) [data-select] {width:var(--control);padding:0}
   #vista:is(.photo,.field) [data-select] :is(span,.i-down){display:none}
   #vista:is(.photo,.field) #enter{padding:0 .95em}
   #vista .select:first-child .choices {left:0;right:auto}
-  #vista:is(.photo,.field) .select:first-child .choices {left:auto;right:-40px}
+  #vista:is(.photo,.field) .select:first-child .choices {left:auto;right:-48px}
   #vista .choices{min-width:12.6em}
   #vista .select:nth-child(2) .choices {right:0;left:auto}
-  #vista:is(.photo,.field) .select:nth-child(2) .choices {right:-28px}
+  #vista:is(.photo,.field) .select:nth-child(2) .choices {right:-36px}
 }
 @media (max-height:520px), (max-width:760px) and (orientation:landscape) {
-  #vista{--s:clamp(10px,4vmin,18px);--control:36px;--type:11px}
-  #vista .shots{gap:2px}
-  #vista .timeofday{left:var(--start-safe);transform:none}
-  #vista .timeofday button{padding:0 .6em;height:31px}
-  #vista .wordmark{top:42%}
-  #vista .title{margin:2vh 0 4vh}
+  #vista{--s:clamp(10px,4vmin,18px);--type:12px}
+  #vista .timeofday button{padding:0 .6em}
+  #vista .shots div{min-width:10.4em}
+  #vista .title{margin:1.6vh 0 3vh;font-size:min(9.4vw,14vh)}
   #enter{padding:.6em 1.7em;font-size:14px}
 }
-@media (max-height:520px) and (max-aspect-ratio:1/1), (max-width:472px) and (max-height:520px){
+@media (max-width:520px), (max-aspect-ratio:1/1){
   #vista .shots,#vista .timeofday{left:50%;right:auto;transform:translateX(-50%)}
-  #vista.opening .wordmark{top:auto;bottom:max(28%,calc(var(--base-safe) + 96px));transform:none}
-  #vista .title{font-size:min(15vw,11vh);margin:1.55vh 0 2.15vh}
-  #vista .shots{bottom:calc(var(--base-safe) + 46px)}
+  #vista .shots{bottom:calc(var(--base-safe) + var(--control) + 18px)}
+  #vista .shots,#vista .timeofday,#vista.review .timeline{width:min(360px,calc(100% - var(--start-safe) - var(--end-safe)))}
+  #vista .shots div,#vista .timeofday button{flex:1}
+  #vista .timeofday button{padding:0 .4em}
+}
+@media (max-width:520px) and (max-height:520px){
+  #vista.opening:not(.field) .wordmark{top:auto;bottom:calc(var(--base-safe) + 128px);transform:none}
+  #vista.opening .title{font-size:min(14vw,10vh);margin:1vh 0 2vh}
+  #vista.opening .province{font-size:10px}
+}
+@media (max-width:520px) and (max-height:340px){
+  #vista.opening .province{display:none}
+}
+@media(max-width:410px) {
+  #vista .controls .i-down{display:none}
 }
 @media(max-width:365px) {
-  #vista{--control:38px;--s:12px}
+  #vista{--s:12px}
   #vista .controls{gap:4px}
   #vista [data-select]{padding:0 .72em;gap:.45em}
-  #vista .timeofday button{padding:0 2.2vw}
+  #vista:is(.photo,.field) #enter{padding:0 .62em;gap:.28em}
+  #vista.celebrate.review #enter .i{display:none}
+  #vista.celebrate:not(.photo) #enter{padding-inline:1.25em;min-width:9em}
   #vista .province{font-size:10px}
 }
 #vista.clean{background:none}
@@ -194,36 +216,36 @@ body:has(#hud.argun) #world:not(.film) {filter:contrast(1.09) saturate(1.16)}
    controls available while studying a single frame of an attack. */
 #vista.photo .wordmark{display:flex;gap:8px;align-items:flex-start}
 #vista :is(#replay,#moment){
-  background:var(--shade);border:1px solid var(--key);height:var(--control);
+  height:var(--control);
   font-size:var(--type);font-weight:750;color:#ffe4ae;border-radius:26px;padding:0 1.15em;
 }
-#vista :is(#replay,#moment):hover{border-color:#ffe0a0;background-color:#102d32}
 #vista :is(#replay,#moment) .i{width:1.26em}
 #vista.review .shots{display:none}
 #vista.review .timeline{left:auto}
 #vista.review .timeline span{font-size:var(--type);font-weight:750}
 #vista.review .timeline time{min-width:3.64em;white-space:nowrap}
-@media (max-width:980px),(max-aspect-ratio:1/1){
+@media (max-width:520px),(max-aspect-ratio:1/1){
   #vista.review .timeline{left:var(--start-safe)}
   #vista.review .timeofday{
     left:50%;right:auto;transform:translateX(-50%);
-    bottom:calc(var(--base-safe) + var(--control) + 10px)
+    bottom:calc(var(--base-safe) + var(--control) + 18px)
   }
 }
-@media (max-aspect-ratio:4/5){
-  #vista.review .lenses{
+@media (max-aspect-ratio:4/5),(max-width:520px) and (max-height:480px){
+  #vista.field .lenses{
     top:calc(var(--top-safe) + var(--control) + 10px);transform:none;
     display:flex;flex-direction:row-reverse;
   }
 }
-@media (max-width:490px),(min-width:681px) and (max-width:780px){
+@media (max-width:490px){
   #vista.photo .wordmark{flex-direction:column}
   #vista :is(#replay,#moment){padding:0 .88em}
+  #vista .timeline{gap:7px}
 }
 @media (max-width:490px),(max-aspect-ratio:4/5){
   #vista.photo output{top:calc(var(--top-safe) + 2 * var(--control) + 18px)}
 }
-@media (max-height:430px) and (min-width:520px){
-  #vista.review .timeline{left:auto;width:47%;gap:5px}
-  #vista.review .timeofday{bottom:var(--base-safe);left:var(--start-safe);transform:none}
+@media (orientation:landscape) and (min-width:521px) and (max-width:960px){
+  #vista.review .timeline{width:calc(50% - var(--end-safe) - 6px);gap:6px}
+  #vista.review .timeofday button{padding:0 .45em}
 }

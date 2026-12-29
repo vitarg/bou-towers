@@ -91,10 +91,11 @@
   #deselect,#dismiss,#detail #cancel {width:44px;height:44px;top:0;right:0}
   #deselect {color:var(--gold);flex:none;pointer-events:auto}
   #detail {
-    position:absolute;z-index:1;bottom:calc(100% + 8px);left:0;width:min(100%,360px);display:flex;flex-direction:column;align-items:stretch;
+    position:absolute;z-index:1;bottom:calc(100% + 8px);left:0;width:min(46vw,360px);display:flex;flex-direction:column;align-items:stretch;
     gap:6px;padding:10px;font-size:14px;max-height:calc(100dvh - var(--top) - var(--bar) - var(--bottom) - var(--tile) - 20px);
     overflow:auto;overscroll-behavior:contain;
   }
+  #detail.opposite {left:auto;right:0}
   .tower-heading {padding-left:40px}
   .tower-heading::before {width:28px;left:2px}
   #detail .tower-heading h2 {font-size:18px;margin-right:32px}
@@ -120,31 +121,24 @@
   }
   #detail .note {margin:0}
   #veil {padding:var(--top) var(--right) var(--bottom) var(--left);grid-template:minmax(0,1fr) / minmax(0,1fr)}
-  #modal {padding:18px;max-height:100%;max-width:100%}
+  #modal {--pad:18px;max-height:100%;max-width:100%}
   #dismiss {position:sticky;float:right;top:-10px;margin:-10px -10px -10px 0}
   #modal h2 {font-size:22px;margin:6px 24px 12px 0}
   #modal p {font-size:14px}
   #modal button {min-height:44px}
-  .numbers {flex-wrap:wrap;gap:4px 10px}
-  .ability-info .i {display:block;width:1.22em;color:var(--gold)}
-  #modal .ability-info button {font-size:16px;gap:.45em}
-  #modal .mission .hint {
-    position:static;display:block;visibility:visible;
-    background:none;border:0;box-shadow:none;padding:0;font-size:12px;line-height:1.26;
-  }
-  #modal[data-screen="heroes"] {max-height:100%;overflow:auto}
-  #modal .location {position:relative;inset:auto;transform:none;width:max-content;margin:auto;padding:.3em 1.45em}
+  .ability-info .i:not(.i-down) {display:block;width:1.22em;color:var(--gold)}
+  #modal .ability-info summary {font-size:16px;gap:.45em;min-height:44px}
+  #modal .mission .hint {font-size:12px}
+  #modal .location {padding:.3em 1.45em}
   #modal[data-screen="heroes"] h2 {font-size:25px;margin:.3em 0 .45em}
-  #modal .window-head {padding-left:1.3em;gap:.85em}
+  #modal .window-head {padding-inline:1.25em;gap:.8em}
   .window-head.banded::before,.window-head.banded::after {display:none}
   #modal .window-head h2 {font-size:2em}
-  #modal .window-head small {font-size:1.08em}
+  .topic[data-keys] {display:none}
   #modal .roster {gap:10px}
   .roster article {padding:.4em .5em .55em}
   .roster h3 {font-size:21px}
   .roster [data-hero] {font-size:14px}
-  .ability-info {position:static}
-  #modal .ability-info p {top:0;bottom:auto;font-size:12px}
   .mission h3 {font-size:1.35em}
   [data-map]>.i {margin:0 1.55em}
   [data-graphics].mission {padding:.35em .62em .35em .35em;gap:.65em}
@@ -164,8 +158,11 @@
   #dock {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
   #party {grid-column:1}
   #action {grid-column:2}
-  #dock:not(:has(#party)) #action {grid-column:1/-1;width:min(100%,205px)}
+  #dock:not(:has(#party)) #action {grid-column:1/-1;width:min(100%,400px);justify-self:center;gap:8px}
+  #dock:not(:has(#party)) #scouts {width:39%;gap:6px;font-size:clamp(14px,4vw,17px)}
+  #dock:not(:has(#party)) .scout-label {display:inline}
   #detail {width:100%}
+  #detail.opposite {position:fixed;left:var(--left);right:var(--right);width:auto;top:calc(var(--top) + var(--bar) + 54px);bottom:auto}
   #guide,#zoom {top:calc(var(--top) + var(--bar) + 54px)}
   #guide {padding-left:12px;max-width:calc(100% - var(--left) - var(--right) - 98px)}
   #toast {max-width:calc(100% - 2 * (var(--right) + 98px))}
@@ -179,6 +176,25 @@
   .stat .i {width:17px;height:17px}
   .stat strong {font-size:14px}
   #scouts {width:38px;padding:0}
+}
+@media (max-height:420px) and (min-width:480px) and (orientation:landscape) {
+  #hud:has(#detail.opposite:not([hidden])) #graphics {left:0;right:auto;top:calc(100% + 8px)}
+  #hud:has(#detail.opposite:not([hidden])) #panorama {left:46px;right:auto;top:calc(100% + 8px)}
+  #hud:has(#detail.opposite:not([hidden])) #zoom {left:var(--left);right:auto;top:calc(var(--top) + var(--bar) + 56px)}
+  #detail {padding:6px;gap:4px}
+  #detail .comparison div {padding-block:3px}
+  #detail .tower-heading h2 {font-size:16px}
+  #detail .row button>.i {display:none}
+  #detail .row button {padding:5px 8px;gap:3px;font-size:clamp(12px,2.1vw,14px)}
+}
+@media (max-height:346px) and (orientation:landscape) {
+  #detail {gap:3px;font-size:12px}
+  #detail .tower-heading {padding-left:0}
+  #detail .tower-heading::before {display:none}
+  #detail .tower-heading p {line-height:1.2}
+  #detail .comparison,#detail .comparison span {font-size:13px}
+  #detail .row button {min-height:40px;padding-inline:5px}
+  #detail .note {font-size:12px}
 }
 @media (min-width:480px) and (max-width:725px) and (orientation:landscape) {
   #hud.argun:not(.moved) #panorama {top:calc(100% + 54px);right:0}
@@ -201,13 +217,18 @@
   nav {padding-inline:6px}
 }
 @media (max-width:720px) {
-  #modal:is([data-screen="campaign"],[data-screen="graphics"],[data-screen="heroes"]) {padding:14px}
-  #modal .window-head {margin:-11px -11px 16px;gap:12px;padding:0 54px 0 16px}
-  #modal .window-head small {font-size:13px}
-  #modal .window-head h2 {font-size:24px}
-  #modal .window-head>.i {width:40px}
-  .window-head .i-tune {height:40px;padding:5px}
-  .window-head .i-crest {height:61px}
+  #modal:is([data-screen="campaign"],[data-screen="graphics"],[data-screen="heroes"]) {--pad:14px}
+  #modal .window-head {gap:10px;padding:6px 9px 6px 14px;min-height:56px}
+  #modal .window-head h2 {font-size:clamp(19px,5.6vw,24px)}
+  #modal .window-head>.i {width:25px;height:25px}
+  #modal .window-head>.i-crest {width:36px;height:56px}
+  .enemy {grid-template-columns:1fr;gap:4px}
+  .enemy>b {justify-content:start;gap:1em}
+  #modal .outcome h2 {font-size:clamp(22px,6.6vw,28px)}
+  .outcome {padding:.9em;min-height:7em}
+  .reward {gap:.6em;padding:.6em}
+  .reward b {font-size:1.1em}
+  .results b {font-size:1.25em}
   .mission {gap:.56em}
   .mission h3 {font-size:16px}
   [data-map] .landscape {height:74px;width:29%}
@@ -219,23 +240,21 @@
   .weather {gap:6px;margin-top:12px;padding-top:10px}
   .weather button {font-size:14px;gap:6px}
   .weather strong {display:none}
-  #modal .ability-info button {font-size:14px;gap:5px}
+  #modal .ability-info summary {font-size:14px;gap:5px}
 }
 @media (max-width:479px), (max-width:559px) and (orientation:portrait) {
   #modal .roster {grid-auto-flow:row}
   .roster article {
     display:grid;grid-template-columns:38% minmax(0,1fr);
-    grid-template-rows:1fr 1fr auto;column-gap:8px;
+    grid-template-rows:auto auto auto;column-gap:8px;
   }
   .bust {grid-row:1/3;justify-self:center;max-width:124px}
   .roster h3 {grid-row:3;align-self:center;font-size:clamp(16px,4.7vw,21px);margin:0}
   #modal .hero-role {grid-column:1/-1;grid-row:4;min-height:0;margin:.55em 0 .12em}
-  #modal .ability-info button {font-size:clamp(14px,4.25vw,17px)}
-  #modal .ability-info p {left:3px;right:3px;top:1px}
+  #modal .ability-info summary {font-size:clamp(13px,3.8vw,17px)}
   .roster [data-hero] {margin-top:5px;font-size:clamp(13px,4vw,16px)}
 }
 @media (max-width:519px), (max-width:559px) and (orientation:portrait) {
-  #modal .mission .hint {font-size:11.5px}
   [data-graphics] .landscape {width:27%;min-height:58px}
   #modal .mission h3 {font-size:clamp(14px,4vw,17px)}
 }
@@ -243,7 +262,8 @@
   .mission {gap:5px}
   [data-map] .landscape {width:26%}
   [data-map] div {font-size:12px}
-  #modal .window-head small {font-size:12px}
+  #modal .window-head>.i:not(.i-crest) {display:none}
+  #modal .ability-info summary .i:not(.i-down) {display:none}
   .weather button {gap:3px;font-size:13px}
 }
 @media (max-height:539px) and (min-width:480px) {
@@ -254,12 +274,12 @@
   .roster h3 {font-size:18px;margin:0 0 .15em}
   #modal .hero-role {font-size:12px;margin:0 0 .35em}
   .roster [data-hero] {margin-top:4px}
-  #modal .ability-info button,.roster [data-hero] {min-height:39px;font-size:clamp(12px,2.4vw,14px)}
+  #modal .ability-info summary,.roster [data-hero] {min-height:39px;font-size:clamp(12px,2.4vw,14px)}
 }
 @media (max-height:539px) and (min-width:520px) {
-  #modal:is([data-screen="graphics"],[data-screen="campaign"]) {padding:10px 14px 12px;width:min(94vw,680px)}
-  #modal .window-head {min-height:42px;margin:-7px -11px 7px;padding-left:22px}
-  #modal .window-head small {display:none}
+  #modal:is([data-screen="graphics"],[data-screen="campaign"]) {--pad:12px;width:min(94vw,680px)}
+  #modal .window-head {min-height:46px;padding:3px 12px;margin-bottom:8px}
+  #modal .window-head span {display:none}
   #modal .window-head h2 {font-size:24px}
   .window-head .i-crest {width:31px;height:46px}
   .window-head .i-tune {width:39px;height:39px;padding:5px}

@@ -56,13 +56,13 @@
   #findHero.suggested {border-radius:5px;background:#ffbf3529;outline-offset:-1px}
   #tutorial {width:min(224px,86vw);font-size:13px;padding:9px 10px 0}
   #lesson h2 {font-size:16px}
-  #skipTutorial {min-height:38px;margin-top:4px;font-size:12px}
+  #skipTutorial {min-height:44px;margin-top:4px;font-size:12px}
 }
 @media (max-height:360px) and (orientation:landscape) {
   #tutorial {padding:6px 7px 0;font-size:12px;line-height:1.24}
   #lesson h2 {font-size:15px;margin-bottom:3px}
   #lesson .i {display:none}
-  #skipTutorial {min-height:32px;margin-top:3px}
+  #skipTutorial {min-height:38px;margin-top:3px}
 }
 @media (max-width:479px), (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:960px) {
   #speed.suggested::after {top:calc(100% + 56px)}

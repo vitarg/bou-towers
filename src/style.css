@@ -106,7 +106,7 @@ kbd {font:700 .88rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
   text-shadow:var(--engraved);
   pointer-events:auto;
 }
-.plate,.primary,.minor,#dismiss,.mission,.roster article,.weather button,.ability-info button,.comparison div {
+.plate,.primary,.minor,#dismiss,.mission,.roster article,.weather button,.ability-info summary,.comparison div {
   corner-shape:bevel;
 }
 .banded {
@@ -121,7 +121,7 @@ kbd {font:700 .88rem 'Manrope Variable',sans-serif;border:1px solid #ffe6af54;bo
   pointer-events:none;
 }
 .banded::after {left:auto;right:-1px;transform:scaleX(-1)}
-header,nav,#stats,.stat,.coins,.row,#guide,#scouts,.scout,#paused,#toast,.numbers,.marker {
+header,nav,#stats,.stat,.coins,.row,#guide,#scouts,.scout,#paused,#toast,.marker {
   display:flex;align-items:center;
 }
 header {
@@ -132,7 +132,7 @@ header {
   height:calc(var(--rail)*1.07);padding:0 2.9vw 0 1.65vw;text-align:left;gap:1.45vw;
 }
 #chapter .i-crest {align-self:flex-start;height:calc(var(--rail)*1.48);width:calc(var(--rail)*.97);margin-top:-2px}
-#chapter small,.stat small {display:block;font:inherit;color:inherit;font-size:.81em;letter-spacing:.012em}
+#chapter small,.stat small {display:block;font:700 max(12px,.78em)/1.25 'Manrope Variable',sans-serif;color:#f0ca94;letter-spacing:.012em}
 #year::after {content:"";display:inline-block;width:.32em;height:.32em;margin:0 0 .16em .5em;background:#eeb960;transform:rotate(45deg)}
 #chapter:hover,.minor:hover,#graphics:hover,#panorama:hover {filter:brightness(1.16)}
 #stats {
@@ -148,7 +148,7 @@ header {
 .stat .i-heart {width:2em}
 .stat .i-flag {color:var(--gold)}
 .stat strong {display:block;font-size:1.28em;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.stat em {font-size:.85em;color:inherit;letter-spacing:0}
+.stat em {font-size:.85em;color:#e3cda9;letter-spacing:0}
 #hp.low {color:#ff8966}
 #gold {color:var(--gold)}
 nav {height:calc(var(--rail)*.93);padding:0 calc(var(--cap) + .4rem)}
@@ -160,6 +160,7 @@ nav button+button:before,#zoom button+button:before {
 nav button:hover,#zoom button:hover {background:#f5d89416}
 #speed {width:clamp(54px,4.2vw,80px);gap:.18em}
 #speed .i {width:1em}
+#speed[aria-pressed=true] {background:#0d4c40;color:#ffe49e;box-shadow:inset 0 0 0 1px #e9bd74}
 #graphics {
   position:absolute;right:0;top:calc(100% + 10px);padding:0 .78em;height:2.5em;gap:.45em;
   font:800 clamp(12px,.86vw,16px) 'Manrope Variable',sans-serif;
@@ -272,6 +273,7 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   font:700 clamp(14px,1.15vw,22px) var(--serif);
 }
 #scouts>div {width:100%}
+.scout-label {display:none}
 .scout {gap:.6em;white-space:nowrap}
 .scout+.scout {margin-top:.22em}
 .scout strong {font-weight:700;flex:1;border-right:2px solid #11080399;box-shadow:1px 0 #f6bd7040;text-align:left}
@@ -309,7 +311,7 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   color:var(--text);text-shadow:var(--engraved);background:linear-gradient(#0b4536aa,#06231abb),var(--timber);
   border-color:#4c8069;box-shadow:var(--shadow);font-size:clamp(15px,1.25vw,24px);isolation:isolate;
 }
-.progress {position:absolute;left:0;top:0;bottom:0;background:#157c66;z-index:-1;transition:width .23s}
+.progress {position:absolute;left:0;bottom:1px;height:4px;background:#78eabe;z-index:-1;transition:width .23s}
 .minor {background:var(--timber);color:var(--cream);border:1px solid #81583b;padding:.62rem 1rem;border-radius:6px;box-shadow:var(--bevel),var(--shadow)}
 .primary.small {font-size:1em;padding:.45rem .9rem;min-height:2.82rem}
 #detail p,#modal p {margin:.57rem 0 .74rem;line-height:1.5;color:var(--cream)}
@@ -335,6 +337,7 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 #detail .tower-heading h2 {font-size:1.39em}
 #detail em {color:inherit}
 #detail .tower-heading p {margin:.22em 0 0;font-size:.95em;line-height:1.25}
+#detail .tower-heading strong {color:var(--gold)}
 .comparison {display:flex;gap:.38em;font:700 1em var(--serif)}
 .comparison div {
   padding:.34em .26em;flex:auto;text-align:center;white-space:nowrap;
@@ -342,7 +345,7 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   box-shadow:inset 0 2px 0 #f4c88842,0 2px 3px #160903;
 }
 .comparison .i {width:1.25em;height:1.25em;margin:0 .47em .18em 0}
-.comparison span {display:block;font-size:1.18em;line-height:1.2}
+.comparison span {display:block;font-size:1.18em;line-height:1.2;font-variant-numeric:tabular-nums}
 .comparison b {font-weight:700}
 .comparison .good {color:#99f2ae}
 #detail .row {display:flex;flex-direction:column;align-items:stretch;grid-column:2;grid-row:1/3;gap:.3em;margin:1.75em 0 0}
@@ -352,10 +355,9 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
 #detail .row>span {text-align:center}
 #detail .note {grid-column:1/-1}
 #cancel,#dismiss {position:absolute;top:.82rem;right:.82rem;width:2.1rem;height:2.1rem}
-#cancel {top:.2em;right:.3em}
+#cancel {top:0;right:0;width:2.55em;height:2.55em}
 #cancel svg {width:1.2em;stroke-width:3}
-.numbers {justify-content:space-between;background:#0e060380;padding:.53rem .76rem;border-radius:5px;gap:.8rem;color:var(--subtle);font-size:.9em}
-.numbers b {color:var(--text);margin-left:.19rem}
+#upgrade:disabled {background:#4b3827;border-color:#967951;color:#dfcdb2;opacity:1;filter:none;text-shadow:var(--engraved)}
 .row {justify-content:space-between;gap:.7rem;margin-top:.85rem}
 @keyframes show {from{opacity:0;transform:translate(-50%,6px)}}
 @keyframes appear {from{opacity:0;transform:scale(.97)}}
@@ -387,7 +389,6 @@ nav button:hover,#zoom button:hover {background:#f5d89416}
   #dock {bottom:20px}
   #start {height:44px;font-size:21px}
   #scouts {font-size:14px}
-  #detail {font-size:13px}
 }
 @media(prefers-reduced-motion:reduce) {
   #hud button,.progress {transition:none}

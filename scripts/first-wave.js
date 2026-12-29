@@ -138,6 +138,13 @@ async function play(file) {
     await click(/^Пропустить обучение$/)
     assert(await tutorial.isHidden())
     await click(/^Как играть/)
+    const help = tab.getByRole('dialog')
+    assert.equal(await help.locator('details[open]').count(), 1)
+    const keys = help.locator('details[data-keys]')
+    await keys.locator('summary').press('Enter')
+    assert(await keys.getByText('Скорость боя').isVisible())
+    await help.locator('#dismiss').press('Shift+Tab')
+    assert(await help.locator('button:focus').last().evaluate(el => el.dataset.act === 'resume'))
     await click(/^Включить обучение в первой главе$/)
     await lesson('Защитите аул')
     assert.equal(await gold(), '260')
@@ -147,7 +154,9 @@ async function play(file) {
     const scout = tab.getByRole('dialog')
     const times = await scout.locator('time').allTextContents()
     assert.deepEqual([...times], ['Сразу', 'Через 17 с'])
+    assert.equal(await scout.locator('.routes h3 b').innerText(), '×11')
     await click(/^К карте$/)
+    assert(await tab.locator('#scouts').evaluate(el => document.activeElement === el))
 
     step = 'выбор площадки внутри первого изгиба и отмена без покупки'
     const wheel = tab.locator('#build')
@@ -233,7 +242,9 @@ async function play(file) {
     const suggestedSpeed = tab.locator('#speed.suggested')
     await suggestedSpeed.waitFor()
     await click(/^1×/)
+    assert.equal(await tab.locator('#speed').getAttribute('aria-pressed'), 'true')
     await click(/^2×/)
+    assert.equal(await tab.locator('#speed').getAttribute('aria-pressed'), 'false')
     assert(await suggestedSpeed.isHidden(), 'После смены скорости подсказка осталась')
 
     step = 'улучшение лучников за 85 монет'

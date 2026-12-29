@@ -156,7 +156,7 @@ function refresh() {
   ui.painted=view.painted
   ui.canReplay=battle.paused&&view.painted&&!!view.reel.scene()
   ui.lesson=tutorialStep(battle,ui)
-  if(ui.lesson) view.markersDirty=true
+  if(ui.lesson || ui.selected) view.markersDirty=true
   stats(battle,ui)
 }
 
@@ -436,7 +436,6 @@ function pick(x,y) {
     return
   }
   ui.selected=ui.selected===pad ? null : pad
-  if(!pad.tower)view.markersDirty=true
   ui.kind=null
   ui.inspect=null
   audio.play(ui.selected?'select':'click',pad.x/21)
@@ -649,11 +648,6 @@ function controls() {
       return
     }
     if(btn.disabled) return
-    // Keep a skill explanation open after a tap, including on iOS.
-    if(btn.closest('.ability-info')) {
-      btn.focus({preventScroll:true})
-      return
-    }
     // Pointer release handles taps and drags. Keep keyboard activation.
     if(e.detail && (btn.id==='aim' || btn.classList.contains('sector'))) return
     if(e.detail && (ui.home || ui.modal)) {
@@ -728,6 +722,14 @@ function controls() {
     }
     if(ui.modal) {
       if(code==='Escape'&&!e.repeat) dismiss()
+      if(code==='Tab'&&!$('modal').querySelector('dialog[open]')){
+        const stops=[...$('modal').querySelectorAll('button,input,select,summary,a[href],[tabindex]')]
+          .filter(el=>el.tabIndex>=0 && !el.disabled && el.getClientRects().length)
+        if(stops.length && (e.target===(e.shiftKey?stops[0]:stops.at(-1)) || !$('modal').contains(e.target))){
+          e.preventDefault()
+          stops[e.shiftKey?stops.length-1:0].focus()
+        }
+      }
       return
     }
     if(ui.home){
@@ -737,8 +739,7 @@ function controls() {
       }
       return
     }
-    if(code==='Space' && (e.target===$('home') || e.target===$('pauseReplay') || e.target===$('skipTutorial')))return
-    if(code==='Space' && e.target.classList?.contains('sector'))return
+    if(code==='Space' && e.target.matches?.('button:focus'))return
     if(code==='Tab' && !$('build').hidden){
       e.preventDefault()
       const sectors=Object.keys(towers)
@@ -874,7 +875,7 @@ function frame(now) {
       }
     }
     if(view.markersDirty) {
-      markers(view)
+      markers(view,ui.lesson?null:ui.selected)
       if(ui.lesson)placeTutorial(view,ui.lesson)
       view.markersDirty=false
     }
@@ -922,10 +923,6 @@ function mountHud() {
   mount(portraits,battle.hero)
   ui.inspectHero=false
   view.markersDirty=true
-  // When the pointer is over one skill and Tab moves to another, show only the last hint requested.
-  const popup=$('modal')
-  popup.addEventListener('focusin',()=>popup.classList.remove('mouse'))
-  popup.onpointermove=e=>popup.classList.toggle('mouse',e.pointerType==='mouse')
   for(const key of Object.keys(towers)) bindSector($(key),key)
   $('detail').onpointerover=e=>{ui.showUpgrade=e.pointerType==='mouse' && !!e.target.closest('#upgrade');dirty=true}
   $('detail').onpointerleave=()=>{ui.showUpgrade=false;dirty=true}

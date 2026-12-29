@@ -5,7 +5,7 @@ import { t } from './language.js'
 
 const files=import.meta.glob('../docs/ideas/*.md',{query:'?raw',import:'default',eager:true})
 const sketches=import.meta.glob('../docs/ideas/sketches/*.{svg,webp,png,jpg,jpeg}',{query:'?url',import:'default',eager:true})
-const symbols={'*':'sketch',mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools'}
+const symbols={'*':'sketch',mechanics:'compass',heroes:'shield',towers:'tower',enemies:'swords',locations:'flag',world:'trail',animation:'start',tools:'tools',prompts:'nib'}
 const normalize=text=>text.toLowerCase().replaceAll('ё','е')
 
 function viewSketch(button,title) {
@@ -24,11 +24,13 @@ function viewSketch(button,title) {
   viewer.querySelector('p').textContent=image.alt
   image.alt=''
   frame.append(image)
-  zoom.onclick=image.onclick=()=>{
+  zoom.onclick=image.onclick=event=>{
+    const x=event.target===image ? event.offsetX/image.clientWidth : .5
+    const y=event.target===image ? event.offsetY/image.clientHeight : .5
     const enlarged=frame.classList.toggle('enlarged')
     zoom.innerHTML=icon(enlarged?'less':'more')
     zoom.setAttribute('aria-label',enlarged?t('Уменьшить','Zoom out'):t('Увеличить вдвое','Zoom in 2×'))
-    frame.scrollTo((frame.scrollWidth-frame.clientWidth)/2,(frame.scrollHeight-frame.clientHeight)/2)
+    frame.scrollTo(frame.scrollWidth*x-frame.clientWidth/2,frame.scrollHeight*y-frame.clientHeight/2)
   }
   close.onclick=()=>viewer.close()
   viewer.onclick=e=>{if(e.target===viewer) viewer.close()}
@@ -104,19 +106,25 @@ export function showIdeas(modal) {
   const search=t('Поиск по идеям','Search ideas')
   const sections=t('Разделы','Categories')
   book.innerHTML=`<div class="idea-heading">
+      <button class="idea-back" aria-label="${t('Назад','Back')}" hidden>${icon('down')}<span>${t('Назад','Back')}</span></button>
       <h2 id="idea-heading" tabindex="-1">${icon('book')}${t('Копилка идей','Idea collection')}</h2>
-      <label>${icon('search')}<input type="search" placeholder="${t('Поиск','Search')}" aria-label="${search}"></label>
-      <select aria-label="${sections}"></select>
+      <div class="idea-search">
+        <label>${icon('search')}<input type="search" placeholder="${t('Поиск','Search')}" aria-label="${search}"></label>
+        <button aria-label="${t('Очистить поиск','Clear search')}" hidden>${icon('close')}</button>
+      </div>
+      <div class="idea-select"><select aria-label="${sections}"></select>${icon('down')}</div>
     </div>
     <div class="idea-topics" role="group" aria-label="${sections}"></div>
     <div class="idea-list" lang="ru" tabindex="0">
       <div class="idea-empty" role="status" hidden>
-        ${t('Ничего не найдено','No ideas found')}
-        <button class="minor">${t('Сбросить фильтры','Reset filters')}</button>
+        ${icon('search')}<strong></strong>
+        <button class="minor"></button>
       </div>
     </div>`
   const input=book.querySelector('input'), select=book.querySelector('select')
   const list=book.querySelector('.idea-list'), empty=book.querySelector('.idea-empty')
+  const clear=book.querySelector('.idea-search button'), back=book.querySelector('.idea-back')
+  const trail=[]
   const targets=new Map(), topics=new Map()
 
   function addTopic(id,label) {
@@ -153,6 +161,7 @@ export function showIdeas(modal) {
 
   function filter() {
     const words=normalize(input.value).trim().split(/\s+/)
+    clear.hidden=!input.value
     const onlySketches=select.value==='*'
     for(const item of all.rows) {
       item.matches=words.every(word=>item.text.includes(word))
@@ -169,14 +178,44 @@ export function showIdeas(modal) {
       }
       if(id===select.value) empty.hidden=count>0
     }
+    if(!empty.hidden) {
+      const count=all.rows.filter(item=>item.matches).length
+      empty.querySelector('strong').textContent=count ? t('В этом разделе совпадений нет','No matches in this category') : t('Ничего не найдено','No ideas found')
+      empty.querySelector('button').textContent=count ? t('Во всех разделах','All categories')+' · '+count : t('Сбросить фильтры','Reset filters')
+    }
     list.scrollTop=0
   }
-  function reset() {
-    input.value=select.value=''
+  function clearSearch() {
+    input.value=''
     filter()
+    input.focus()
   }
   input.oninput=select.onchange=filter
-  empty.querySelector('button').onclick=()=>{reset();input.focus()}
+  clear.onclick=clearSearch
+  input.onkeydown=event=>{
+    if(event.key!=='Escape' || !input.value) return
+    event.stopPropagation()
+    event.preventDefault()
+    clearSearch()
+  }
+  empty.querySelector('button').onclick=()=>{
+    select.value=''
+    if(all.rows.some(item=>item.matches)) {
+      filter()
+      list.focus()
+    } else clearSearch()
+  }
+  back.onclick=()=>{
+    const previous=trail.pop()
+    back.hidden=!trail.length
+    input.value=previous.query
+    select.value=previous.topic
+    filter()
+    for(const row of list.querySelectorAll('details[open]')) row.open=false
+    for(const row of previous.open) row.open=true
+    list.scrollTop=previous.top
+    previous.link.focus({preventScroll:true})
+  }
   book.onclick=event=>{
     // Buttons inside the reader must not trigger the game's dialog actions.
     event.stopPropagation()
@@ -185,10 +224,16 @@ export function showIdeas(modal) {
     event.preventDefault()
     const target=targets.get(link.dataset.idea)
     if(!target) return
-    if(target.closest('[hidden]')) reset()
-    const row=target.closest('details')
-    row.open=true
-    row.querySelector('summary').focus({preventScroll:true})
+    trail.push({link,query:input.value,topic:select.value,top:list.scrollTop,open:list.querySelectorAll('details[open]')})
+    back.hidden=false
+    if(target.closest('[hidden]')) {
+      input.value=select.value=''
+      filter()
+    }
+    for(let row=target.closest('details');row;row=row.parentElement.closest('details')) row.open=true
+    const focus=target.matches('details') ? target.querySelector('summary') : target
+    if(focus===target) focus.tabIndex=-1
+    focus.focus({preventScroll:true})
     target.scrollIntoView({block:'start'})
   }
   filter()

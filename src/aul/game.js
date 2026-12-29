@@ -9,36 +9,42 @@ import { createField } from './field.js'
 import { listenAul, playAul } from './sound.js'
 import './game.css'
 
-const button=(id,art,key='')=>`<button data-aul="${id}">${icon(art)}<span></span>${key?'<kbd>'+key+'</kbd>':''}</button>`
+const button=(id,art,style='',key='')=>`<button data-aul="${id}" class="${style}">${icon(art)}<span></span>${key?'<kbd>'+key+'</kbd>':''}</button>`
 const layout=`
   <div class="aul-top">
-    <div class="aul-status">
+    <div class="aul-status plate banded">
       <strong data-phase></strong>
       <span>${icon('coin')}<b data-gold></b><small data-income></small></span>
       <span>${icon('crest')}<b data-health></b></span>
     </div>
-    <div class="aul-view">${button('camera','expand','V')}${button('pause','pause')}</div>
+    <div class="aul-intel">
+      <button data-aul="intel" class="minor" aria-controls="aul-scouts" aria-expanded="false">
+        ${icon('swords')}<span></span>${icon('down')}
+      </button>
+      <div id="aul-scouts" data-scouts hidden></div>
+    </div>
+    <div class="aul-view plate">${button('camera','expand','','V')}${button('pause','pause')}</div>
   </div>
-  <div class="aul-intel">
-    ${button('intel','swords')}
-    <div data-scouts hidden></div>
-  </div>
-  <div class="aul-tip" role="status"></div>
-  <div class="aul-ride"><kbd>W A S D</kbd><span></span><kbd>Shift</kbd><span></span></div>
-  <div class="aul-aim"><kbd>Q</kbd><span></span><kbd>Shift</kbd><span></span></div>
-  <div data-aul="stick"><i></i></div>
-  <div class="aul-actions">
-    ${button('order','flag','R')}
-    ${button('buy','tools','E')}
-    ${button('night','start','Space')}
+  <div class="aul-controls">
+    <div class="aul-ride"><kbd>W A S D</kbd><span></span><kbd>Shift</kbd><span></span></div>
+    <div class="aul-aim"><kbd>Q</kbd><span></span><kbd>Shift</kbd><span></span></div>
+    <div data-aul="stick"><i></i></div>
+    <div class="aul-tip" role="status"></div>
+    <div class="aul-actions">
+      ${button('order','flag','minor','R')}
+      ${button('buy','tools','minor','E')}
+      <button data-aul="night" class="primary">
+        ${icon('hourglass')}<span><b></b><small></small></span><kbd></kbd>
+      </button>
+    </div>
   </div>
   <div class="aul-veil" hidden>
-    <section role="dialog" aria-labelledby="aul-caption">
+    <section class="plate" role="dialog" aria-modal="true" aria-labelledby="aul-caption">
       <small></small><h2 id="aul-caption"></h2>
       <div class="aul-report"></div>
-      ${button('resume','start')}
-      ${button('retry','redo')}
-      ${button('menu','menu')}
+      ${button('resume','start','primary')}
+      ${button('retry','redo','primary')}
+      ${button('menu','menu','minor')}
     </section>
   </div>`
 
@@ -123,8 +129,10 @@ export function createAul(view,leader,knife,audio,exit) {
     root.hidden=false
     document.body.classList.add('defending')
     controls.reset()
-    scouts.hidden=true
-    buttons.pause.setAttribute('aria-label',t('Пауза','Pause'))
+    showScouts(false)
+    buttons.pause.title=t('Пауза','Pause')
+    buttons.pause.setAttribute('aria-label',buttons.pause.title)
+    intel.title=t('Порядок атак','Attack schedule')
     const riding=root.querySelectorAll('.aul-ride span')
     write(riding[0],t('Ехать','Ride'))
     write(riding[1],t('Галоп','Gallop'))
@@ -132,7 +140,10 @@ export function createAul(view,leader,knife,audio,exit) {
     write(combat[0],t('Смена цели','Switch target'))
     write(combat[1],t('Удар с разгона','Charge'))
     cameraLabel(buttons.camera.getAttribute('aria-pressed')==='true')
-    label(night,t('Начать ночь','Start night'))
+    write(night.querySelector('b'),t('Начать ночь','Start night'))
+    write(night.querySelector('small'),t('Удерживай 1 с','Hold for 1s'))
+    price.parentElement.title=t('Монеты','Coins')
+    health.parentElement.title=t('Прочность родовой башни','Clan tower durability')
     forecast.title=t('Утром, если все здания уцелеют','Dawn income if all buildings survive')
     write(night.querySelector('kbd'),t('Пробел','Space'))
     label(buttons.resume,t('Продолжить','Resume'))
@@ -147,9 +158,13 @@ export function createAul(view,leader,knife,audio,exit) {
     lastFrame=null
     paused=value && !ended()
     audio.setPaused(paused)
+    const wasOpen=!veil.hidden
     veil.hidden=!paused && !ended()
     for (const child of root.children) if(child!==veil)child.inert=!veil.hidden
-    if(veil.hidden)return
+    if(veil.hidden){
+      if(wasOpen)buttons.pause.focus({preventScroll:true})
+      return
+    }
     const lost=game.phase==='lost'
     buttons.resume.hidden=!paused
     buttons.retry.hidden=paused
@@ -171,6 +186,8 @@ export function createAul(view,leader,knife,audio,exit) {
         <div>${t('Доход','Income')} +${total}<b>${icon('coin')} ${game.gold}</b></div>
         <p>${repaired}</p>`
     }
+    const primary=paused?buttons.resume:buttons.retry
+    primary.focus({preventScroll:true})
   }
   function togglePause() {
     audio.play('click')
@@ -199,12 +216,16 @@ export function createAul(view,leader,knife,audio,exit) {
       togglePause()
     }
   })
+  function showScouts(open){
+    scouts.hidden=!open
+    intel.setAttribute('aria-expanded',String(open))
+    if(!open)return
+    scouts.innerHTML=waves.map(({at,lane:id,count,heavy})=>
+      `<div><b>${at}${t(' с','s')}</b><strong>${lane(id)}</strong><span>${heavy?heavy+t(' тяж. + ',' heavy + '):''}${count-heavy} ${t('пеш.','foot')}</span></div>`).join('')
+  }
   intel.onclick=()=>{
     audio.play('click')
-    scouts.hidden=!scouts.hidden
-    intel.blur()
-    scouts.innerHTML=waves.map(({at,lane:id,count,heavy})=>
-      `<div><b>${at}${t(' с','s')}</b> ${lane(id)} · ${heavy?heavy+t(' тяж. + ',' heavy + '):''}${count-heavy} ${t('пеш.','foot')}</div>`).join('')
+    showScouts(scouts.hidden)
   }
 
   function names(){
@@ -218,7 +239,7 @@ export function createAul(view,leader,knife,audio,exit) {
     const day=game.phase==='day', battle=game.phase==='night'
     if(lastPhase!==game.phase){
       lastPhase=game.phase
-      scouts.hidden=true
+      showScouts(false)
       controls.cancelHold()
       aim.hidden=!battle
       buy.querySelector('svg').outerHTML=icon(battle?'locate':'tools')
@@ -245,7 +266,8 @@ export function createAul(view,leader,knife,audio,exit) {
     const command=game.canCommand()
     if(order.disabled===command)order.disabled=!command
     if(following)issuedOrder=true
-    label(order,following?t('Держать здесь','Hold here'):t('За мной','Follow me'))
+    label(order,following?t('Держать здесь','Hold here'):
+      command||hero.wounded?t('За мной','Follow me'):t('Подъедь к отряду','Ride to squad'))
     let hint=''
     if(day && site){
       const need=site.price-game.gold
@@ -264,7 +286,7 @@ export function createAul(view,leader,knife,audio,exit) {
     }
     if(day && !hint) {
       if(following && onTrail(hero))hint=t('Отряд идёт через двор','The squad takes the courtyard path')
-      else if(game.gold===6 && !issuedOrder && game.canCommand()) hint=t('Позови отряд и веди его вниз к Броду','Call your squad and ride down to the Ford')
+      else if(game.gold===6 && !issuedOrder && game.canCommand()) hint=t('Нажми «За мной» и езжай вниз к Броду','Choose “Follow me” and ride down to the Ford')
       else if(game.gold===6) hint=hero.z<3.9?t('Первый удар снизу, у Брода','First attack at the lower Ford'):t('Подъедь к месту с монетой','Ride up to a coin marker')
       else if(following) hint=t('Оставь отряд у ворот','Station the squad at the gate')
       else if(!issuedOrder && game.canCommand()) hint=t('Позови отряд кнопкой со знаменем','Use the flag to call your squad')

@@ -92,7 +92,7 @@ export function mount(portraits,hero) {
       </div>
       <nav class="plate banded">
         ${button('pause',t('Пауза · P', 'Pause · P'),'pause')}
-        <button id="speed" title="${t('Скорость боя · F', 'Battle speed · F')}" data-tip="${t('Ускорить бой', 'Speed up battle')}">${i('double')}<b id="rate">1×</b></button>
+        <button id="speed" title="${t('Скорость боя · F', 'Battle speed · F')}">${i('double')}<b id="rate">1×</b></button>
         ${button('sound',t('Выключить звук · M', 'Mute · M'),'sound')}
         <button id="language" title="${t('Switch to English','Переключить на русский')}" lang="${t('en','ru')}"><b>${t('EN','RU')}</b></button>
         ${button('help',t('Как играть · H', 'How to play · H'),'help')}
@@ -148,7 +148,11 @@ export function mapTitle({map,index}) {
   $('hud').classList.toggle('later',index>0)
 }
 
-export function markers(view){
+export function markers(view,selected){
+  if(view.compact && selected?.tower){
+    const [x,y]=view.screen(selected.x,0,selected.z)
+    $('detail').classList.toggle('opposite',view.h>=view.w?y>(view.mapTop+view.mapBottom)/2:x<view.w/2)
+  }else $('detail').classList.remove('opposite')
   const {map}=view.b
   const stand=view.painted&&view.b.index===2
   if(view.compact&&!stand)return
@@ -317,7 +321,7 @@ function detail(b,s) {
   const price=def.upgrade
   const level=high?'II':'I'
   const body=`<div class="tower-heading ${key}"><h2>${def.name} <em>· ${t(level+' уровень','Level '+level)}</em></h2>
-      <p>${high?t('Максимальный уровень. ', 'Max level. '):''}${def.bonus}</p></div>
+      <p><strong>${high?t('Максимальный уровень.', 'Max level.'):t('На II уровне ·', 'At level II ·')}</strong> ${def.bonus}</p></div>
       ${statLine(high?next:base,high?null:next)}
       <div class="row">
         ${high?`<span>${t('Побеждено', 'Defeated')} · <b id="defeated"></b></span>`:`<button class="primary small" id="upgrade" ${b.paused||price>b.gold?'disabled':''}>${i('up')} ${t('Улучшить', 'Upgrade')} ${coins(price)}</button>`}
@@ -382,6 +386,8 @@ export function stats(b,s){
   $('pause').setAttribute('aria-label',$('pause').title)
   write('pause',i(b.paused?'start':'pause'))
   write('rate',s.speed+'×')
+  $('speed').setAttribute('aria-pressed',s.speed>1)
+  $('speed').dataset.tip=s.speed>1?t('Обычная скорость','Normal speed'):t('Ускорить бой','Speed up battle')
   $('sound').title=s.muted?t('Включить звук · M','Unmute · M'):t('Выключить звук · M','Mute · M')
   $('sound').setAttribute('aria-label',$('sound').title)
   write('sound',i(s.muted?'muted':'sound'))
@@ -393,7 +399,7 @@ export function stats(b,s){
   if(scouts.dataset.wave!==waveKey) {
     const rows=preview(map,b.wave).map((r,j)=>`<span class="scout">${routeIcon(b.index,j)}<strong>${map.gates[j]}</strong>
       ${Object.entries(r).map(([k,n])=>`<span>${units[k].name} <b>×${n}</b></span>`).join('')}</span>`).join('')
-    scouts.innerHTML=`<div>${rows}</div><span class="touch">${i('swords')}</span>`
+    scouts.innerHTML=`<div>${rows}</div><span class="touch">${i('swords')}</span><span class="scout-label">${t('Разведка','Scouting')}</span>`
     scouts.dataset.wave=waveKey
   }
   const active=b.state==='active'
@@ -427,7 +433,8 @@ export function dialog(b,s,done,lowDetail,graphics) {
   const {map}=b
   const roster=availableHeroes(b.index)
   const hint=s.painted&&map.paintedHint||map.hint
-  const title=(kicker,head)=>`<small>${kicker}</small><h2>${head}</h2>`
+  const title=(head,art,context='')=>`<div class="window-head banded">${i(art)}
+    <div><h2>${head}</h2>${context?`<span>${context}</span>`:''}</div>${cancel}</div>`
   const action=(act,label,cls='primary')=>`<button class="${cls}" data-act="${act}">${label}</button>`
   const cancel=button('dismiss',t('Закрыть · Esc', 'Close · Esc'),'close')
   let content
@@ -443,31 +450,36 @@ export function dialog(b,s,done,lowDetail,graphics) {
           <div class="bust" aria-hidden="true"></div>
           <h3>${def.name}</h3>
           ${roster.length>1?`<p class="hero-role">${def.role}</p>`:''}
-          ${def.skills.map(({icon,name,info},j)=>`<div class="ability-info">
-            <button aria-describedby="${kind}-${j}"><kbd>${j?'E':'Q'}</kbd>${i(icon)}${name}</button>
-            <p role="tooltip" id="${kind}-${j}">${info}</p></div>`).join('')}
+          ${def.skills.map(({icon,name,info},j)=>`<details class="ability-info" name="${kind}">
+            <summary><kbd>${j?'E':'Q'}</kbd>${i(icon)}${name}${i('down')}</summary>
+            <p>${info}</p></details>`).join('')}
           <button data-hero="${kind}" class="${selected||!choose?'minor':'primary small'}" ${selected||!choose?'disabled':''}>${label}</button>
         </article>`
       }).join('')}</div>`
   }
   if(s.modal==='campaign'){
-    content=`<div class="window-head banded">${i('crest')}<div>${title(t('Горная Чечня · XIX век', 'Chechen mountains · 19th century'),t('Кампания', 'Campaign'))}</div></div>`+
+    content=title(t('Кампания', 'Campaign'),'crest',t('Горная Чечня · XIX век', 'Chechen mountains · 19th century'))+
       maps.map((m,j)=>`<button data-map="${j}" ${done<j?'disabled':''} ${j===b.index?'aria-current="true"':''} class="mission">
         <span class="landscape"></span><em>${m.numeral}</em>
-        <div><h3>${m.name}</h3>${m.year}${t(' год','')} · ${m.waves.length} ${t('волн','waves')}</div>
+        <div><h3>${m.name}</h3>${m.year}${t(' год','')} · ${m.waves.length} ${t('волн','waves')}
+          ${done<j?`<span class="unlock">${t('Пройдите главу ','Complete chapter ')}${maps[j-1].numeral}</span>`:''}</div>
         ${j===b.index&&s.home!=='new'?`<strong class="primary">${i('redo')}${t('Заново','Restart')}</strong>`:i(done<j?'lock':done>j?'check':'start')}
       </button>`).join('')
   }
   if(s.modal==='confirm') {
-    content=title(t('Смена карты', 'Change map'),maps[s.next].name)+
+    content=title(maps[s.next].name,'pass',t('Смена карты', 'Change map'))+
       `<p>${t('Текущий бой и постройки будут потеряны. Пройденные главы останутся открытыми.', 'Your current battle and towers will be lost. Completed chapters will stay unlocked.')}</p>`+
       `<div class="row">${action('resume',t('Отмена', 'Cancel'),'minor')}${action('switch',t('Начать заново', 'Restart'))}</div>`
   }
   if(s.modal==='restore') {
     const {sites,cost}=b.opening
-    const names=sites.map(({kind,level})=>towers[kind].name+(level?' II':' I')).join(' · ')
-    content=title(map.name,t('Вернуть первые башни?','Restore starting towers?'))+
-      `<p><b>${names}</b></p>
+    const counts=new Map()
+    for(const {kind,level} of sites) {
+      const label=towers[kind].name+(level?' II':' I')
+      counts.set(label,(counts.get(label)||0)+1)
+    }
+    content=title(t('Вернуть первые башни?','Restore starting towers?'),'tower',map.name)+
+      `<div class="opening">${Array.from(counts,([label,n])=>`<span>${label} <b>×${n}</b></span>`).join('')}</div>
       <p>${t('Глава начнётся заново. После покупки останется','The chapter will restart. After buying these towers you’ll have')} ${coins(map.coins-cost)}. ${roster.length>1?t('До начала волны можно сменить героя.', 'You can switch heroes before the wave starts.'):''}</p>`+
       action('restore',t('Вернуть за ','Restore for ')+coins(cost))+
       action('switch',t('Начать без башен · ','Start without towers · ')+coins(map.coins),'minor')
@@ -476,7 +488,7 @@ export function dialog(b,s,done,lowDetail,graphics) {
     const option=(value,selected,name,hint)=>`<button class="mission" data-graphics="${value}" aria-label="${name}" aria-pressed="${selected}" aria-describedby="hint-${value}">
       <span class="landscape"></span><div><h3>${name}</h3><span class="hint" id="hint-${value}">${hint}</span></div>
       <span class="ring">${selected?i('check'):''}</span></button>`
-    content=`<div class="window-head banded">${i('tune')}<div>${title(t('Настройки','Settings'),t('Графика','Graphics'))}</div></div>`
+    content=title(t('Настройки','Settings'),'tune')
     content+=`<div class="preferences">
       ${action('sound',i(s.muted?'muted':'sound')+(s.muted?t('Включить звук','Unmute'):t('Выключить звук','Mute')),'minor')}
       ${action('language',t('English','Русский'),'minor')}
@@ -499,22 +511,28 @@ export function dialog(b,s,done,lowDetail,graphics) {
     }
   }
   if(s.modal==='help'){
-    content=title(t('Горные башни', 'Mountain Towers'),t('Как играть', 'How to play'))+
-      action('tutorial',s.tutorial?t('Отключить обучение в первой главе','Disable Chapter I tutorial'):t('Включить обучение в первой главе','Enable Chapter I tutorial'),'minor')+
-      (done? action('heroTutorial',s.heroTutorial?t('Отключить обучение с Зелимханом','Disable Zelimkhan tutorial'):t('Включить обучение с Зелимханом','Enable Zelimkhan tutorial'),'minor'):'')+
-      (done>=2? action('idrisTutorial',s.idrisTutorial?t('Отключить обучение с Идрисом','Disable Idris tutorial'):t('Включить обучение с Идрисом','Enable Idris tutorial'),'minor'):'')+`
-      <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>
+    const topic=(icon,name,body,attrs='')=>`<details class="topic" ${attrs}>
+      <summary>${i(icon)}${name}${i('down')}</summary>${body}</details>`
+    content=title(t('Как играть','How to play'),'book')+`
+      <p>${t('В этой вымышленной истории вы защищаете три аула от отрядов Российской империи. Каждый прорыв снижает прочность аула. Чтобы победить, продержитесь до конца последней волны.', 'In this fictional campaign you defend three villages from the forces of the Russian Empire. Each enemy that gets through damages the village. Survive the last wave to win.')}</p>`+
+      topic('tower',t('Как построить башню','Building a tower'),`
       <p>${t('Нажмите на пустой каменный круг. В кольце сверху — стрелки, слева — лучники, справа — пушка. Нажмите на сектор, чтобы построить башню. Чтобы закрыть кольцо, нажмите мимо него.', 'Select an empty stone circle. The ring shows riflemen at the top, archers on the left and a cannon on the right. Select a sector to build or tap outside to cancel.')}</p>
-      <p>${t('Наведите мышь на сектор или задержите на нём палец, чтобы увидеть дальность без покупки. Полоски покажут, где стреляют сразу две башни. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Hover over a sector or press and hold it to see the range without buying. Stripes show where two towers can fire. Select a built tower to upgrade or sell it.')}</p>
+      <p>${t('Наведите мышь на сектор или задержите на нём палец, чтобы увидеть дальность без покупки. Полоски покажут, где стреляют сразу две башни. Нажмите на готовую башню, чтобы улучшить или продать её.', 'Hover over a sector or press and hold it to see the range without buying. Stripes show where two towers can fire. Select a built tower to upgrade or sell it.')}</p>`,'open')+
+      topic('coin',t('Монеты и продажа','Coins and refunds'),`
+      <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>`)+
+      (b.hero?topic('shield',t('Управление героем','Hero controls'),`
       ${roster.length>1?`<p>${t('До первой волны нажмите на портрет, чтобы выбрать героя.', 'Select the portrait to choose a hero before the first wave.')}</p>`:''}
-      ${b.hero?`<p class="desktop">${t('Нажмите на землю, чтобы герой туда пошёл. Он атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the ground to move your hero. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
+      <p class="desktop">${t('Нажмите на землю, чтобы герой туда пошёл. Он атакует сам. В бою нажмите Q для первого умения или E и укажите точку для второго.', 'Click the ground to move your hero. Heroes attack automatically. In battle, press Q for the first skill or press E and pick a spot for the second.')}</p>
       <p class="touch">${t('Коснитесь земли, чтобы герой туда пошёл. В бою нажмите на первое умение или перетащите второе на цель.', 'Tap the ground to move your hero. In battle, tap the first skill or drag the second to its target.')}</p>
-      <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>`:''}
+      <p>${i('locate')} ${t('Кнопка рядом с портретом покажет героя, сохранив масштаб.', 'Use the button next to the portrait to find your hero at the current zoom level.')}</p>`):'')+
+      topic('compass',t('Карта и разведка','Map and scouting'),`
       <p class="touch">${t('Двигайте карту одним пальцем, меняйте масштаб двумя. Кнопка с рамкой возвращает обзор. Скрещённые мечи открывают состав волны.', 'Drag to move the map and pinch to zoom. Tap the frame to reset the view. Crossed swords show the wave details.')}</p>
-      <p>${t('За побеждённых врагов и за каждую волну вы получаете монеты. Строить можно и в бою. До первого выстрела продажа возвращает всю цену, затем 75%.', 'Earn coins for defeating enemies and clearing waves. You can build during battle. Sell a tower before its first shot for a full refund, or get 75% back after it fires.')}</p>
-      ${s.painted?`<p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. Use the download arrow for a clean still, then Return to resume.')} ${b.hero?t('В портрете героя потяните за фон, чтобы обойти героя.','In Hero portrait, drag to orbit.'):''}</p>`:''}
-      ${s.painted?`<p>${i('redo')} ${t('После залпа откройте «Повтор» на паузе или в фоторежиме. Нажмите «К удару», чтобы остановиться на вспышке попадания. Чтобы рассмотреть бойца вблизи, вернитесь к виду «Игровое поле» и нажмите на него.', 'After a volley, pause or open photo mode and tap Replay. Tap Impact to freeze the moment the shot lands. For a close-up, return to Battlefield and tap a soldier or rider.')}</p>`:''}
-      <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>
+      <p class="desktop">${t('Перетаскивайте карту мышью, меняйте масштаб колесом. Клавиша R возвращает общий вид. Нажмите на состав волны над кнопкой старта, чтобы узнать время выхода отрядов.', 'Drag to move the map and scroll to zoom. Press R to reset the view. Select the wave preview above Start to see when each group arrives.')}</p>
+      <p>${i('tune')} ${t('Если бой тормозит, нажмите на значок настроек графики и выберите «Лёгкая».','If battles feel slow, open graphics settings and choose Low.')}</p>`)+
+      (s.painted?topic('camera',t('Фоторежим и повтор','Photo mode and replay'),`
+      <p>${i('camera')} ${t('Фоторежим останавливает бой. Выберите ракурс, освещение и погоду. Стрелка вниз сохранит снимок без меню. Вернитесь в бой кнопкой «К игре».','Photo mode freezes combat. Choose a view, light and weather. Use the download arrow for a clean still, then Return to resume.')} ${b.hero?t('В портрете героя потяните за фон, чтобы обойти героя.','In Hero portrait, drag to orbit.'):''}</p>
+      <p>${i('redo')} ${t('После залпа откройте «Повтор» на паузе или в фоторежиме. Нажмите «К удару», чтобы остановиться на вспышке попадания. Чтобы рассмотреть бойца вблизи, вернитесь к виду «Игровое поле» и нажмите на него.', 'After a volley, pause or open photo mode and tap Replay. Tap Impact to freeze the moment the shot lands. For a close-up, return to Battlefield and tap a soldier or rider.')}</p>`):'')+
+      topic('tools',t('Управление с клавиатуры','Keyboard shortcuts'),`
       <div class="keys">
       ${s.painted?`<div>${t('Фоторежим / скрыть меню','Photo mode / hide menu')} <b>C</b></div><div>${t('Замедленный повтор','Slow-motion replay')} <b>V</b></div><div>${t('Снимок в фоторежиме','Save still in photo mode')} <b>K</b></div>`:''}
       ${b.hero?`<div>${t('Найти героя', 'Find hero')} <b>G</b></div>`:''}
@@ -522,35 +540,59 @@ export function dialog(b,s,done,lowDetail,graphics) {
       <div>${t('Камера', 'Camera')} <b>${t('Тянуть мышью · WASD', 'Drag · WASD')}</b></div><div>${t('Масштаб / обзор', 'Zoom / reset view')} <b>${t('Колесо · R', 'Wheel · R')}</b></div>
       <div>${t('Отмена', 'Cancel')} <b>${t('ПКМ · Esc', 'Right click · Esc')}</b></div><div>${t('Разведка', 'Scouting')} <b>I</b></div>
       <div>${t('Скорость боя', 'Battle speed')} <b>F</b></div><div>${t('Улучшение', 'Upgrade')} <b>U</b></div>
-      </div>`+action('resume',s.home?homeLabel():t('К карте', 'Back to map'))
+      </div>`,'data-keys')+
+      `<div class="training"><h3>${t('Обучение','Tutorials')}</h3>`+
+      action('tutorial',s.tutorial?t('Отключить обучение в первой главе','Disable Chapter I tutorial'):t('Включить обучение в первой главе','Enable Chapter I tutorial'),'minor')+
+      (done? action('heroTutorial',s.heroTutorial?t('Отключить обучение с Зелимханом','Disable Zelimkhan tutorial'):t('Включить обучение с Зелимханом','Enable Zelimkhan tutorial'),'minor'):'')+
+      (done>=2? action('idrisTutorial',s.idrisTutorial?t('Отключить обучение с Идрисом','Disable Idris tutorial'):t('Включить обучение с Идрисом','Enable Idris tutorial'),'minor'):'')+
+      '</div>'+action('resume',s.home?homeLabel():t('К карте', 'Back to map'))
   }
   if(s.modal==='intel'){
     const groups=map.waves[b.wave]
-    content=title(map.name,t('Разведка · Волна ', 'Scouting · Wave ')+(b.wave+1))+`<p>${hint}</p>`+
-      `<p>${t('Время выхода от начала волны', 'Time from wave start')}</p>`+
-      map.gates.map((gate,j)=>`<h3>${routeIcon(b.index,j)} ${gate}</h3>
-        <div class="numbers schedule">${groups.filter(g=>g.path===j).map(({kind,count,start})=>
-          `<span><time datetime="PT${start}S">${start ? t('Через ','After ')+start+t(' с',' s') : t('Сразу','At start')}</time> ${units[kind].name} <b>×${count}</b></span>`
-        ).join('')}</div>`).join('')+
-      [...new Set(groups.map(g=>g.kind))].map(key=>`<p><b>${units[key].name} · −${units[key].damage} ${i('heart')}</b> ${units[key].hint}</p>`).join('')+
+    content=title(t('Разведка · Волна ', 'Scouting · Wave ')+(b.wave+1),'swords',map.name)+
+      `<p>${hint}</p><h3>${t('Выход отрядов с начала волны','Departures from wave start')}</h3>
+      <div class="routes">${map.gates.map((gate,j)=>{
+        const rows=groups.filter(g=>g.path===j)
+        return `<section><h3>${routeIcon(b.index,j)} ${gate}<b>×${rows.reduce((n,g)=>n+g.count,0)}</b></h3>
+          ${rows.map(({kind,count,start})=>`<div class="departure">
+            <time datetime="PT${start}S">${start ? t('Через ','After ')+start+t(' с',' s') : t('Сразу','At start')}</time>
+            ${units[kind].name} <b>×${count}</b></div>`).join('')}</section>`
+      }).join('')}</div>
+      <h3>${t('Урон аулу при прорыве','Village damage per enemy')}</h3>`+
+      [...new Set(groups.map(g=>g.kind))].map(key=>`<div class="enemy">
+        <b>${units[key].name} <span>−${units[key].damage} ${i('heart')}</span></b>
+        <p>${units[key].hint}</p></div>`).join('')+
       action('resume',t('К карте', 'Back to map'))
   }
   if(s.modal==='end'){
     const won=b.state==='won', last=b.index===maps.length-1
     const lost=b.leaks.at(-1)
-    content=title(t('Глава ', 'Chapter ')+map.numeral+' · '+map.name,won?last?t('Кампания пройдена', 'Campaign complete'):t('Аул защищён', 'Village defended'):t('Оборона прорвана', 'Village overrun'))+
-      `<div class="numbers"><span>${t('Аул', 'Village')} <b>${b.hp} / ${map.hp}</b></span><span>${t('Волна', 'Wave')} <b>${b.wave+1} / ${map.waves.length}</b></span><span>${t('Побеждено', 'Defeated')} <b>${b.kills}</b></span></div>`+
-      (won?`<p>${t('Аул выстоял! За последнюю волну вы получили', 'The village held! Final wave reward')} ${coins(map.bonus)}. ${last?t('Все три главы можно пройти заново.', 'All three chapters are available to replay.'):t('Открыта следующая глава «','Next chapter unlocked “')+maps[b.index+1].name+t('».','”.')}</p>`:
-        `<p>${t('Последний прорыв через','Last breach at')} ${map.gates[lost.path]} — ${units[lost.kind].name.toLowerCase()}. ${units[lost.kind].hint}</p><p>${hint}</p>`)+
-      (won&&s.unlocked ? `<p><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b><br>${b.index===0?t('Он поможет защитить два перевала.', 'He’ll help you defend the two passes.'):t('В третьей главе выберите героя перед первой волной.', 'Choose your hero before the first wave of Chapter III.')}</p>` : '')+
+    const chapter=t('Глава ', 'Chapter ')+map.numeral+' · '+map.name
+    const result=won ? last?t('Кампания пройдена','Campaign complete'):t('Аул защищён','Village defended')
+      : t('Оборона прорвана','Village overrun')
+    content=`<div class="outcome ${won?'won':'lost'}" data-scene="${b.index}">
+        <h2>${result}</h2><span>${chapter}</span>
+      </div>
+      <div class="results">
+        <div>${t('Аул','Village')}<b>${i('heart')}${b.hp} / ${map.hp}</b></div>
+        <div>${t('Волна','Wave')}<b>${i('flag')}${b.wave+1} / ${map.waves.length}</b></div>
+        <div>${t('Побеждено','Defeated')}<b>${i('swords')}${b.kills}</b></div>
+      </div>`+
+      (won?`<p>${t('За последнюю волну','Final wave reward')} ${coins(map.bonus)}.
+        ${last?t('Все три главы можно пройти заново.', 'All three chapters are available to replay.'):t('Открыта следующая глава «','Next chapter unlocked “')+maps[b.index+1].name+t('».','”.')}</p>`:
+        `<p><b>${t('Последний прорыв','Last breach')} · ${map.gates[lost.path]}</b></p>
+         <p>${units[lost.kind].name}. ${units[lost.kind].hint}</p><p>${hint}</p>`)+
+      (won&&s.unlocked ? `<div class="reward" data-character="${s.unlocked}">
+        <span class="medallion" aria-hidden="true"></span>
+        <div><b>${t('Новый герой','New hero')} · ${heroes[s.unlocked].name}</b>
+        <p>${b.index===0?t('Он поможет защитить два перевала.', 'He’ll help you defend the two passes.'):t('В третьей главе выберите героя перед первой волной.', 'Choose your hero before the first wave of Chapter III.')}</p></div></div>` : '')+
       action(won&&!last?'next':'retry',won?last?t('Пройти карту заново', 'Replay map'):t('Следующая глава', 'Next chapter'):t('Переиграть карту', 'Retry map'))+
-      action('campaign',t('Все главы', 'All chapters'),'minor')+
-      action('home',homeLabel(),'minor')
+      `<div class="row">${action('campaign',t('Все главы', 'All chapters'),'minor')}${action('home',homeLabel(),'minor')}</div>`
   }
   const modal=$('modal')
   $('veil').hidden=!s.modal
   modal.dataset.screen=s.modal||''
-  modal.innerHTML=(s.modal && s.modal!=='end' ? cancel : '')+(content||'')
+  modal.innerHTML=(s.modal==='heroes'||s.modal==='ideas' ? cancel : '')+(content||'')
   modal.scrollTop=0
   if(s.modal==='ideas') {
     modal.setAttribute('aria-labelledby','idea-heading')

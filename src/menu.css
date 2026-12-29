@@ -72,10 +72,10 @@
   }
   #menu h1 {font-size:min(13.5vw,9vh)}
   :lang(en) #menu h1 {font-size:min(11.5vw,8vh)}
-  #menu .choices {order:1;width:min(70vw,39vh);font-size:min(5.7vw,3.55vh)}
+  #menu .choices {margin-top:auto;width:min(70vw,39vh);font-size:min(5.7vw,3.55vh)}
   #aul-play {
-    position:static;align-self:flex-end;margin:auto max(5vw,env(safe-area-inset-right)) 5vh 0;
-    font-size:clamp(16px,4.4vw,23px);
+    position:static;margin-top:.7em;width:min(70vw,39vh);
+    font-size:clamp(15px,4.25vw,23px);
   }
   #menu .choices::before {display:none}
   #menu .choices [data-open] {min-height:max(42px,2.1em)}

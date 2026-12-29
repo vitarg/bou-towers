@@ -106,7 +106,8 @@ export class Gallery {
     }
     el.onpointercancel=el.onlostpointercapture=e=>this.gestures.cancel(e)
     el.onfocusout=e=>{
-      if(e.relatedTarget&&!el.contains(e.relatedTarget))this.dismiss()
+      const select=e.target.closest('.select')
+      if(select&&e.relatedTarget&&!select.contains(e.relatedTarget))this.dismiss()
     }
   }
   show(first,won){
@@ -139,11 +140,15 @@ export class Gallery {
         ${selector('look',t('Стиль','Style'),looks())}
         ${selector('weather',t('Погода','Weather'),weatherNames())}
         ${won&&stand?`<button id="tour">${icon('start')}${t('Облёт рубежа','Victory flight')}</button>`:''}
-        ${button('snap','download',t('Сохранить кадр без меню · PNG','Save a clean still · PNG'))}
-        ${button('clean','expand',t('Скрыть или вернуть меню','Toggle menu'))}
+        ${button('snap','download',t('Сохранить кадр без меню · PNG · K','Save a clean still · PNG · K'))}
+        ${button('clean','expand',t('Скрыть или вернуть меню · C','Toggle menu · C'))}
       </div>
       <div class="timeofday" role="group" aria-label="${t('Время суток','Time of day')}">${days().map((name,i)=>`<button data-day="${i}">${name}</button>`).join('')}</div>
-      <div class="shots"><button data-step="-1" aria-label="${t('Назад','Previous')}">‹</button><div aria-live="polite"></div><button data-step="1" aria-label="${t('Вперёд','Next')}">›</button></div>
+      <div class="shots" role="group" aria-label="${t('Ракурс','Camera angle')}">
+        <button data-step="-1" aria-label="${t('Предыдущий ракурс','Previous angle')}" aria-keyshortcuts="ArrowLeft">${icon('down')}</button>
+        <div aria-live="polite" aria-atomic="true"><strong></strong><span></span></div>
+        <button data-step="1" aria-label="${t('Следующий ракурс','Next angle')}" aria-keyshortcuts="ArrowRight">${icon('down')}</button>
+      </div>
       <div class="lenses">
         <button data-zoom="1" aria-label="${t('Приблизить','Zoom in')}">${icon('more')}</button>
         <button data-zoom="0" aria-label="${t('Вся карта','Fit map')}">${icon('home')}</button>
@@ -177,7 +182,8 @@ export class Gallery {
       select.setAttribute('aria-label',select.title+' · '+name)
       for(const b of el.querySelectorAll(`[data-${key}]`))b.setAttribute('aria-pressed',+b.dataset[key]===choice[key])
     }
-    el.querySelector('.shots div').textContent=shotNames()[d.composition]
+    el.querySelector('.shots strong').textContent=shotNames()[d.composition]
+    el.querySelector('.shots span').textContent=`${d.shot+1} / ${d.shots.length}`
     el.classList.toggle('field',d.adjustable)
     el.querySelector('[data-zoom="0"]').setAttribute('aria-label',d.closeup?t('Вернуть ракурс','Reset camera'):t('Вся карта','Fit map'))
     this.gestures.view=d.action??(d.closeup?d.portrait:d.view)
@@ -296,8 +302,16 @@ export class Gallery {
       }
       return
     }
-    if(code==='Escape'){
-      if(this.dismiss())return
+    const select=target.closest?.('.select')
+    if(select&&(code==='ArrowDown'||code==='ArrowUp')){
+      const trigger=select.querySelector('[data-select]')
+      if(trigger.getAttribute('aria-expanded')!=='true')this.panel(trigger)
+      const options=trigger.nextElementSibling
+      if(target===trigger)(options.querySelector('[aria-pressed=true]')??options.firstElementChild).focus()
+      else if(code==='ArrowDown')(target.nextElementSibling??options.firstElementChild).focus()
+      else (target.previousElementSibling??options.lastElementChild).focus()
+    }else if(code==='Escape'){
+      if(this.dismiss())return e.preventDefault()
       if(this.el.classList.contains('clean'))this.toggleMenu()
       else if(this.d.replay)this.d.review(false)
       else if(this.d.flight)this.d.tour(false)

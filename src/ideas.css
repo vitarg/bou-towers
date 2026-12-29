@@ -15,61 +15,86 @@ nav #ideas:hover {color:var(--text)}
 }
 
 #modal:has(.idea-book) {
-  width:min(960px,95vw);height:min(740px,91dvh);padding:4px;
-  overflow:hidden;--rule:1px solid #d6bd8336;
+  width:min(1000px,95vw);height:min(760px,91dvh);padding:7px;
+  overflow:hidden;--rule:1px solid #d6bd833b;
 }
 #modal:has(.idea-book) #dismiss {
-  position:absolute;top:17px;right:15px;width:44px;height:44px;
-  background:none;margin:0;float:none;
+  position:absolute;top:19px;right:19px;width:44px;height:44px;
+  margin:0;float:none;
 }
 .idea-book {
   height:100%;display:grid;grid-template-columns:26% minmax(0,1fr);
   grid-template-rows:auto minmax(0,1fr);font-size:15px;
+  overflow:hidden;border-radius:6px;corner-shape:bevel;
 }
 .idea-heading {
   grid-column:1/-1;display:flex;align-items:center;gap:12px;
-  border-bottom:var(--rule);padding:14px 68px 14px 24px;
+  border-bottom:1px solid #dba16287;padding:12px 68px 12px 20px;
 }
 #modal .idea-heading h2 {
   display:flex;align-items:center;gap:12px;margin:0 auto 0 0;
   font-size:clamp(23px,2.1vw,30px);outline:none;
 }
 .idea-heading h2 .i {color:var(--gold);width:1.05em;height:1.05em}
-.idea-heading label,.idea-heading select {
-  display:flex;align-items:center;gap:10px;height:42px;width: min(38%,310px);
-  border-radius:7px;border:1px solid #d6bd835e;padding:0 12px;
-  background:#102422;color:var(--subtle);
+.idea-back,.sketch-bar button {
+  height:44px;min-width:44px;border:1px solid #d6bd8366;border-radius:6px;
+  background:#180e0866;color:var(--gold);
 }
-.idea-heading label:focus-within {border-color:var(--gold)}
-.idea-heading label .i {width:20px}
+.idea-back {padding:0 12px 0 7px;gap:3px}
+.idea-back .i {transform:rotate(90deg)}
+.idea-back:not([hidden])+h2 .i {display:none}
+.idea-search,.idea-select {
+  display:flex;align-items:center;gap:10px;height:44px;width:min(38%,320px);min-width:0;
+  border-radius:7px;border:1px solid #d6bd837d;padding:0 12px;
+  background:#102422;color:#c3d6c9;box-shadow:inset 0 2px 6px #04131180;
+}
+.idea-search:focus-within,.idea-select:focus-within {border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.idea-search label {display:flex;align-items:center;gap:inherit;min-width:0;flex:1;height:100%;cursor:text}
+.idea-search .i {width:20px}
+.idea-search button {flex:none;width:44px;height:44px;margin:0 -12px 0 -10px}
+.idea-search button:focus-visible {outline-offset:-5px}
 .idea-heading input {
   appearance:none;font:inherit;width:100%;min-width:0;height:100%;
   background:none;color:var(--text);border:none;outline:none;padding:0;
   caret-color:var(--gold);user-select:text;-webkit-user-select:text;
 }
-.idea-heading input::placeholder {color:var(--subtle)}
-.idea-heading select {display:none}
+.idea-heading input::placeholder {color:inherit;opacity:.76}
+.idea-heading input::-webkit-search-cancel-button {display:none}
+.idea-select {display:none}
 .idea-topics,.idea-list {
-  overflow:auto;overscroll-behavior:contain;scrollbar-color:#93845e61 transparent;
-  scrollbar-width:thin;
+  overflow:auto;overscroll-behavior:contain;scrollbar-color:#bca16f99 transparent;
+  scrollbar-width:thin;text-shadow:none;
 }
-.idea-topics {border-right:var(--rule);padding:15px 10px;background:#0b201f57}
+.idea-topics {border-right:var(--rule);padding:15px 11px;background:#081c1be8}
 .idea-topics button {
   width:100%;min-height:44px;padding:10px;text-align:left;gap:10px;
-  border-radius:6px;justify-content:start;color:#e0e0ce;font-size:14px;
+  border-radius:5px;justify-content:start;color:#d9e3d8;font-size:14px;
 }
 .idea-topics button+button {margin-top:3px}
+.idea-topics button:nth-child(2) {margin-bottom:13px;position:relative}
+.idea-topics button:nth-child(2)::after {
+  content:'';position:absolute;inset:auto 10px -8px;border-bottom:var(--rule);
+}
 .idea-topics .i {color:var(--gold);width:19px;height:19px}
 .idea-topics b {margin-left:auto;color:var(--subtle);font-size:13px;font-variant-numeric:tabular-nums}
 .idea-topics button:hover {background:#f5d89412}
-.idea-topics button[aria-pressed=true] {background:#efc68222;color:var(--gold);font-weight:800}
+.idea-topics button[aria-pressed=true] {
+  background:linear-gradient(90deg,#efc68238,#efc68216);box-shadow:inset 3px 0 var(--gold);
+  color:var(--gold);font-weight:800;
+}
 .idea-topics button[aria-pressed=true] b {color:inherit}
-.idea-list {padding:23px 30px 32px;scroll-padding-top:14px}
+.idea-list,.sketch-viewer {
+  background:radial-gradient(ellipse at top left,#21423f,transparent 90%),#112a28;
+}
+.idea-list {padding:23px 30px 32px;scroll-padding-top:14px;box-shadow:inset 0 3px 10px #020f1045}
+.idea-list:focus-visible,.sketch-frame:focus-visible {outline:2px solid var(--gold);outline-offset:-3px}
 .idea-list h3,.idea-text footer {
   color:var(--gold);font:800 12px/1.5 'Manrope Variable',sans-serif;
   letter-spacing:.11em;text-transform:uppercase;
 }
 .idea-list section:not([hidden]) ~ section {margin-top:22px}
+.idea-list section>h3 {display:flex;align-items:center;gap:12px}
+.idea-list section>h3::after {content:'';flex:1;height:1px;background:linear-gradient(90deg,#ffd58878,transparent)}
 .idea-list section>details {border-bottom:var(--rule)}
 .idea-list summary {
   display:flex;align-items:baseline;gap:18px;justify-content:space-between;
@@ -79,14 +104,17 @@ nav #ideas:hover {color:var(--text)}
 .idea-list summary:hover,.idea-list details[open]>summary {color:var(--gold)}
 .idea-list summary>span {min-width:0;overflow-wrap:anywhere;flex:1}
 .idea-list summary strong {font:700 20px/1.3 var(--serif)}
-.idea-list .i-down {align-self:flex-start;transition:transform .15s;margin:4px 0 0}
-.idea-preview {display:block;color:var(--subtle);font-size:14px;line-height:1.55;font-weight:500;margin-top:5px}
+#modal .idea-list .i-down {
+  align-self:flex-start;width:23px;height:23px;margin:2px 0 0;
+  color:var(--gold);transition:transform .15s;
+}
+.idea-preview {display:block;color:#cadbd2;font-size:15px;line-height:1.5;font-weight:500;margin-top:6px}
 .idea-list details[open]>summary .i-down {transform:rotate(180deg)}
 .idea-list details[open] .idea-preview {display:none}
 .idea-list section>details[open]>summary {padding-bottom:3px}
-.idea-text details {font-size:14px;color:var(--subtle)}
+.idea-text details {font-size:14px;color:#cadbd2}
 .idea-text summary {justify-content:start;align-items:center;min-height:44px;padding:5px 0;gap:6px;font-weight:700}
-.idea-text summary .i-down {align-self:center;margin:0}
+#modal .idea-text summary .i-down {align-self:center;margin:0}
 .idea-text {
   line-height:1.64;color:#dedfcf;font-weight:500;overflow-wrap:anywhere;
   padding-bottom:14px;user-select:text;-webkit-user-select:text;
@@ -106,8 +134,10 @@ nav #ideas:hover {color:var(--text)}
 .idea-text th {color:var(--text);background:#d6bd8311}
 .idea-text footer {margin:20px 0 4px;display:grid;gap:5px}
 .idea-text footer a {text-transform:none;letter-spacing:normal;font-size:14px;font-weight:600}
-.idea-empty {display:grid;justify-items:center;gap:16px;margin-block:12%;color:var(--subtle)}
-.idea-empty button {padding:12px 16px}
+.idea-empty {display:grid;justify-items:center;gap:12px;margin-block:10%;text-align:center}
+.idea-empty .i {width:32px;height:32px;color:var(--gold)}
+.idea-empty strong {font:700 20px/1.3 var(--serif)}
+.idea-empty button {padding:12px 16px;margin-top:4px}
 
 .sketch-thumb {
   width:clamp(92px,10vw,128px);aspect-ratio:2;align-self:center;object-fit:contain;
@@ -129,7 +159,7 @@ nav #ideas:hover {color:var(--text)}
   padding:4px;color:var(--text);overscroll-behavior:contain;
 }
 .sketch-viewer::backdrop {background:#061514df}
-.sketch-bar {display:flex;align-items:center;padding:5px 6px 5px 16px}
+.sketch-bar {display:flex;align-items:center;gap:8px;padding:7px 8px 7px 16px;background:var(--timber);border-bottom:var(--rule)}
 .sketch-bar h3 {margin-right:auto;font-size:clamp(16px,2.4vw,22px)}
 .sketch-bar button {width:44px;height:44px;flex:none}
 .sketch-bar button:focus-visible {outline-offset:-3px}
@@ -139,19 +169,26 @@ nav #ideas:hover {color:var(--text)}
 }
 .sketch-frame img {display:block;width:100%;max-height:inherit;object-fit:contain;cursor:zoom-in}
 .sketch-frame.enlarged img {width:200%;max-height:none;cursor:zoom-out}
-#modal .sketch-viewer p {margin:10px 16px 12px;font-size:14px;line-height:1.45}
+#modal .sketch-viewer p {margin:10px 16px 12px;font-size:14px;line-height:1.45;text-shadow:none}
 
 @media (max-width:760px), (max-height:480px) {
   #modal:has(.idea-book) {width:100%;height:100%}
   .idea-book {grid-template-columns:minmax(0,1fr)}
   .idea-topics {display:none}
-  .idea-heading {gap:8px;padding:8px 54px 8px 12px}
+  .idea-heading {gap:8px;padding:8px 58px 8px 10px}
   #modal .idea-heading h2 {font-size:21px;gap:8px}
-  .idea-heading label,.idea-heading select {min-width:0;padding:0 8px}
-  .idea-heading label {flex:1}
-  .idea-heading select {display:block;font:inherit;font-size:13px;width:min(196px,100% - 106px);color:var(--text);text-overflow:ellipsis}
+  .idea-back {padding:0}
+  .idea-back span {display:none}
+  .idea-search {flex:1;gap:6px;padding:0 9px}
+  .idea-search button {margin:0 -9px 0 -6px}
+  .idea-select {display:flex;position:relative;padding:0;width:min(200px,52%)}
+  .idea-select .i {position:absolute;right:5px;width:18px;pointer-events:none;color:var(--gold)}
+  .idea-select select {
+    appearance:none;background:none;border:0;outline:none;padding:0 25px 0 10px;
+    width:100%;height:100%;font:inherit;font-size:13px;color:var(--text);text-overflow:ellipsis;
+  }
   .idea-heading input {font-size:16px}
-  #modal:has(.idea-book) #dismiss {top:11px;right:7px}
+  #modal:has(.idea-book) #dismiss {top:15px;right:13px}
   .idea-list {padding:16px}
   .idea-list summary strong {font-size:18px}
   .idea-list summary {gap:10px}
@@ -161,12 +198,15 @@ nav #ideas:hover {color:var(--text)}
   .idea-list details:not([open])>summary strong .i-sketch {
     display:inline-block;color:var(--gold);width:18px;height:18px;margin-right:8px;vertical-align:-2px;
   }
-  .idea-heading {flex-wrap:wrap;padding:9px 12px 12px}
-  #modal .idea-heading h2 {width:100%;min-height:35px}
-  .idea-heading label {gap:5px}
-  .idea-heading label:focus-within .i {display:none}
+  .idea-heading {display:grid;grid-template-columns:minmax(0,1fr) 52%;padding:6px 10px 11px}
+  #modal .idea-heading h2 {grid-column:1/-1;min-height:44px}
+  .idea-back {grid-area:1/1;justify-self:start;position:relative}
+  .idea-back:not([hidden])+h2 {grid-row:1;padding-left:52px}
+  .idea-search,.idea-select {width:100%}
+  .idea-search:has(input:not(:placeholder-shown)) .i-search {display:none}
   .idea-heading input::placeholder {font-size:14px}
-  #modal:has(.idea-book) #dismiss {top:7px}
+  #modal:has(.idea-book) #dismiss {top:13px}
+  .idea-preview {font-size:14px}
   .idea-text table,.idea-text tbody,.idea-text tr,.idea-text td {display:block}
   .idea-text thead {display:none}
   .idea-text tr {border-bottom:var(--rule);padding-block:9px}
@@ -175,5 +215,5 @@ nav #ideas:hover {color:var(--text)}
   .idea-text td:last-child {color:var(--subtle);font-size:13px}
 }
 @media (max-width:350px) {
-  .idea-heading select {padding:0 4px;font-size:12px}
+  .idea-select select {padding-left:6px;font-size:12px}
 }
