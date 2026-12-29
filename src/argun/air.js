@@ -73,10 +73,10 @@ export function sky(scene,stand=false) {
   return uniforms
 }
 
-// The crest and belly of a wing move with a short phase lag. Each bird
-// steers tangent to its orbit and banks as the curvature increases.
+// The wrists trail the shoulders on every stroke. The body banks as one
+// piece, with the fork of the tail and the swept wing tips clear in silhouette.
 export function swifts(scene){
-  const pos=[],features=[],facets=[]
+  const pos=[],features=[],feathers=[],facets=[]
   const layout=[[-1.2,.35,1.12],[-3.63,.88,.84],[-4.7,.32,.94],[-6.0,.74,.92],
     [-7.8,-.52,1.06],[-1.96,-.44,.89],[-3.57,-1.34,.73],[-9.02,-.26,.78]]
   // Five birds shelter in the yellow trees on the left bank. They leave at
@@ -84,28 +84,39 @@ export function swifts(scene){
   const bank=[[0,.33,.92],[.13,-.25,1.05],[.31,.16,.78],[.52,-.53,.81],[.77,-.08,.96]]
   const approach={value:0}
   layout.concat(bank).forEach(([lag,lift,size],i)=>{
-    function v(x,y,z,joint=0){
+    function v(x,y,z,tone=1){
       const id=pos.length/3
-      pos.push(x*size,y*size,z*size)
-      features.push(lag,lift,i,joint)
+      pos.push(x,y,z)
+      features.push(lag,lift,i,size)
+      feathers.push(tone)
       return id
     }
-    const neck=v(.12,0,0),tail=v(-.15,.016,0),belly=v(.009,-.038,0)
+    // One uninterrupted blunt head, without markings or projecting parts.
+    const top=v(.118,.019,0),low=v(.118,-.012,0)
+    const back=v(.045,.042,0),belly=v(.031,-.04,0,1.34)
+    const rump=v(-.092,.019,0,.81),keel=v(-.092,-.008,0),fork=v(-.123,.008,0,.6)
     for(const s of [-1,1]){
-      const root=v(.021,.017,.041*s)
-      const elbow=v(.067,.041,.19*s,1),arm=v(-.055,.046,.16*s,1)
-      const tip=v(-.071,.019,.36*s,2)
-      facets.push(neck,belly,root,belly,tail,root,root,tail,arm,root,arm,elbow,elbow,arm,tip,neck,root,elbow)
+      const front=v(.118,.004,.018*s),root=v(.027,.009,.048*s),flank=v(-.092,.004,.026*s,.81)
+      const outer=v(-.186,.018,.048*s,.63)
+      facets.push(top,front,low,top,back,front,front,back,root,low,front,belly,belly,front,root,
+        back,rump,root,root,rump,flank,belly,root,keel,root,flank,keel,
+        rump,fork,flank,keel,flank,fork,flank,outer,fork)
+      const wrist=v(.076,.043,.171*s,1.44),arm=v(-.057,.022,.154*s,.74)
+      const sweep=v(.014,.035,.267*s,1.17),plume=v(-.071,.018,.238*s,.58)
+      const tip=v(-.129,.017,.367*s,.55)
+      facets.push(root,flank,arm,root,arm,wrist,wrist,arm,plume,wrist,plume,sweep,sweep,plume,tip)
     }
   })
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('flight',new T.Float32BufferAttribute(features,4))
+  g.setAttribute('feather',new T.Float32BufferAttribute(feathers,1))
   g.setIndex(facets)
   const birds=new T.Mesh(g,new T.ShaderMaterial({
     side:T.DoubleSide,uniforms:{seconds:paint.breeze,dusk:paint.sunHeight,approach},
     vertexShader:`
       attribute vec4 flight;
+      attribute float feather;
       uniform float seconds,approach;
       varying float tone;
 
@@ -121,7 +132,7 @@ export function swifts(scene){
         float a=(seconds*.141+flight.x*.061+id*.002+.37);
         vec3 p=vec3(2.+sin(a)*17.,10.32+flight.y+sin(2.4*a+id*.58)*.54,-25.+8.*cos(a)+flight.y*1.11);
         vec3 dir=normalize(vec3(17.*cos(a),0.,-8.*sin(a)));
-        vec3 q=position;
+        float size=flight.w;
         float power=smoothstep(-.37,.33,sin(1.84*seconds+id*.34));
         float bank=sin(a)*.37;
         if(id>=${layout.length}.){
@@ -134,21 +145,28 @@ export function swifts(scene){
           dir=normalize(upstream(t+.025,flight.y)-p);
           bank=.59*sin(1.36*t+id*.31);
           power=mix(1.,power,smoothstep(.71,2.1,t));
-          q*=1.-smoothstep(4.5,7.,t);
+          size*=1.-smoothstep(4.5,7.,t);
         }
         vec3 side=normalize(vec3(-dir.z,0.,dir.x));
-        float wing=.23+.83*power*sin(seconds*14.3+id*1.94-flight.w*.66);
-        float bend=wing*sign(q.z)+bank;
-        p+=q.x*dir+q.z*cos(bend)*side;
-        p+=(q.y+sin(bend)*q.z)*cross(side,dir);
-        tone=.12+.018*id+.07*wing;
+        float beat=seconds*14.3+id*1.94;
+        float wing=.18+.86*power*sin(beat);
+        float tip=-.06+1.01*power*sin(beat-.69);
+        float span=abs(position.z);
+        float inner=clamp(span-.048,0.,.123);
+        float outer=max(0.,span-.171);
+        float reach=sign(position.z)*(min(span,.048)+inner*cos(wing)+outer*cos(tip));
+        float lift=position.y+inner*sin(wing)+outer*sin(tip);
+        vec3 up=cross(side,dir);
+        p+=size*(position.x*dir+(reach*cos(bank)-lift*sin(bank))*side
+               +(lift*cos(bank)+reach*sin(bank))*up);
+        tone=(.57+.014*id+.065*wing)*feather;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying float tone;
       uniform float dusk;
       void main(){
-        gl_FragColor=vec4(mix(vec3(.048,.086,.099),vec3(.046,.032,.069),dusk)*(.45+tone),1.);
+        gl_FragColor=vec4(mix(vec3(.048,.086,.099),vec3(.046,.032,.069),dusk)*tone,1.);
         #include <colorspace_fragment>
       }`
   }))

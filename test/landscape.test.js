@@ -119,7 +119,8 @@ test('На слиянии дорог обочина не перекрывает 
 for(const classic of [false,true])test(`Оба моста «Двух перевалов» в режиме «${classic?'Классика':'Кино'}» совпадают с высотой шага`, t => {
   mockCanvas(t)
   const battle = new Battle(1)
-  const {scene, groundY, heroY} = landscape(battle,classic)
+  const {scene, groundY, heroY, bridges} = landscape(battle,classic)
+  assert.deepEqual(bridges.map(a=>a.material),['stone','wood'])
   const surfaces = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
   const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
   for (const [k,start,end] of [[0,4.81,8.63],[1,2.22,6.29]]) {
@@ -147,6 +148,23 @@ for(const classic of [false,true])test(`Оба моста «Двух перев�
   const crown = underside(6.72)
   assert.ok(crown<0 && crown>-.25)
   for (const s of [5.92,7.52]) assert.ok(underside(s)<crown-.2)
+
+  // The separate timber layer lets us count the tops of the boards
+  // without the dark backing that fills the narrow seams underneath.
+  if(classic)return
+  const timber=scene.getObjectByName('timber')
+  ray.ray.direction.set(0,-1,0)
+  const {from,to}=bridges[1]
+  for(const side of [-.68,.68]){
+    let gap=0
+    for(let s=from+.1;s<to-.1;s+=.01){
+      const {x,z}=battle.roads[1].at(s,side)
+      ray.ray.origin.set(x,1,z)
+      const boards=ray.intersectObject(timber,false).filter(hit=>hit.point.y>.1345)
+      gap=boards.length?0:gap+1
+      assert.ok(boards.length<2&&gap<4,`Доски на повороте, s=${s}, side=${side}`)
+    }
+  }
 })
 
 test('В Долине Аргуна пена расходится по обе стороны опор и не задевает их', t => {
@@ -190,11 +208,12 @@ test('На изгибе реки пена плавно обходит камни
   }
 })
 
-test('В Долине Аргуна ноги идут по настилу и обоим съездам с моста', t => {
+for(const classic of [false,true])test(`В Долине Аргуна ноги идут по настилу и обоим съездам с моста, ${classic?'Классика':'Кино'}`, t => {
   mockCanvas(t)
   const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const battle = new Battle(0)
-  const {scene, groundY} = landscape(battle)
+  const {scene, groundY, bridges} = landscape(battle,classic)
+  assert.deepEqual(bridges.map(a=>a.material),['wood'])
   const surfaces = scene.children.filter(o => o.isMesh && !o.isInstancedMesh)
   const path = battle.roads[0]
   for(const side of [-.61,-.24,-.08,.31,.48,.61]){
@@ -440,12 +459,13 @@ test('Скалы не прячут героя на доступном берег
   }
 })
 
-test('На Рубеже высота обоих мостов совпадает с досками и камнем на двух полосах',t=>{
+for(const classic of [false,true])test(`На Рубеже высота обоих мостов совпадает с досками и камнем на двух полосах, ${classic?'Классика':'Кино'}`,t=>{
   mockCanvas(t)
   const b=new Battle(2)
-  const land=landscape(b)
+  const land=landscape(b,classic)
   assert.deepEqual(land.bridges.map(b=>b.material),['stone','wood'])
-  const surfaces=['arch','timber','joinery','track'].map(k=>land.scene.getObjectByName(k))
+  const surfaces=classic?land.scene.children.filter(o=>o.isMesh&&!o.isInstancedMesh)
+    :['arch','timber','joinery','track'].map(k=>land.scene.getObjectByName(k))
   const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   function check(){
     for(const [k,{from,to}] of land.bridges.entries()){
@@ -461,6 +481,16 @@ test('На Рубеже высота обоих мостов совпадает 
   }
   check()
   const {from,to}=land.bridges[1],s=(from+to)/2
+  // Both ends carry the high cable. The hanging section clears the deck.
+  const [a,c]=[from+.129,to-.129].map(d=>b.roads[1].at(d,1.04))
+  const height=t=>{
+    ray.ray.origin.set(a.x+(c.x-a.x)*t,2,a.z+(c.z-a.z)*t)
+    return ray.intersectObjects(surfaces,false)[0].point.y
+  }
+  assert.ok(height(0)>1.3&&height(1)>1.3)
+  const centre=height(.5)
+  assert.ok(centre>.6&&centre<.8)
+  if(classic)return
   const rider={...b.roads[1].at(s,.31),path:1,kind:'cavalry'}
   const {x,z}=rider
   const {crossing}=land

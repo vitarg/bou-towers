@@ -19,13 +19,24 @@ class Part {
 
   add(shape, color, position, tilt, stretch) {
     const g = shape.index ? shape.toNonIndexed() : shape;
+    g.deleteAttribute('uv');
     if (stretch) g.scale(...stretch);
+    // Bake warm highlights and cool hems into each piece once. Faces keep
+    // their uniform colour, including in the low camera along the road.
+    const rgb = new THREE.Color(color);
+    const v = g.attributes.position;
+    const colors = new Float32Array(v.count * 3);
+    g.computeBoundingBox();
+    const {min,max} = g.boundingBox;
+    for (let i=0; i<v.count; i++) {
+      const shade = color === skin ? 0 : (v.getY(i)-min.y)/Math.max(.001,max.y-min.y) - .55;
+      colors[3*i] = rgb.r * (1 + shade*.43);
+      colors[3*i+1] = rgb.g * (1 + shade*.35);
+      colors[3*i+2] = rgb.b * (1 + shade*.21);
+    }
     if (tilt?.isQuaternion) g.applyQuaternion(tilt);
     else if (tilt) g.rotateX(tilt[0]).rotateY(tilt[1]).rotateZ(tilt[2]);
     g.translate(...position);
-    const rgb = new THREE.Color(color);
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.shapes.push(g);
   }
@@ -42,6 +53,32 @@ class Part {
     this.add(new THREE.CylinderGeometry(top, bottom, height, sides), c, at, tilt, [1,1,depth]);
   }
 
+  // Cross sections from sole to cuff or hem to shoulder. Offsetting a
+  // section in depth lets the toe and heel follow the same ankle joint.
+  profile(c, at, rows, sides = 10, tilt) {
+    const positions = [], indices = [];
+    for (const [y, w, d, z = 0] of rows) {
+      for (let i=0; i<sides; i++) {
+        const a = (i+.5)*tau/sides;
+        positions.push(w*Math.sin(a),y,z+d*Math.cos(a));
+      }
+    }
+    const top = (rows.length-1)*sides;
+    for (let i=0; i<sides; i++) {
+      const j = (i+1)%sides;
+      for (let k=0; k<top; k+=sides) {
+        const a=k+i, b=k+j;
+        indices.push(a,b,a+sides,b,b+sides,a+sides);
+      }
+      if (i && j) indices.push(0,j,i,top,top+i,top+j);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    this.add(g,c,at,tilt);
+  }
+
   link(c, a, b, r, end = r, sides = 6) {
     const axis = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
     const g = new THREE.CylinderGeometry(end, r, axis.length(), sides);
@@ -51,10 +88,24 @@ class Part {
 
   bake() {
     const g = mergeGeometries(this.shapes);
-    g.deleteAttribute('uv');
     g.computeVertexNormals();
     return g;
   }
+}
+
+function shoe(p, at, yaw = 0) {
+  const tilt = [0,yaw,0];
+  p.profile(ink,at,[[-.032,.053,.092,.03],[-.016,.057,.097,.03]],8,tilt);
+  p.profile(boot,at,[[-.016,.056,.097,.03],[.017,.054,.091,.029],
+    [.04,.05,.058,-.003],[.066,.046,.048,-.008]],8,tilt);
+}
+
+export function sentryBootGeometry() {
+  return geometry('sentry-boot',p => {
+    shoe(p,[0,.032,0]);
+    p.taper(boot,[0,.129,0],.047,.066,.192,1.08);
+    p.taper(leather,[0,.205,0],.069,.072,.028,1.06);
+  });
 }
 
 function group(parent, x = 0, y = 0, z = 0) {
@@ -87,57 +138,77 @@ function head(p, kind) {
   const local = ['archer', 'rifle', 'cannon'].includes(kind);
   const guard = kind === 'guard', officer = kind === 'officer';
   const beard = local || guard;
-  p.taper(skin, [0,.084,.013], .087,.111,.168,.96);
+  p.profile(skin,[0,0,.013],[[0,.07,.07],[.047,.098,.1],[.12,.108,.103],[.17,.102,.091]],12);
   p.oval(hair, [0,.091,-.05], [.11,.106,.08]);
   for (const s of [-1,1]) p.oval(skin, [s*.103,.069,.004], [.019,.031,.023]);
-  if (beard) p.taper(hair, [0,.011,.04], .066,.102,.099,.89);
+  if (beard) p.profile(hair,[0,0,.04],[[-.047,.053,.052,.022],[-.008,.091,.079,.011],[.045,.103,.086]],10);
   if (local) {
-    const fur = kind === 'cannon' ? 0xc6ae83 : kind === 'archer' ? 0x43332a : ink;
-    p.taper(fur,[0,.212,-.008],.131,.139,.141,1,11);
-    p.taper(fur,[0,.291,-.008],.139,.105,.031,1,11);
-    for (let i = 0; i < 10; i++) {
-      p.oval(fur,[.113*Math.sin(i*tau/10),.178,.113*Math.cos(i*tau/10)-.008],[.033,.048,.033]);
+    const fur = kind === 'cannon' ? 0xc6ae83 : kind === 'archer' ? 0x43332a : 0x2a2331;
+    const top = kind === 'rifle' ? .319 : kind === 'cannon' ? .273 : .297;
+    p.profile(fur,[0,0,-.008],[[.14,.122,.125],[.177,.149,.143],
+      [top-.033,.145,.143],[top,.117,.118]],13);
+    p.taper(kind==='cannon' ? 0x92562e : fur,[0,top,-.008],.114,.09,.014,1,12);
+    for (let i=0; i<14; i++) {
+      const a=i*tau/14;
+      p.link(fur,[.124*Math.sin(a),.145+.009*Math.cos(5*a),.122*Math.cos(a)-.008],
+        [.128*Math.sin(a+.09),.208+.018*Math.sin(3*a),.127*Math.cos(a+.09)-.008],.02,.022,4);
     }
     return;
   }
   p.taper(ink,[0,.14,.08],.107,.11,.016,.79,10,[.12,0,0]);
-  p.taper(ink,[0,.222,0],.122,.15,.181,.94,10);
-  p.taper(officer ? gold : red,[0,.3,0],.15,.152,.025,.94,10);
-  p.taper(kind === 'cavalry' ? red : ink,[0,.315,0],.146,.146,.008,.94,10);
-  p.box(gold,[0,.214,.131],[.06,.062,.015],[.15,0,Math.PI/4]);
-  p.link(gold,[-.11,.217,.063],[0,.163,.126],.009);
-  p.link(gold,[.11,.217,.063],[0,.163,.126],.009);
+  p.profile(ink,[0,0,0],[[.136,.119,.114],[.164,.132,.122],[.289,.155,.145],[.315,.153,.143]],12);
+  p.taper(boot,[0,.158,0],.135,.135,.022,.94,12);
+  p.profile(officer ? gold : red,[0,0,0],[[.289,.16,.15],[.314,.159,.149]],12);
+  p.taper(kind === 'cavalry' ? red : ink,[0,.317,0],.149,.146,.009,.94,12);
+  p.box(gold,[0,.217,.136],[.059,.063,.017],[.15,0,Math.PI/4]);
+  p.box(0xb3722a,[0,.216,.147],[.027,.03,.008],[.15,0,Math.PI/4]);
+  for (const s of [-1,1]) {
+    p.link(gold,[s*.12,.257,.078],[s*.075,.194,.127],.007);
+    p.link(gold,[s*.075,.194,.127],[0,.174,.133],.007);
+  }
   if (guard || officer) {
     const plume = guard ? red : ivory;
-    p.link(plume,[0,.304,.101],[0,.452,.03],.031,.057);
-    p.oval(plume,[0,.456,.012],[.064,.075,.078]);
+    p.taper(gold,[0,.329,.096],.026,.036,.055);
+    p.profile(plume,[0,0,0],[[.345,.027,.028,.096],[.423,.059,.069,.059],
+      [.489,.064,.082,.005],[.532,.021,.063,-.048],[.541,.005,.014,-.104]],7);
   } else p.oval(red,[0,.341,.085],[.044,.045,.044]);
 }
 
 function tunic(p, kind) {
   const guard = kind === 'guard', officer = kind === 'officer';
   const riding = kind === 'cavalry' || officer;
-  const coat = riding ? 0x22447b : 0x194336;
-  p.taper(coat,[0,.142,0],.121,.173,.284,.7);
-  p.taper(coat,[0,-.013,0],.173,.133,.154,.83);
+  const coat = riding ? 0x22447b : guard ? 0x143e3b : 0x194336;
+  p.profile(coat,[0,0,0],[[-.071,.177,.14,-.018],[.05,.133,.114],
+    [.228,.182,.13],[.274,.18,.116],[.302,.112,.09]]);
+  p.profile(guard ? 0xb1813d : boot,[0,0,0],[[-.073,.18,.144,-.018],[-.056,.174,.141,-.016]]);
   p.taper(red,[0,.298,0],.114,.1,.047,.89);
-  p.taper(riding ? red : ivory,[0,.061,0],.14,.14,.042,.82);
-  p.box(gold,[0,.06,.113],[.065,.044,.019]);
+  p.profile(riding ? red : ivory,[0,0,0],[[.038,.144,.123],[.085,.15,.124]]);
+  p.box(gold,[0,.06,.123],[.069,.046,.019]);
+  p.box(0x9b5623,[0,.06,.135],[.042,.024,.007]);
   for (const s of [-1,1]) {
-    p.oval(guard || riding ? gold : red, [s*.152,.278,0],[.082,.04,.092]);
+    p.taper(guard || riding ? gold : red,[s*.162,.276,0],.082,.073,.043,1.14,8,[0,0,-s*.2]);
+    p.link(guard || riding ? ivory : 0xff7051,[s*.094,.303,.055],[s*.215,.278,.057],.011,.012,5);
     if (riding) {
       for (let i = 0; i < 4; i++) {
-        p.link(gold,[0,.112+i*.04,.113],[s*(.083+i*.01),.132+i*.04,.082],.008);
+        p.link(gold,[0,.112+i*.04,.131],[s*(.083+i*.01),.132+i*.04,.103],.009);
       }
     } else {
-      p.link(ivory, [s*.126,.293,.074],[-s*.089,.075,.1], .026,.026,4);
+      p.link(ivory,[s*.127,.298,.087],[0,.165,.141],.025,.024,4);
+      p.link(ivory,[0,.165,.141],[-s*.094,.075,.105],.024,.024,4);
     }
   }
   if (!riding) {
     p.box(leather, [0,.179,-.147],[.286,.239,.107]);
     p.link(guard ? 0xd0b790 : 0x938678,[-.177,.306,-.153],[.177,.306,-.153],.072,.072,9);
     for (const s of [-1,1]) p.box(boot, [s*.095,.221,-.173],[.03,.286,.104]);
-    p.box(boot, [-.134,.024,.044],[.1,.084,.09]);
+    p.box(boot, [-.134,.024,.079],[.103,.091,.095]);
+    p.box(leather,[-.134,.044,.13],[.108,.047,.021]);
+    p.box(gold,[-.134,.023,.144],[.018,.021,.008]);
+    p.box(gold,[0,.165,.149],[.04,.04,.012],[0,0,.785]);
+    for(const s of [-1,1]) {
+      p.link(boot,[s*.099,.286,-.147],[s*.099,.286,-.224],.012);
+      p.box(leather,[s*.096,.186,-.204],[.035,.053,.014]);
+    }
   }
   return coat;
 }
@@ -155,35 +226,58 @@ export function createVillager(potter = false) {
   const root = group(), cloth = potter ? 0xb94f29 : 0x167771, sash = potter ? 0xf1d190 : 0xe7a342;
   const outfit = potter ? 'potter-coat' : 'villager';
   const body = part(root,outfit,[0,.25,0],p => {
-    p.taper(cloth,[0,.099,0],.083,.112,.215,.78);
-    p.taper(cloth,[0,-.025,0],.118,.085,.133,.82);
-    p.taper(sash,[0,.029,0],.092,.096,.033,.82);
+    p.profile(cloth,[0,0,0],[[-.095,.121,.1],[.032,.086,.074],[.17,.113,.087],[.206,.085,.069]]);
+    p.profile(sash,[0,0,0],[[-.093,.124,.103],[-.077,.12,.1]]);
+    p.profile(sash,[0,0,0],[[.015,.096,.082],[.047,.096,.081]]);
+    p.profile(sash,[0,0,0],[[.19,.102,.081],[.213,.081,.067]]);
+    if(potter) {
+      p.box(0x653c28,[0,.088,.081],[.124,.142,.019]);
+      p.box(0x8c512e,[0,-.016,.092],[.163,.118,.016],[-.21,0,0]);
+      for (const s of [-1,1]) p.link(leather,[s*.078,.198,.034],[s*.049,.145,.082],.011);
+    } else {
+      p.link(ivory,[-.082,.182,.057],[0,.111,.094],.017,.014,4);
+      p.link(ivory,[0,.111,.094],[.062,.037,.069],.014,.012,4);
+      p.box(sash,[-.067,-.007,.066],[.026,.092,.017],[-.29,0,-.18]);
+    }
   });
-  const head = part(body,'villager-head',[0,.202,0],p => {
-    p.taper(skin,[0,.065,.008],.059,.075,.126,.94);
+  const head = part(body,outfit+'-head',[0,.202,0],p => {
+    p.profile(skin,[0,0,.008],[[0,.047,.045],[.033,.067,.067],[.114,.076,.073],[.141,.06,.059]]);
     p.oval(hair,[0,.076,-.039],[.077,.083,.051]);
-    p.taper(ivory,[0,.143,0],.094,.09,.063);
-    p.oval(ivory,[0,.171,0],[.091,.039,.09]);
+    if(potter) {
+      p.profile(0xe4c89e,[0,0,0],[[.114,.093,.091],[.164,.096,.097],[.202,.061,.06]]);
+      p.profile(0x9b4424,[0,0,0],[[.135,.098,.098],[.151,.1,.101]]);
+    } else {
+      p.profile(ivory,[0,0,0],[[.113,.092,.093],[.155,.096,.099],[.189,.085,.089],[.208,.05,.058]]);
+      p.profile(0xe3c68d,[0,0,0],[[.12,.096,.097],[.137,.098,.1]]);
+      p.profile(ivory,[.018,0,0],[[-.082,.021,.014,-.122],[-.044,.047,.018,-.111],
+        [.079,.054,.03,-.084],[.148,.047,.029,-.069]],7,[0,0,.2]);
+    }
   });
   const arms = part(body,outfit+'-arms',[0,.186,0],p => {
     for (const s of [-1,1]) {
       p.link(cloth,[s*.089,0,0],[s*.121,-.128,.034],.044,.037);
       p.link(cloth,[s*.121,-.128,.034],[s*.083,-.155,.18],.037,.029);
+      p.link(sash,[s*.095,-.147,.134],[s*.089,-.152,.156],.035,.034);
       p.oval(skin,[s*.083,-.155,.18],[.031,.037,.036]);
     }
   });
   const jug = part(arms,'water-jug',[0,-.155,.18],p => {
-    p.taper(0xb55227,[0,-.037,0],.055,.084,.093);
-    p.taper(0xd77435,[0,.035,0],.084,.049,.058);
-    p.taper(0xffcb71,[0,.067,0],.057,.059,.02);
-    p.taper(0x502719,[0,.078,0],.044,.044,.004);
+    p.profile(0xc3612f,[0,0,0],[[-.085,.049,.049],[-.06,.067,.067],
+      [-.011,.086,.086],[.019,.081,.081],[.049,.048,.048],[.068,.046,.046]],12);
+    for (const s of [-1,1]) {
+      p.link(0x9c461a,[s*.045,.055,0],[s*.092,.045,0],.012);
+      p.link(0x9c461a,[s*.092,.045,0],[s*.09,0,0],.012);
+    }
+    p.taper(0xffcb71,[0,.068,0],.057,.059,.018,1,12);
+    p.profile(0xf5bd69,[0,0,0],[[-.012,.089,.089],[.002,.087,.087]],12);
+    p.taper(0x502719,[0,.078,0],.044,.044,.004,1,12);
   });
   const water = part(jug,'jug-water',[0,.081,0],p => p.taper(0x55bdb9,[0,0,0],.042,.042,.004));
   const legs = [-1,1].map(s => {
     const thigh = part(root,outfit+'-thigh',[s*.048,.25,0],p => p.taper(cloth,[0,-.06,0],.034,.046,.128));
     const calf = part(thigh,'villager-calf',[0,-.119,0],p => {
       p.taper(boot,[0,-.055,0],.027,.04,.119);
-      p.box(boot,[0,-.106,.013],[.065,.047,.096]);
+      p.profile(boot,[0,-.106,.013],[[-.023,.035,.057],[.004,.036,.055],[.032,.031,.034,-.012]],8);
     });
     return { s, thigh, calf };
   });
@@ -226,15 +320,17 @@ function buckler(p) {
   disk(leather,-.027,-.004,.243,.254);
   disk(0xb68947,-.004,.016,.255,.249);
   disk(0xf8cf79,.016,.025,.249,.229);
-  disk(0x234046,.025,.038,.227,.157);
-  disk(0x305559,.038,.042,.157,.112);
+  disk(0x17424a,.025,.038,.228,.161);
+  disk(0x51a09b,.038,.041,.161,.151);
+  disk(0x296067,.041,.043,.151,.09);
   disk(0xc69b54,.042,.052,.09,.078);
   disk(0x596573,.052,.082,.073,.055);
   disk(steel,.082,.093,.055,.03);
   for(let i=0;i<8;i++){
     const a=i*tau/8, x=Math.sin(a), y=Math.cos(a);
-    if(i%2===0) p.link(0xefbd65,[x*.077,y*.077,.046],[x*.187,y*.187,.04],.029,.001,4);
-    p.oval(0xf7cb7f,[x*.211,y*.211,.03],[.012,.012,.008]);
+    const r = i%2 ? .13 : .194;
+    p.link(i%2 ? 0xc89252 : 0xffcd6b,[x*.077,y*.077,.048],[x*r,y*r,.04],i%2 ? .014 : .032,.001,4);
+    p.link(0xf7cb7f,[x*.211,y*.211,.028],[x*.211,y*.211,.044],.013,.008,6);
   }
 }
 
@@ -249,9 +345,18 @@ function infantry(parent, kind) {
     p.link(coat,[.198,.099,-.003],[.195,.172,.143],.052,.043);
     p.link(red,[.195,.15,.108],[.195,.172,.145],.048);
     p.oval(skin,[.196,.177,.163],[.043,.051,.041]);
-    p.link(wood,[.214,-.068,.235],[.2,.594,.031],.045,.019);
+    p.link(0x744024,[.214,-.068,.235],[.203,.123,.164],.049,.029);
+    p.link(gold,[.214,-.075,.237],[.214,-.059,.232],.05,.049);
+    p.link(wood,[.203,.12,.17],[.2,.594,.031],.029,.019);
+    p.box(0x956237,[.23,.186,.139],[.027,.073,.043],[-.3,0,0]);
+    p.link(steel,[.24,.201,.135],[.243,.245,.144],.012,.008);
     p.link(ink,[.201,.127,.148],[.196,.738,-.032],.019,.015);
-    p.link(steel,[.196,.723,-.029],[.196,.917,-.083],.018,.001,4);
+    for (const y of [.29,.522,.672]) {
+      const z=.187-.296*y;
+      p.link(gold,[.2,y,z],[.2,y+.019,z-.006],.027);
+    }
+    p.link(steel,[.196,.723,-.029],[.196,.78,-.045],.022,.026,4);
+    p.link(steel,[.196,.78,-.045],[.196,.917,-.083],.026,.001,4);
   });
   const cap = part(body,kind+'-head',[0,.311,.007], p => head(p,kind));
   const shield = guard && guardArm(body);
@@ -263,14 +368,14 @@ function infantry(parent, kind) {
   });
   const legs = [-1,1].map(s => {
     const thigh = part(parent,'infantry-thigh',[s*.079,.4,0],p => {
-      p.taper(ivory,[0,-.088,0],.059,.078,.231,1.07);
+      p.taper(ivory,[0,-.115,0],.059,.071,.18,1.07);
     });
     const calf = part(thigh,'infantry-calf',[0,-.187,0],p => {
       p.taper(boot,[0,-.086,0],.046,.066,.192,1.16);
       p.taper(ink,[0,-.025,0],.067,.069,.035,1.15);
     });
     const foot = part(calf,'infantry-foot',[0,-.173,0],p => {
-      p.box(ink,[0,0,.028],[.101,.064,.173]);
+      shoe(p,[0,0,0]);
     });
     return {s, thigh, calf, foot};
   });
@@ -342,33 +447,58 @@ function cavalry(parent, kind) {
   const mane = officer ? 0x968673 : 0x311f20;
   const legsColor = officer ? 0xa59c8a : 0x452628;
   const horse = part(parent,kind+'-horse',[0,.72,0], p => {
-    p.oval(coat,[0,.02,0],[.277,.296,.711]);
-    p.oval(coat,[0,.018,-.376],[.279,.316,.329]);
-    p.oval(coat,[0,0,.371],[.256,.309,.32]);
+    // A continuous croup, barrel and chest, narrow at the girth.
+    p.profile(coat,[0,0,0],[[-.716,.095,.135,-.06],[-.601,.224,.254,-.047],
+      [-.409,.281,.306,-.022],[-.236,.26,.282,-.016],[-.017,.252,.275,.008],
+      [.196,.267,.298,.012],[.391,.264,.307,-.004],[.564,.203,.248,-.036],
+      [.66,.119,.182,-.049]],12,[Math.PI/2,0,0]);
     p.taper(leather,[0,.01,0],.299,.291,.082,.97,10,[Math.PI/2,0,0]);
-    p.oval(red,[0,.231,-.059],[.299,.107,.391]);
+    const blanket = officer ? 0x95222c : 0xcc3023;
+    p.oval(blanket,[0,.231,-.059],[.299,.107,.391]);
     p.oval(boot,[0,.281,-.045],[.244,.094,.324]);
     for (const s of [-1,1]) {
-      p.box(red,[s*.25,.135,-.061],[.046,.316,.422],[0,0,s*.188]);
-      p.box(gold,[s*.279,-.009,-.061],[.047,.042,.422],[0,0,s*.188]);
-      p.link(leather,[s*.185,.269,.347],[s*.199,-.07,.536],.026);
-      p.link(leather,[s*.199,-.07,.536],[0,-.076,.646],.027);
+      p.box(blanket,[s*.255,.135,-.108],[.047,.316,.529],[0,0,s*.188]);
+      p.box(gold,[s*.282,-.009,-.108],[.05,.036,.529],[0,0,s*.188]);
+      p.box(0x802629,[s*.285,.022,-.108],[.036,.016,.526],[0,0,s*.188]);
+      p.box(gold,[s*.267,.132,-.357],[.046,.286,.024],[0,0,s*.188]);
+      for (const [size,depth,tint] of [[.102,.299,gold],[.066,.304,blanket],[.031,.309,ivory]]) {
+        p.box(tint,[s*depth,.128,-.237],[.013,size,size],[Math.PI/4,0,s*.188]);
+      }
+      p.link(leather,[s*.157,.277,-.331],[s*.263,.125,-.435],.032);
+      p.box(leather,[s*.251,.111,-.441],[.098,.177,.155],[.13,0,s*.21]);
+      p.box(boot,[s*.274,.146,-.44],[.075,.085,.168],[.13,0,s*.21]);
+      p.box(gold,[s*.312,.128,-.437],[.015,.031,.048]);
+      p.link(leather,[s*.17,.26,.328],[s*.26,.044,.409],.027);
+      p.link(leather,[s*.26,.044,.409],[s*.214,-.068,.546],.028);
+      p.link(leather,[s*.214,-.068,.546],[s*.109,-.081,.659],.027);
+      p.link(leather,[s*.109,-.081,.659],[0,-.081,.673],.025);
     }
-    p.oval(gold,[0,-.076,.65],[.061,.063,.029]);
+    p.oval(gold,[0,-.076,.694],[.061,.063,.029]);
     p.link(leather,[-.216,.304,-.325],[.216,.304,-.325],.086);
+    for (const s of [-1,1]) p.link(boot,[s*.126,.304,-.325],[s*.163,.304,-.325],.09);
   });
   const neck = part(horse,kind+'-neck',[0,.071,.392],p => {
-    p.link(coat,[0,-.068,0],[0,.474,.235],.223,.127,10);
-    p.link(mane,[0,.081,-.171],[0,.534,.159],.083,.059);
-    p.oval(coat,[0,.468,.316],[.155,.167,.196],[-.26,0,0]);
-    p.link(coat,[0,.511,.333],[0,.269,.641],.132,.089,8);
-    p.link(mane,[0,.606,.217],[0,.582,.416],.059,.024);
+    p.profile(coat,[0,0,0],[[-.079,.226,.221],[.065,.205,.237,.051],
+      [.219,.16,.204,.099],[.423,.128,.16,.185],[.532,.119,.116,.235]],10);
+    // The full forehead and muzzle are a single plain surface.
+    p.profile(coat,[0,.496,.307],[[-.114,.105,.094],[-.043,.146,.142],
+      [.075,.151,.158],[.19,.119,.126],[.348,.093,.1],[.411,.089,.092],
+      [.45,.062,.059]],10,[2.16,0,0]);
+    p.profile(mane,[0,0,0],[[.08,.055,.092,-.161],[.215,.077,.084,-.116],
+      [.431,.073,.067,.028],[.556,.07,.085,.159],[.614,.054,.088,.245]],8);
+    for (let i=0;i<5;i++) {
+      const y=.235+i*.072, z=-.08+.053*i;
+      p.link(mane,[.031,y,z],[.113,y-.121,z-.102],.058,.012,5);
+    }
+    p.link(mane,[0,.606,.217],[0,.583,.372],.059,.018);
     // Keep the reins behind the jaw so no stud or broken strap reads
     // as a facial feature in the low views along the bridge.
     for (const s of [-1,1]) {
-      p.link(coat,[s*.075,.558,.295],[s*.102,.726,.321],.057,.008,5);
+      p.link(coat,[s*.075,.558,.257],[s*.109,.727,.316],.053,.006,5);
       const strap=[s*.181,.254,.199];
-      p.link(boot,[s*.137,.482,.149],strap,.017);
+      p.link(boot,[s*.102,.471,.208],strap,.017);
+      p.link(boot,strap,[s*.138,.161,.158],.019);
+      p.link(boot,[s*.138,.161,.158],[s*.106,.02,.079],.018);
       p.link(boot,strap,[s*.16,.295,-.036],.011);
     }
   });
@@ -409,7 +539,7 @@ function cavalry(parent, kind) {
       p.link(0x29354b,[s*.094,0,.017],[s*.261,-.183,.147],.089,.069);
       p.link(red,[s*.152,.017,.024],[s*.306,-.179,.166],.013);
       p.link(boot,[s*.261,-.172,.147],[s*.306,-.402,.051],.069,.046);
-      p.box(ink,[s*.306,-.409,.093],[.103,.066,.162]);
+      shoe(p,[s*.306,-.41,.063]);
       p.link(leather,[s*.246,-.098,.023],[s*.346,-.347,.107],.013);
       p.link(gold,[s*.346,-.347,.107],[s*.365,-.447,.12],.011);
       p.box(gold,[s*.306,-.447,.122],[.123,.019,.036]);
@@ -422,6 +552,9 @@ function cavalry(parent, kind) {
     p.link(red,[.122,-.096,.217],[.125,-.077,.269],.051);
     p.oval(skin,[.126,-.063,.292],[.044,.049,.048]);
     p.link(gold,[.12,.017,.251],[.138,-.008,.399],.018);
+    p.link(boot,[.124,-.137,.263],[.129,.003,.316],.021);
+    p.link(gold,[.13,-.134,.264],[.139,-.086,.352],.011);
+    p.link(gold,[.139,-.086,.352],[.138,-.008,.399],.011);
     p.link(steel,[.13,0,.32],[.144,.386,.464],.029,.02,4);
     p.link(steel,[.144,.386,.464],[.15,.571,.493],.02,.002,4);
   });
@@ -524,6 +657,10 @@ function shootingArm(body, kind, coat, trim) {
     p.box(gold,[x,y-.012,lock+.04],[.067,.035,.064]);
     for (const z of [lock+.107,end-.085]) p.link(gold,[x,y-.013,z],[x,y-.013,z+.017],.039,.039,8);
     p.link(steel,[x,y,end-.016],[x,y,end-.001],.022);
+    p.link(ink,[x,y,end-.001],[x,y,end],.014);
+    p.link(gold,[-.029,.025,.359],[-.032,-.023,.362],.008);
+    p.link(gold,[-.032,-.023,.362],[0,-.042,.317],.008);
+    p.box(steel,[.031,.033,.347],[.009,.019,.033]);
   });
   arm.rotation.order = 'YXZ';
   return {arm, muzzle:group(arm,x,y,end)};
@@ -536,24 +673,46 @@ export function createHero(kind, zelimkhan, shalta) {
   figure.scale.set(1.22*1.12,1.22,1.22);
   const body = part(figure,kind+'-coat',[0,.395,0],p => {
     const hem = -.137;
-    p.taper(coat,[0,(hem+.06)/2,0],.217,.124,.06-hem,.85,12);
-    p.taper(trim,[0,hem+.01,0],.221,.215,.022,.86,12);
-    p.taper(coat,[0,.175,0],.121,.189,.272,.7,10);
-    p.taper(gold,[0,.058,0],.147,.14,.044,.85);
-    p.box(ink,[0,.058,.123],[.049,.037,.014]);
-    p.taper(trim,[0,.313,0],.12,.105,.054,.92);
-    for (const s of [-1,1]) {
-      p.link(trim,[0,.083,.101],[s*.077,.301,.114],.012);
-      p.link(gold,[s*.058,.033,.116],[s*.107,hem,.166],.009);
+    p.profile(coat,[0,0,0],[[hem,.223,.181],[.012,.151,.121],[.065,.131,.105],
+      [.231,.188,.139],[.273,.193,.13],[.31,.119,.101]],14);
+    p.profile(trim,[0,0,0],[[hem,.227,.185],[hem+.021,.217,.177]],14);
+    p.profile(0x75261a,[0,0,0],[[-.108,.215,.174],[-.098,.21,.17]],14);
+    p.profile(boot,[0,0,0],[[.026,.158,.131],[.082,.149,.124]],14);
+    p.box(gold,[0,.055,.131],[.071,.046,.016]);
+    p.box(ink,[0,.055,.141],[.047,.032,.011]);
+    p.box(trim,[0,.055,.149],[.019,.019,.007],[0,0,.785]);
+    for(let i=0;i<5;i++){
+      const a=1.5+i*.82;
+      p.link(0x9e391c,[.136*Math.sin(a),.024,.11*Math.cos(a)],
+        [.222*Math.sin(a),-.116,.171*Math.cos(a)],.011,.023,4);
     }
-    p.link(leather,[-.162,.303,.08],[.137,.038,.138],.028,.028,5);
+    for (const s of [-1,1]) {
+      p.link(trim,[0,.083,.111],[s*.077,.301,.127],.014);
+      p.link(gold,[s*.048,.033,.118],[s*.091,hem,.167],.008);
+      p.link(gold,[s*.04,.053,.125],[s*.119,.053,.074],.009);
+      for (let i=0; i<4; i++) {
+        const x=s*(.068+i*.02),z=.136-i*.009;
+        p.link(0x672c26,[x,.157,z],[x,.232,z+.007],.012,.011,5);
+        p.link(ivory,[x,.229,z+.007],[x,.248,z+.009],.011,.009,5);
+      }
+    }
+    p.link(leather,[-.155,.304,.11],[-.039,.176,.168],.027,.023,5);
+    p.link(leather,[-.039,.176,.168],[.137,.038,.138],.023,.026,5);
+    p.box(gold,[-.021,.169,.189],[.038,.036,.01],[0,0,.79]);
     p.box(leather,[.162,.029,.08],[.117,.109,.114]);
-    p.box(gold,[.162,.039,.14],[.04,.034,.01]);
-    p.taper(0x75261a,[0,.295,0],.171,.202,.065,.84,10,[0,0,.19]);
+    p.box(0x924428,[.162,.05,.137],[.122,.068,.017]);
+    p.box(gold,[.162,.025,.151],[.033,.026,.01]);
+    p.profile(0x842a1a,[0,.299,0],[[-.038,.184,.146],[-.012,.203,.159],[.026,.166,.14],[.042,.126,.108]],12,[0,0,.12]);
+    p.profile(trim,[0,.299,0],[[-.016,.205,.161],[-.006,.2,.16]],12,[0,0,.12]);
+    p.link(0x80261a,[.119,.303,-.047],[.144,.101,-.162],.061,.049,5);
+    p.link(0x922d1d,[.144,.101,-.162],[.157,-.068,-.219],.051,.069,5);
+    p.link(trim,[.157,-.047,-.211],[.157,-.065,-.219],.068,.07,5);
   });
   const cap = part(body,kind+'-head',[0,.326,.022],p => {
     head(p,'cannon');
-    p.taper(coat,[0,.272,-.008],.143,.144,.045,.99,11);
+    p.profile(coat,[0,0,-.008],[[.246,.143,.143],[.28,.148,.143],[.302,.122,.119]],13);
+    p.profile(gold,[0,0,-.008],[[.273,.15,.147],[.284,.149,.146]],13);
+    p.taper(0xd2944d,[0,.303,-.008],.121,.085,.016,.98,13);
   });
   const {arm, muzzle} = shootingArm(body,kind,coat,trim);
   const freeArm = part(body,kind+'-sleeve',[.189,.264,0],p => {
@@ -571,7 +730,7 @@ export function createHero(kind, zelimkhan, shalta) {
       p.taper(leather,[0,-.022,0],.065,.07,.032,1.16);
     });
     const foot = part(calf,'hero-foot',[0,-.173,0],p => {
-      p.box(ink,[0,0,.031],[.105,.072,.177]);
+      shoe(p,[0,-.004,0]);
     });
     return {s,thigh,calf,foot};
   });
@@ -709,7 +868,8 @@ function gunnerArms(root, soldier, arms, coat, accent, side) {
   });
   const [hand,brace]=[side,-side].map(s => part(arms,s<0 ? 'cannon-left-arm' : 'cannon-right-arm',[s*.16,0,0],p => {
     p.link(coat,[0,0,0],[s*.052,-.148,.057],.063,.055);
-    p.link(accent,[s*.052,-.148,.057],[s*.01,-.135,.24],.056,.042);
+    p.link(0x835533,[s*.052,-.148,.057],[s*.01,-.135,.24],.056,.042);
+    p.link(accent,[s*.021,-.138,.19],[s*.01,-.135,.235],.05,.047);
     p.oval(skin,[s*.01,-.135,.254],[.045,.047,.049]);
   }));
   soldier.rotation.order='YXZ';
@@ -749,28 +909,36 @@ export function createDefender(kind, seed = 0, side = -1) {
       const foot=balcony ? .094 : .129;
       p.link(ink,[s*.072,.398,0],[s*.121,.175,knee],.091,.055);
       p.link(boot,[s*.12,.216,balcony?knee:-s*.082],[s*(foot-.003),.048,heel],.067,.048);
-      p.box(ink,[s*foot,.038,.03+heel],[.105,.075,.174],[0,s*.24,0]);
+      p.taper(leather,[s*.12,.193,balcony?knee:-s*.095],.065,.071,.031,1.08);
+      shoe(p,[s*foot,.032,heel],s*.24);
     }
   });
   const soldier = part(root, kind+'-defender',[0,.382,0],p => {
-    p.taper(coat,[0,-.041,0],.204,.126,.214,.79,10);
-    p.taper(coat,[0,.173,0],.118,.179,.261,.675);
+    p.profile(coat,[0,0,0],[[-.151,.202,.16],[.056,.129,.104],
+      [.233,.181,.132],[.271,.183,.126],[.306,.118,.089]],12);
+    p.profile(accent,[0,0,0],[[-.151,.207,.164],[-.133,.201,.16]],12);
+    p.profile(boot,[0,0,0],[[-.127,.199,.158],[-.118,.196,.155]],12);
     p.taper(accent,[0,.313,0],.117,.106,.066,.91);
-    p.taper(accent,[0,.05,0],.145,.136,.071,.824);
-    p.taper(boot,[0,.048,0],.149,.141,.032,.842);
-    p.box(gold,[0,.048,.125],[.046,.029,.012]);
+    p.profile(accent,[0,0,0],[[.014,.151,.124],[.086,.146,.118]],12);
+    p.profile(boot,[0,0,0],[[.031,.154,.126],[.064,.15,.123]],12);
+    p.box(gold,[0,.048,.125],[.05,.035,.012]);
+    p.box(boot,[0,.048,.133],[.027,.017,.007]);
     p.link(ink,[-.068,.085,.112],[-.182,-.164,.131],.027,.013,5);
     p.link(ivory,[-.067,.096,.112],[-.084,.055,.116],.016);
     for (const s of [-1,1]) {
-      p.link(accent,[0,.084,.111],[s*.063,.297,.107],.013);
+      p.link(accent,[0,.075,.115],[s*.063,.297,.119],.017);
+      p.link(accent,[0,.025,.106],[s*.061,-.136,.16],.01,.012,4);
+      p.box(boot,[s*.096,.215,.11],[.097,.087,.031],[0,s*.36,0]);
       for (let i=0; i<5; i++) {
-        const x = s*(.052+i*.018), z = .122 - i*.009;
+        const x = s*(.052+i*.018), z = .146 - i*.007;
         p.link(ivory,[x,.183,z-.009],[x,.25,z],.007);
-        p.oval(gold,[x,.25,z],[.009,.013,.01]);
+        p.link(gold,[x,.246,z],[x,.262,z],.011,.009,5);
       }
     }
     if (archer) {
       p.link(leather,[-.127,.053,-.129],[.211,.368,-.106],.063,.078);
+      p.link(0xb6753b,[.174,.334,-.109],[.204,.364,-.106],.081);
+      p.link(gold,[.2,.362,-.106],[.212,.372,-.106],.081);
       for (let i=0;i<4;i++) {
         const x = .327+.019*i, y = .538-.032*i;
         p.link(wood,[.184,.338,-.105],[x,y,-.106],.009);
@@ -778,7 +946,12 @@ export function createDefender(kind, seed = 0, side = -1) {
       }
     } else if (kind === 'rifle') {
       p.box(leather,[.172,.043,.048],[.085,.105,.099]);
-      p.box(gold,[.177,.049,.097],[.031,.02,.014]);
+      p.box(0x894122,[.172,.064,.099],[.092,.056,.021]);
+      p.box(gold,[.177,.049,.113],[.031,.02,.014]);
+    } else {
+      p.link(leather,[-.143,.281,.076],[.131,.041,.111],.023,.022,4);
+      p.box(leather,[.096,-.021,.119],[.089,.117,.052],[0,.54,0]);
+      p.box(gold,[.112,-.013,.146],[.022,.017,.009],[0,.54,0]);
     }
   });
   const cap = part(soldier,kind+'-head',[0,.321,.023],p => head(p,kind));
@@ -795,9 +968,16 @@ export function createDefender(kind, seed = 0, side = -1) {
       }
     } else {
       p.link(wood,[.155,.077,.022],[.107,.11,.527],.049,.021);
+      p.link(0x65311b,[.161,.059,-.079],[.147,.082,.107],.061,.038,7);
+      p.link(gold,[.161,.059,-.085],[.16,.06,-.068],.063,.062,7);
       p.link(ink,[.111,.131,.224],[.105,.122,.91],.026,.018);
       p.box(steel,[.121,.122,.266],[.061,.037,.103]);
       p.link(gold,[.109,.121,.484],[.109,.121,.517],.031);
+      p.link(wood,[.107,.109,.508],[.105,.107,.812],.021,.014);
+      p.link(gold,[.105,.117,.76],[.105,.117,.783],.023);
+      p.link(steel,[.105,.122,.87],[.105,.122,.906],.021);
+      p.link(ink,[.105,.122,.906],[.105,.122,.91],.013);
+      p.link(gold,[.137,.128,.26],[.151,.172,.229],.013,.009);
     }
   });
   const draw = archer && bow(arms,coat,accent,nock);
@@ -817,7 +997,7 @@ export function createDefender(kind, seed = 0, side = -1) {
         const drop = soldier.position.y+arms.position.y+muzzle.position.y-target.y;
         // Limit the downward angle at the rail. The two barrels must
         // still converge below the balcony, never on a corner post.
-        const reach = Math.max(dz,drop/Math.tan(1.05));
+        const reach = Math.max(dz,drop/Math.tan(.87));
         const yaw = Math.atan2(dx-muzzle.position.x,reach);
         const tilt = Math.atan2(drop,Math.hypot(dx,reach));
         heading ??= root.rotation.y;
@@ -834,12 +1014,14 @@ export function createDefender(kind, seed = 0, side = -1) {
       const stroke = gesture(check,.57,1.06,1.21,1.68);
       const lower = load(reload,stroke);
       const lean = THREE.MathUtils.lerp(.39*THREE.MathUtils.smoothstep(pitch,.54,1.05),.13,lower);
-      soldier.position.z = .24*lean;
+      // Lean over the corner post while aiming and keep the lock clear
+      // of the parapet as the second hand reaches for a fresh charge.
+      soldier.position.z = .37*lean+.077*lower;
       soldier.rotation.x = lean+.015*breath-.06*kick;
       soldier.rotation.y = side*.37*inspect;
       cap.rotation.x = THREE.MathUtils.lerp(.35*pitch,.52,lower)-lean+.58*inspect-.13*stroke;
       cap.rotation.y = (.29+.35*side)*inspect-.1*stroke;
-      arms.rotation.x = THREE.MathUtils.lerp(pitch,1,lower)-lean-.12*kick+.48*inspect;
+      arms.rotation.x = THREE.MathUtils.lerp(pitch,.96,lower)-lean-.12*kick+.48*inspect;
       arms.rotation.y = -.2*lower+side*.44*inspect;
       arms.rotation.z = -.1*inspect+.12*stroke;
       return;

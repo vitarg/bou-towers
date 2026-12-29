@@ -9,11 +9,31 @@ import { Instances } from '../src/instances.js'
 import { View } from '../src/view.js'
 import { bulletTrail } from '../src/argun/ballistics.js'
 
-async function loadHero() {
-  const file = await readFile(new URL('../art/zelimkhan/animated.glb',import.meta.url))
-  const model = await new GLTFLoader().parseAsync(new Uint8Array(file).buffer,'')
-  return createHero('zelimkhan',model)
+async function loadAsset(name) {
+  const file = await readFile(new URL(`../art/zelimkhan/${name}.glb`,import.meta.url))
+  return new GLTFLoader().parseAsync(new Uint8Array(file).buffer,'')
 }
+
+async function loadHero() {
+  return createHero('zelimkhan',await loadAsset('animated'),await loadAsset('shalta'))
+}
+
+test('На поясе Зелимхана пистолет и кинжал висят по разные стороны пряжки', async () => {
+  const hero=await loadHero()
+  const belt=hero.root.getObjectByName('pelvis')
+  const dagger=hero.root.getObjectByName('Shalta')
+  const pistol=hero.root.getObjectByName('weapon_pistol')
+  const onBelt=(part,point)=>belt.worldToLocal(part.localToWorld(point))
+  for (const [time,speed] of [[0,0],[.2,5.2],[.5,5.2],[.8,8.4]]) {
+    hero.animate(time,speed)
+    const hilt=onBelt(dagger,new Vector3(0,.14,0))
+    const tip=onBelt(dagger,new Vector3(0,-.36,0))
+    assert.ok(hilt.z>.10 && hilt.y>dagger.position.y)
+    assert.ok(tip.x>dagger.position.x && tip.y<0)
+    assert.ok(onBelt(pistol,new Vector3()).x<0)
+    assert.ok(onBelt(pistol,new Vector3(0,.32,.071)).x<0)
+  }
+})
 
 test('Зелимхан дышит, бежит в темпе игры и замирает на паузе', async () => {
   const hero = await loadHero()

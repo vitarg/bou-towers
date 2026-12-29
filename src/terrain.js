@@ -288,6 +288,7 @@ export function terrain(battle,painted=false) {
     seed=keep
   }
 
+  const footShade=new T.Color(.48,.53,.62),sunlight=new T.Color(1.33,1.23,1.08)
   function rock(x,y,z,size,hue,layer=stones) {
     const n=5+floor(rnd()*3), r=range(.72,1.05)*size, h=range(.58,1.28)*size
     const rot=rnd()*tau
@@ -298,10 +299,21 @@ export function terrain(battle,painted=false) {
       base.push([x+u,y-.16*size,z+v])
       top.push([x+u*.72,y+h*range(.52,.9),z+v*.65])
     }
+    const peak=[x+.09*r,y+h,z]
+    // Classic has no rock shader. Bake a cool foot and a warm, dry crown
+    // into the same mesh. Tiny road chips need only their upper facets.
+    const shade=painted?hue:hue.clone().multiply(footShade)
+    const sun=painted?hue:hue.clone().multiply(sunlight)
     for(let i=0;i<n;i++) {
       const j=(i+1)%n
-      layer.quad(base[i],base[j],top[j],top[i],hue)
-      layer.tri(top[i],top[j],[x+.09*r,y+h,z],hue)
+      if(!painted&&size<.095){
+        layer.tri(base[i],base[j],peak,shade,shade,sun)
+        continue
+      }
+      layer.tri(base[i],base[j],top[i],shade,shade,hue)
+      layer.tri(base[j],top[j],top[i],shade,hue,hue)
+      layer.tri(top[i],top[j],peak,hue,hue,sun)
+      if(!painted&&layer!==stones)layer.tri(base[j],base[i],[x,y-size*.19,z],shade)
     }
     return h
   }

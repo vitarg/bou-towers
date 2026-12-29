@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {createDefender} from '../units.js'
+import {createDefender,sentryBootGeometry} from '../units.js'
 import {watch,watchDeck} from './lookouts.js'
 
 const {lerp,smoothstep}=T.MathUtils
@@ -31,11 +31,7 @@ function uniform(){
   return {
     body:root.getObjectByName('rifle-defender').geometry,
     head:root.getObjectByName('rifle-head').geometry,
-    boot:mergeGeometries([
-      box(ink,0,.033,.026,.108,.066,.173),
-      band(0x39242a,.033,.226,.051,.069),
-      band(0x73432a,.193,.217,.072),
-    ]),
+    boot:sentryBootGeometry(),
     leg:band(ink,0,.211,.059,.084),
     sleeve:mergeGeometries([band(coat,0,.205,.068,.054),oval(coat,0,.012,0,.071,.066,.069)]),
     cuff:mergeGeometries([

@@ -42,12 +42,16 @@ export function peaks(scene,index=0) {
         +1.01*noise(a*1.1)+.44*noise(a*2.7)+.39*noise(a*5.2)+.18*(rand()-.5)
       const depth=-[22,38,65][l]+scale*(2.7*noise(a*.24)+1.6*noise(a*.71))
       const shift=1.5*sin(a*.33)+2.5*noise(a*.29)
+      // The broad ribs widen down the slope. Fine cuts can break an edge
+      // without interrupting the long planes all the way to the valley.
+      const rib=.29-Math.abs(noise(a*.47)+.32*noise(a*1.16))
       for(let r=0;r<=rows;r++){
         const f=r/rows
         const X=x+f*shift*scale+.113*scale*(rand()-.5)
         const eroded=.62*noise(a*1.47+.5*f)+.33*noise(a*3.2-.84*f)
-        const Y=crest*(1-f)-f*3+.15*(rand()-.5)+eroded*(1.71+noise(f*3))
+        const Y=crest*(1-f)-f*3+.15*(rand()-.5)+eroded*(1.26+noise(f*3))
         const Z=depth+f*(10+l*3)+.37*(rand()-.5)+.68*noise(a*1.58+r*.14)+eroded*.64
+          +rib*scale*(.86+3.1*sin(f*Math.PI))
         const v=side?vertex(side*(11-Z),Y,side*X,l):vertex(X,Y,Z,l)
         if(i && r) faces.push(v-rows-2,v-rows-1,v,v,v-1,v-rows-2)
       }
@@ -70,16 +74,21 @@ export function peaks(scene,index=0) {
     const x=pos[k], y=pos[k+1], z=pos[k+2], layer=data[k*2/3]
     if(layer>1 || y<.27 || y>4.22+noise(x*.42)*3 || rand()<.39+noise(x*.92)*.55) continue
     const h=(.34+rand()**1.59*1.03)*(.91+.25*noise(x*.48)), w=h*(.12+rand()*.096)
-    // Tapered boughs and uneven treelines at the lower snow line. The skirts
-    // sink into the slope. The variation in coverage breaks up regular rows.
+    // Fold both lower skirts towards the valley. With a single leader above
+    // them the crown still costs five triangles, including on the side ridges.
     const tip=(rand()-.5)*w*.36
-    const branch=(a,b,c)=>k<north?vertex(x+a,b,z+c,layer,1):vertex(x-c*Math.sign(x),b,z+a,layer,1)
-    for(let j=0;j<5;j++) {
-      const t=branch(tip*(1-j*.2),y+h*(1-j*.183),.025*j)
-      const tier=w*(.4+j*.17), low=y+h*(.62-j*.207)
-      branch(-tier,low-.14*rand()*h,.032*j)
-      branch(tier,low-.14*rand()*h,.032*j)
-      faces.push(t,t+1,t+2)
+    const side=k<north?0:Math.sign(x)
+    const branch=(a,b,c)=>side?vertex(x-c*side,b,z+a*side,layer,1):vertex(x+a,b,z+c,layer,1)
+    for(let j=0;j<3;j++) {
+      const depth=w*j*.24,tier=w*(.46+j*.31),low=y+h*(.6-j*.4)
+      const t=branch(tip*(1-j*.4),y+h*(1-j*.276),depth)
+      const left=branch(-tier,low-.14*rand()*h,depth)
+      const right=branch(tier,low-.14*rand()*h,depth)
+      if(!j)faces.push(t,left,right)
+      else{
+        const fold=branch((rand()-.5)*tier*.5,low-.17*rand()*h,depth+tier*.67)
+        faces.push(t,left,fold,t,fold,right)
+      }
     }
   }
   if(stand)massif(vertex,faces)

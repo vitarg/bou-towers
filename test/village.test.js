@@ -1,7 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Box3, Raycaster, Vector3 } from 'three'
 import { Battle } from '../src/battle.js'
 import { createVillage } from '../src/village.js'
+import { villagePlan } from '../src/village-plan.js'
+
+test('Кувшин проходит над каменным бортиком и зачерпывает воду горлышком', () => {
+  const {x,z,diameter}=villagePlan(true).well
+  for (const painted of [false,true]) {
+    const {root,yard}=createVillage(2,true,painted)
+    const jug=root.getObjectByName('water-carrier').getObjectByName('water-jug')
+    const ray=new Raycaster(new Vector3(x+.01,.7,z),new Vector3(0,-1,0))
+    const surface=()=>ray.intersectObject(root.getObjectByName('aul'))[0].point.y
+    const water=surface()
+    ray.ray.origin.z-=diameter*.42
+    const rim=surface()
+    assert.ok(rim>water)
+    const point=new Vector3(), vertices=jug.geometry.attributes.position
+    for (let frame=65;frame<=82;frame++) {
+      yard(frame/10)
+      root.updateMatrixWorld()
+      for (let i=0;i<vertices.count;i++) {
+        point.fromBufferAttribute(vertices,i).applyMatrix4(jug.matrixWorld)
+        if (Math.hypot(point.x-x,point.z-z)>diameter*.32) assert.ok(point.y>rim)
+      }
+      if (frame===74) assert.ok(new Box3().setFromObject(jug.getObjectByName('jug-water'),true).min.y<water)
+    }
+  }
+})
 
 test('У колодца слышен один плеск, его прерывает тревога, створки не хлопают при перемотке',()=>{
   for(const mirrored of [false,true]){

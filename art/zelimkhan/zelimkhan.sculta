@@ -5,12 +5,13 @@ units("mm")
 
 def oval(x,y,a,b,n=12) = [(x+a*sin((i+0.5)*2*pi/n), y-b*cos((i+0.5)*2*pi/n)) for i in range(n)]
 def ring(z,x,y,a,b,n=12) = (z,oval(x,y,a,b,n))
-def wool(m) = m | flat() | mat("Indigo",color=(0.245,0.285,0.48),roughness=0.93)
-def felt(m) = m | flat() | mat("Black_felt",color=(0.225,0.164,0.241),roughness=0.96)
-def leather(m) = m | flat() | mat("Chestnut",color=(0.415,0.265,0.187),roughness=0.69)
+def wool(m) = m | flat() | mat("Indigo",color=(0.29,0.36,0.59),roughness=0.93)
+def trim(m) = m | flat() | mat("Blue_braid",color=(0.395,0.49,0.68),roughness=0.82)
+def felt(m) = m | flat() | mat("Black_felt",color=(0.285,0.232,0.312),roughness=0.96)
+def leather(m) = m | flat() | mat("Chestnut",color=(0.52,0.325,0.215),roughness=0.69)
 def hide(m) = m | flat() | mat("Hide",color=(0.255,0.166,0.14),roughness=0.83)
 def linen(m) = m | flat() | mat("Ivory",color=(0.99,0.857,0.665),roughness=0.85)
-def silver(m) = m | flat() | mat("Old_silver",color=(0.84,0.77,0.715),metallic=0.61,roughness=0.41)
+def silver(m) = m | flat() | mat("Old_silver",color=(0.84,0.79,0.74),metallic=0.32,roughness=0.46)
 def skin(m) = m | flat() | mat("Honey",color=(0.974,0.625,0.305),roughness=0.87)
 def hair(m) = m | flat() | mat("Umber",color=(0.216,0.141,0.148),roughness=0.91)
 
@@ -29,7 +30,8 @@ def sole(s) = hide(loft([(0,foot(s,-55,1,1)),(14,foot(s,-55,1.015,1.008))],segs=
 def boot(s) = leather(loft([
   ring(79,127*s,-8,58,74,9),ring(109,127*s,-2,62,69,9),
   ring(133,127*s,1,58,64,9),ring(166,127*s,-3,64,71,9),
-  ring(278,127*s,0,71,74,9),ring(293,127*s,1,69,72,9)
+  ring(251,127*s,0,69,72,9),ring(255,127*s,0,76,80,9),
+  ring(288,127*s,1,75,79,9),ring(295,127*s,1,70,72,9)
 ],segs=9))
 def trouser(s) = loft([
   ring(259,127*s,0,60,65),ring(299,127*s,4,67,70),
@@ -52,18 +54,26 @@ skirt = loft([ring(389,0,6,267,139),ring(872,0,1,131,82)],segs=16)
   | flat() | mat("Undercoat",color=(0.156,0.185,0.326),roughness=0.96)
 def hem(s,t) = [
   (s*(49-44*t),-149+60*t,384+485*t),
-  (s*(97-52*t),-144+57*t,380+489*t),
-  (s*(172-96*t),-114+45*t,392+477*t),
-  (s*(213-107*t),-111+47*t,393+476*t),
+  (s*(97-52*t),-157+70*t,380+489*t),
+  (s*(154-78*t),-118+49*t,392+477*t),
+  (s*(204-98*t),-125+61*t,388+481*t),
   (s*(266-139*t),-55+25*t,404+465*t),
   (s*(274-143*t),12-7*t,407+462*t),
   (s*(233-120*t),90-45*t,401+468*t),
   (s*(139-77*t),126-50*t,395+474*t),
   (0,152-65*t,390+479*t)
 ]
-def panel(s) = wool(sheet([hem(s,0),hem(s,1)],t=11))
+def panel(s) = wool(sheet([hem(s,0),hem(s,0.055),hem(s,1)],t=11))
 panel_L = panel(1)
 panel_R = panel(-1)
+# Тесьма вдоль края каждой полы.
+def border(s) = trim(sheet([
+  [(s*48,-156,384),(s*61,-159,383)],
+  [(s*46,-153,411),(s*59,-155,410)],
+  [(s*5,-96,869),(s*15,-96,869)]
+],t=5))
+border_L = border(1)
+border_R = border(-1)
 chest = wool(loft([
   ring(867,0,0,125,85),ring(915,0,-1,134,91),ring(1045,0,1,197,105),
   ring(1150,0,3,226,101),ring(1217,0,9,221,92),ring(1260,0,12,100,81)
@@ -73,7 +83,7 @@ seam = sheet([
   [(-6,-90,894),(6,-90,894)],[(-6,-104,1046),(6,-104,1046)],
   [(-6,-97,1150),(6,-97,1150)]
 ],t=6) | flat() | mat("Placket",color=(0.31,0.348,0.556),roughness=0.9)
-group("Zelimkhan/Coat",["skirt","panel_L","panel_R","chest","collar","seam"])
+group("Zelimkhan/Coat",["skirt","panel_L","panel_R","border_L","border_R","chest","collar","seam"])
 
 # Пояс с серебряной пряжкой и парным завитком.
 belt = leather(loft([ring(864,0,0,138,99),ring(868,0,0,141,102),
@@ -84,10 +94,13 @@ def curl(s) = silver(tube([(s*20,-116,886),(s*23,-117,890),(s*21,-117,894),
   (s*23,-117,875),(s*31,-117,879)],r=2.8,segs=6))
 curl_L = curl(1)
 curl_R = curl(-1)
-group("Zelimkhan/Belt",["belt","buckle","curl_L","curl_R"])
+# Кожаные петли для ножен и пистолета.
+loop_L = leather(loft([ring(850,115,-99,27,30,8),ring(873,104,-99,29,31,8)],segs=8))
+loop_R = leather(loft([ring(839,-140,-95,37,36,8),ring(882,-125,-92,40,43,8),
+  ring(893,-121,-89,38,43,8)],segs=8))
+group("Zelimkhan/Belt",["belt","buckle","curl_L","curl_R","loop_L","loop_R"])
 
 # Отделка на груди повторяет изгиб ткани.
-def trim(m) = m | flat() | mat("Blue_braid",color=(0.283,0.323,0.52),roughness=0.82)
 def stripe(s,i,z,r) = ring(1024-10*i+z,s*(39+31*i+z*0.215),-107+3*i+2.55*i*i+0.04*z,r,r,8)
 def braid(s,i) = trim(loft([stripe(s,i,0,14),stripe(s,i,78,15.5)],segs=8))
 def ivory_tip(s,i) = linen(loft([stripe(s,i,76,15.6),stripe(s,i,106,15.6),stripe(s,i,109,13.8)],segs=8))
@@ -145,7 +158,7 @@ head = loft([ring(1300,0,15,68,72,24),ring(1363,0,14,103,96,24),
   ring(1425,0,16,115,98,24),ring(1497,0,20,115,97,24),
   ring(1537,0,25,104,86,24)],segs=24)
   | smooth(angle=45) | mat("Honey",color=(0.974,0.625,0.305),roughness=0.87)
-def ear(s) = skin(sphere(1,segs=10) | scale(24,22,35) | rot(-12,s*10,0) | move(s*116,4,1425))
+def ear(s) = skin(sphere(1,segs=6) | scale(24,22,35) | rot(-12,s*10,0) | move(s*116,4,1425))
 ear_L = ear(1)
 ear_R = ear(-1)
 nape = hair(loft([ring(1377,0,63,82,61),ring(1410,0,58,108,80),
@@ -170,12 +183,14 @@ moustache = hair(loft([
 
 # Наклон папахи открывает лоб, нижняя кромка закрывает затылок.
 def hat(m) = m | rot(-13,-2,-4) | move(0,42,1477)
+def tuft(a,b,k,t) = ((a+k*cos(7*t))*sin(t),-(b+k*sin(6*t))*cos(t))
+def fur(z,a,b,k) = (z,[tuft(a,b,k,(i+0.5)*pi/8) for i in range(16)])
 papakha = felt(hat(loft([
-  ring(0,0,0,150,144,10),ring(126,0,0,198,174,10),
-  ring(163,0,0,166,154,10),ring(188,0,0,93,105,10)
-],segs=10)))
-hat_rim = hat(loft([ring(-8,0,0,142,136,10),ring(2,0,0,151,145,10),
-  ring(12,0,0,153,147,10)],segs=10))
+  ring(0,0,0,150,144,16),fur(25,164,151,7),fur(115,192,171,13),
+  fur(143,186,165,10),fur(174,151,143,6),ring(186,0,0,112,103,16)
+],segs=16)))
+hat_rim = hat(loft([ring(-8,0,0,142,136,16),ring(2,0,0,151,145,16),
+  ring(12,0,0,160,151,16)],segs=16))
   | flat() | mat("Felt_edge",color=(0.135,0.099,0.139),roughness=0.97)
 group("Zelimkhan/Head",["neck","head","ear_L","ear_R","nape","beard","temple_L","temple_R","moustache","papakha","hat_rim"])
 

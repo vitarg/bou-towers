@@ -31,22 +31,38 @@ export function outcrops(layer,land,index,profile) {
       return [point(-buried,1.03),point(rand(.055,.21),1.0),point(face,shelf?rand(.65,1.04):rand(.6,.91)),point(max(face+.04,top),cap)]
     })
     const corner=[x+w*off*C+lean*h,y+h*(shelf?1:1.04),z+w*off*S+rake*h]
-    const cool=tone.clone().lerp(shale,.42).multiplyScalar(.56)
+    const cool=tone.clone().lerp(shale,.48).multiplyScalar(.49)
     const sun=tone.clone().lerp(dry,rand(.1,.32))
+    // Break the brightest rim into chips on the large exposed blocks. The
+    // cuts lie on the cap itself, including on the walkable chalk ledge.
+    const bevel=bands.map(([,,,p])=>{
+      const t=.14+.095*sin(p[0]*2.7+p[2]*1.3)
+      return p.map((v,k)=>v+(corner[k]-v)*t)
+    })
     for(let i=0;i<bands.length;i++){
-      const a=bands[i],b=bands[(i+1)%bands.length]
+      const next=(i+1)%bands.length
+      const a=bands[i],b=bands[next]
       const f=rand(.8,1.19)
-      const color=tone.clone().multiplyScalar(f)
+      const color=tone.clone().multiplyScalar(f*f)
       const edge=sun.clone().multiplyScalar(f)
       if(rand(0,1)<.27)color.lerp(iron,.34)
       if(scale<.7&&rand(0,1)<.2) edge.lerp(lichen,.48)
+      const split=color.clone().lerp(shale,.24).multiplyScalar(.66)
       for(let j=scale>.47?0:1;j<3;j++){
         const bottom=j===1 && scale<=.47?0:j
         const base=j<2?cool:color,top=j===0?cool:j===1?color:edge
-        layer.tri(a[bottom],a[j+1],b[bottom],base,top,base)
-        layer.tri(a[j+1],b[j+1],b[bottom],top,top,base)
+        const seam=j===1?split:top
+        layer.tri(a[bottom],a[j+1],b[bottom],base,seam,base)
+        layer.tri(a[j+1],b[j+1],b[bottom],seam,top,base)
       }
-      layer.tri(a[3],corner,b[3],edge,sun,edge)
+      if(scale>.76&&f>.91){
+        const lip=edge.clone().lerp(dry,.37).multiplyScalar(1.59)
+        layer.tri(a[3],bevel[i],b[3],lip,edge,lip)
+        layer.tri(bevel[i],bevel[next],b[3],edge,sun,lip)
+        layer.tri(bevel[i],corner,bevel[next],edge,sun,sun)
+      }else{
+        layer.tri(a[3],corner,b[3],edge,sun,edge)
+      }
     }
   }
 

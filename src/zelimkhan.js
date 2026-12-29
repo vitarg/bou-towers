@@ -1,4 +1,4 @@
-import { AnimationMixer, Group, LoopOnce, MathUtils, Quaternion, Vector3 } from 'three'
+import { AnimationMixer, Group, LoopOnce, MathUtils, Vector3 } from 'three'
 
 // The two loops were authored in place, at 5.2 and 8.4 map units per second.
 const runSpeed = 5.2, sprintSpeed = 8.4
@@ -17,13 +17,10 @@ export function createZelimkhan({scene, animations}, shalta) {
   if (shalta) {
     // The belt rides on the pelvis bone, so the dagger hangs there at the front-left.
     const dagger = shalta.scene.getObjectByName('Shalta')
-    dagger.position.set(.105,.115,.082)
-    // Rosette turned outward along the belt, grip tilted forward and the
-    // scabbard swung away from the flaring chokha skirt.
-    dagger.quaternion.setFromAxisAngle(new Vector3(1,0,0),.21)
-      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-2.52))
-      .premultiply(new Quaternion().setFromAxisAngle(new Vector3(.75,0,-.66),-.55))
-    dagger.scale.setScalar(.85)
+    dagger.position.set(.098,.116,.114)
+    // The rosettes face out (+Z) and the tip clears the flaring coat.
+    dagger.rotation.set(-.10,.26,.73)
+    dagger.scale.setScalar(.95)
     dagger.traverse(part=>{
       if (part.isMesh) part.castShadow = part.receiveShadow = true
     })

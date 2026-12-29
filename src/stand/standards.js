@@ -2,7 +2,7 @@ import {DoubleSide,DynamicDrawUsage,MeshLambertMaterial} from 'three'
 import {Layer,tint} from '../terrain.js'
 import {gust} from '../argun/wind.js'
 
-const {sin,cos,abs}=Math
+const {sin,cos,abs,max}=Math
 
 class Fabric extends Layer {
   weight=[]
@@ -16,36 +16,37 @@ class Fabric extends Layer {
 // horizontal rod, so only its hem lifts. Keep both in one double-sided mesh.
 export function standards(){
   const cloth=new Fabric(),panels=[]
-  const gold=tint('#ffbc4c',1.45),light=tint('#ffdf8a',1.23)
+  const gold=tint('#ffb949',1.34),light=tint('#ffe2a2',1.23),hem=tint('#073d4a')
   function panel(x,y,z,theta,w,h,free=false){
     const c=cos(theta),s=sin(theta)
     const start=cloth.offset
-    const dye=tint(free?'#087788':'#096074',.9+.11*cos(x))
-    const pt=(u,v,lift=0)=>{
+    const dye=tint(free?'#087d8d':'#096878',.9+.11*cos(x))
+    const pt=(u,v)=>{
       const r=free?w*u:w*(u-.5)
-      const down=free?(v*(1-.89*u)+u*(.435+.22*u))*h:v*h
-      const billow=(free?.019:.052)+h*(free?.103*u*sin(8*u):.026*sin(14*u)*v)
-      return [x+c*r+s*(billow+lift),y-down,z-s*r+c*(billow+lift),free?u:v]
+      const down=free?v*(1-.89*u)+u*(.435+.22*u):v-.35*abs(2*u-1)*max(0,v-.72)
+      const billow=.019+h*(free?.103*u*sin(8*u):(.031+.027*sin(14*u))*v)
+      return [x+c*r+s*billow,y-down*h,z-s*r+c*billow,free?u:v]
     }
-    const rect=(u,v,a,b,col,lift=0)=>cloth.quad(pt(u,v,lift),pt(u,b,lift),pt(a,b,lift),pt(a,v,lift),col)
-    for(let i=0;i<16;i++){
-      const u=i/16,r=u+1/16
-      const color=dye.clone().multiplyScalar(.96+.12*sin(16*u))
-      for(let j=0;j<7;j++)rect(u,j/7,r,(j+1)/7,color)
-      rect(u,0,r,.032,gold,.002)
-      rect(u,.953,r,1,gold,.003)
+    // Cut the lozenge and braid into the fabric itself. At a diamond's
+    // points a strip ends in a single triangle shared with the next colour.
+    const cuts=i=>{
+      if(free)return [0,.064,.49,.93,1]
+      const half=size=>.047*max(0,size-abs(i-6))
+      const a=half(4),b=half(3),d=half(1)
+      return [0,.055,.22,.46-a,.46-b,.46-d,.46+d,.46+b,.46+a,.72,.859,.89,.954,1]
     }
-    if(!free){
-      // A stepped lozenge, sewn into the folds of the cloth.
-      for(let i=0;i<20;i++){
-        const u=.18+i*.032
-        const stripe=a=>.21*(1-abs(a-.5)/.32)
-        for(const sign of [-1,1]){
-          const stitch=(a,t)=>pt(a,.52+sign*(stripe(a)+t),.007)
-          cloth.quad(stitch(u,0),stitch(u+.032,0),stitch(u+.032,.031),stitch(u,.031),gold)
-        }
+    const bands=free?[gold,dye,dye,gold]:[gold,dye,dye,gold,dye,light,dye,gold,dye,dye,hem,gold,hem]
+    let left=cuts(0)
+    for(let i=0;i<12;i++){
+      const right=cuts(i+1)
+      const a=left.map(v=>pt(i/12,v)),b=right.map(v=>pt((i+1)/12,v))
+      const fold=.94+.17*sin(14*(i+.5)/12)
+      for(const [j,color] of bands.entries()){
+        const tone=color.clone().multiplyScalar(fold)
+        if(left[j]<left[j+1])cloth.tri(a[j],a[j+1],b[j],tone)
+        if(right[j]<right[j+1])cloth.tri(a[j+1],b[j+1],b[j],tone)
       }
-      cloth.quad(pt(.5,.457,.01),pt(.571,.52,.01),pt(.5,.583,.01),pt(.429,.52,.01),light)
+      left=right
     }
     // Every vertex on a given fold moves together. Compute the wind
     // once for that fold, including both sides of the gold stitching.

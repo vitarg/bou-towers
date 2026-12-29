@@ -153,106 +153,11 @@ export function valley(battle) {
   land.seed=4293717306
   const shoreCount=stones.offset/3
   const road=new Layer(true,true),timber=new Layer(true,true)
-  const mill=joinery(timber,details,893701+index)
   const arch=index?new Layer():null
   const cloth=index===2?standards():null
-  let deck
-  const bridges=[]
-  const approaches=[]
-  const distanceToMain=roads.length>1?trackDistance([roads[0]]):null
-  for(const [k,path] of roads.entries()){
-    const masonry=arch && !k
-    if(index===2&&k)deck={boards:timber.offset,ropes:details.offset}
-    let last, bridge=false
-    const boards=[]
-    const end=path.length
-    for(const {x,z,yaw,s,i,step,deck} of roadSections(path,bank)) {
-      const sx=cos(yaw),sz=-sin(yaw)
-      const u=range(-.06,.06)
-      const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
-      const p=offsets.map(w=>{
-        const px=x+sx*w, pz=z+sz*w
-        // The middle of each lane stays above the other lane's verge.
-        const lift=k?clamp((distanceToMain(px,pz)-abs(w))*.012,-.006,.006):0
-        return [px,.026+lift+min(1,s/end)*.002,pz,w,s,0]
-      })
-      if(deck || bridge) {
-        // Close both approaches against the last strip of dirt. Dark backing
-        // keeps water from showing between planks on the curved ford.
-        if(deck!==bridge) {
-          const at=deck?s:s-step, sign=deck?1:-1
-          const wet=path.at(at), dry=path.at(at-sign*step)
-          const overhang=masonry?0:.129
-          wet.x-=sign*overhang*sin(wet.yaw)
-          wet.z-=sign*overhang*cos(wet.yaw)
-          approaches.push({wet,dry,sign})
-          const row=deck?last:p
-          const edge=w=>[wet.x+w*cos(wet.yaw),.15,wet.z-w*sin(wet.yaw)]
-          const lip=[-1.075,-.82,-.57,-.39,.39,.57,.82,1.075].map(edge)
-          const edgeLayer=masonry?arch:details
-          for(let j=0;j<7;j++)edgeLayer.quad(row[j],row[j+1],lip[j+1],lip[j],tint(masonry?'#ada495':'#915d37'))
-          // Support the bevel of the first and last board right up to
-          // the lip. On curved exits the plank narrows towards one bank.
-          const end=path.at(at)
-          const inset=w=>[end.x+w*cos(end.yaw),.134,end.z-w*sin(end.yaw)]
-          const under=w=>[wet.x+w*cos(wet.yaw),.134,wet.z-w*sin(wet.yaw)]
-          details.quad(under(-1.064),under(1.064),inset(1.064),inset(-1.064),tint('#58391f'))
-          for(const side of [-1,1]){
-            const edge0=lip[side<0?0:7],end0=row[side<0?0:7]
-            const low=masonry?-1.35:-.15
-            edgeLayer.quad(edge0,end0,[end0[0],low,end0[2]],[edge0[0],low,edge0[2]],tint(masonry?'#8f856e':'#624228'))
-          }
-        } else if(!masonry) {
-          const edge=v=>[v[0],.134,v[2]]
-          details.quad(edge(last[0]),edge(last[7]),edge(p[7]),edge(p[0]),tint('#55331e'))
-        }
-      }
-      if(deck) {
-        rnd()
-        boards.push({x,z,sx,sz,s,i,step})
-      } else {
-        if(last && !bridge) {
-          for(let j=0;j<7;j++){
-            const color=tint(['#b2a25f','#ce9e61','#cf9d60','#e0b779','#ce995a','#d5a467','#ada05d'][j],range(.94,1.05))
-            road.quad(last[j],last[j+1],p[j+1],p[j],color)
-          }
-        }
-        if(k && distanceToMain(x,z)<.16)break
-        for(let j=0;j<5;j++) {
-          const m=range(-1.07,1.07)
-          const px=x+m*sx, pz=z+m*sz
-          const verge=abs(m)>.77&&(!distanceToMain||roadDistance(px,pz)>.77)
-          const r=range(.018,.075)*(verge ? 1.65 : .69)
-          rock(px,.027,pz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
-        }
-      }
-      last=p
-      bridge=deck
-    }
-    const lip=masonry?0:.129
-    bridges.push({from:boards[0].s-lip,to:boards.at(-1).s+lip,material:masonry?'stone':'wood'})
-    if(masonry) {
-      stoneBridge(arch,arch,path,boards[0].s,boards.at(-1).s,mill.fixtures)
-      if(cloth)gate(arch,mill,cloth,path,boards[0].s,boards.at(-1).s)
-    }else if(deck){
-      ropeBridge(details,mill,boards,posts,land)
-      deck.endBoards=timber.offset
-      deck.endRopes=details.offset
-    }else mill.span(boards,{bank,posts,rx,width})
-  }
-
+  const {mill,deck,bridges,approaches,fence}=layRoads(battle,land,posts,{road,timber,arch,cloth})
   const spanLights=mill.fixtures.length
   // Space the lights around both bends. Fence the shared road only once.
-  function fence(path,d,side,count=5,step=.66){
-    let prev=null
-    for(let i=0;i<count;i++) {
-      const {x,z}=path.at(d+i*step,side)
-      if(bank(x,z)<.7||padDist(x,z)<(index===1?1.52:1.58)||vd(x,z)<0||roadDistance(x,z)<1) break
-      const y=height(x,z)
-      mill.fence({x,y,z},prev)
-      prev={x,y,z}
-    }
-  }
   if(index===1){
     const [ridge,ford]=roads
     fence(ridge,11.67,1.34,4,.54)
@@ -321,16 +226,7 @@ export function valley(battle) {
   village.root.position.set(vx,0,vz)
   scene.add(village.root)
   const chimneys=village.chimneys.map(p=>p.clone().multiply(village.root.scale).add(village.root.position))
-  function groundY(x,z,b=bank(x,z)) {
-    for(const {wet,dry,sign} of approaches) {
-      const dx=x-wet.x, dz=z-wet.z
-      if(dx*dx+dz*dz>1.3) continue
-      const toDeck=-sign*(dx*sin(wet.yaw)+dz*cos(wet.yaw))
-      const fromRoad=sign*((x-dry.x)*sin(dry.yaw)+(z-dry.z)*cos(dry.yaw))
-      return blend(.04,.15,clamp(fromRoad/(fromRoad+toDeck)))
-    }
-    return b<.67?(crossing?.height(x,z)??.15):.04
-  }
+  const groundY=roadHeight(bank,approaches,crossing)
   function setDetail(low) {
     // Drop roadside gravel before rocks that define the river banks. Keep
     // individual flowers, track markings, foundations and tree roots intact.
@@ -356,6 +252,126 @@ export function valley(battle) {
   }
   const markerY=markerHeight(terrainMesh,land,groundY,waterY,ledge)
   return {scene, lamps, signals, crossing, ledge, woodland, bridges, falls, riverX:rx, waterY, wake, setDetail, setPads:p=>{activePads=p}, setDusk:village.setDusk, stream, chimneys, heroY, groundY, markerY, yard:village.yard}
+}
+
+// Keep the span, ramps and footing identical across styles. Classic bakes
+// all joinery into the scenery, while Cinema can flex the suspended span.
+export function layRoads({index,roads,painted},land,posts,{road,timber=land.details,arch=land.details,cloth}) {
+  const {details,bank,rx,width,rock,range,rnd,padDist,vd,height,roadDistance}=land
+  const mill=joinery(timber,details,893701+index)
+  let suspended
+  const bridges=[]
+  const approaches=[]
+  const distanceToMain=roads.length>1?trackDistance([roads[0]]):null
+  for(const [k,path] of roads.entries()){
+    const masonry=index>0&&!k
+    if(painted&&index===2&&k)suspended={boards:timber.offset,ropes:details.offset}
+    let last, bridge=false
+    const boards=[]
+    const end=path.length
+    for(const {x,z,yaw,s,i,step,deck} of roadSections(path,bank)) {
+      const sx=cos(yaw),sz=-sin(yaw)
+      const u=range(-.06,.06)
+      const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
+      const p=offsets.map(w=>{
+        const px=x+sx*w, pz=z+sz*w
+        // The middle of each lane stays above the other lane's verge.
+        const lift=k?clamp((distanceToMain(px,pz)-abs(w))*.012,-.006,.006):0
+        return [px,.026+lift+min(1,s/end)*.002,pz,w,s,0]
+      })
+      if(deck || bridge) {
+        // Close both approaches against the last strip of dirt. Dark backing
+        // keeps water from showing between planks on the curved ford.
+        if(deck!==bridge) {
+          const at=deck?s:s-step, sign=deck?1:-1
+          const wet=path.at(at), dry=path.at(at-sign*step)
+          const overhang=masonry?0:.129
+          wet.x-=sign*overhang*sin(wet.yaw)
+          wet.z-=sign*overhang*cos(wet.yaw)
+          approaches.push({wet,dry,sign})
+          const row=deck?last:p
+          const edge=w=>[wet.x+w*cos(wet.yaw),.15,wet.z-w*sin(wet.yaw)]
+          const lip=[-1.075,-.82,-.57,-.39,.39,.57,.82,1.075].map(edge)
+          const edgeLayer=masonry?arch:details
+          for(let j=0;j<7;j++)edgeLayer.quad(row[j],row[j+1],lip[j+1],lip[j],tint(masonry?'#ada495':'#915d37'))
+          // Support the bevel of the first and last board right up to
+          // the lip. On curved exits the plank narrows towards one bank.
+          if(!masonry) {
+            const end=path.at(at)
+            const inset=w=>[end.x+w*cos(end.yaw),.134,end.z-w*sin(end.yaw)]
+            const under=w=>[wet.x+w*cos(wet.yaw),.134,wet.z-w*sin(wet.yaw)]
+            details.quad(under(-1.064),under(1.064),inset(1.064),inset(-1.064),tint('#58391f'))
+          }
+          for(const side of [-1,1]){
+            const edge0=lip[side<0?0:7],end0=row[side<0?0:7]
+            const low=masonry?-1.35:-.15
+            edgeLayer.quad(edge0,end0,[end0[0],low,end0[2]],[edge0[0],low,edge0[2]],tint(masonry?'#8f856e':'#624228'))
+          }
+        } else if(!masonry) {
+          const edge=v=>[v[0],.134,v[2]]
+          details.quad(edge(last[0]),edge(last[7]),edge(p[7]),edge(p[0]),tint('#55331e'))
+        }
+      }
+      if(deck) {
+        rnd()
+        boards.push({x,z,sx,sz,s,i,step})
+      } else {
+        if(last && !bridge) {
+          for(let j=0;j<7;j++){
+            const color=tint(['#b2a25f','#ce9e61','#cf9d60','#e0b779','#ce995a','#d5a467','#ada05d'][j],range(.94,1.05))
+            road.quad(last[j],last[j+1],p[j+1],p[j],color)
+          }
+        }
+        if(k && distanceToMain(x,z)<.16)break
+        for(let j=0;j<5;j++) {
+          const m=range(-1.07,1.07)
+          const px=x+m*sx, pz=z+m*sz
+          const verge=abs(m)>.77&&(!distanceToMain||roadDistance(px,pz)>.77)
+          const r=range(.018,.075)*(verge ? 1.65 : .69)
+          rock(px,.027,pz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
+        }
+      }
+      last=p
+      bridge=deck
+    }
+    const lip=masonry?0:.129
+    bridges.push({from:boards[0].s-lip,to:boards.at(-1).s+lip,material:masonry?'stone':'wood'})
+    if(masonry) {
+      stoneBridge(arch,path,boards[0].s,boards.at(-1).s,mill.fixtures)
+      if(cloth)gate(arch,mill,cloth,path,boards[0].s,boards.at(-1).s)
+    }else if(index===2){
+      ropeBridge(details,mill,boards,posts,land)
+      if(suspended){
+        suspended.endBoards=timber.offset
+        suspended.endRopes=details.offset
+      }
+    }else mill.span(boards,{bank,posts,rx,width})
+  }
+
+  function fence(path,d,side,count=5,step=.66){
+    let prev=null
+    for(let i=0;i<count;i++) {
+      const {x,z}=path.at(d+i*step,side)
+      if(bank(x,z)<.7||padDist(x,z)<(index===1&&painted?1.52:1.58)||vd(x,z)<0||roadDistance(x,z)<1) break
+      const y=height(x,z)
+      mill.fence({x,y,z},prev)
+      prev={x,y,z}
+    }
+  }
+  return {mill,deck:suspended,bridges,approaches,fence}
+}
+
+export function roadHeight(bank,approaches,crossing) {
+  return function groundY(x,z,b=bank(x,z)) {
+    for(const {wet,dry,sign} of approaches) {
+      const dx=x-wet.x, dz=z-wet.z
+      if(dx*dx+dz*dz>1.3) continue
+      const toDeck=-sign*(dx*sin(wet.yaw)+dz*cos(wet.yaw))
+      const fromRoad=sign*((x-dry.x)*sin(dry.yaw)+(z-dry.z)*cos(dry.yaw))
+      return blend(.04,.15,clamp(fromRoad/(fromRoad+toDeck)))
+    }
+    return b<.67?(crossing?.height(x,z)??.15):.04
+  }
 }
 
 function argunWoods(land,pads,surfaceY){

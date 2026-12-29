@@ -10,20 +10,28 @@ export function gatehouses(path,from,to){
 // side facing the player, so the riders remain visible against the arch.
 export function gate(stone,mill,cloth,path,from,to){
   for(const {x,z,yaw,at} of gatehouses(path,from,to)){
+    const mortar=tint('#69523d'),slate=tint('#76624d')
+    const point=(u,y,v)=>[x+u*cos(yaw)+v*sin(yaw),y,z+v*cos(yaw)-u*sin(yaw)]
     for(let i=0;i<10;i++){
-      const side=.742-i*.018
-      const color=tint('#b09872',.89+.19*cos(2*i+6*at))
-      stone.box(x,-.366+i*.187,z,side,.189,side,yaw,color)
-      if(i===2||i===8)stone.box(x,-.294+i*.187,z,side+.077,.069,side+.077,yaw,tint('#84735d'))
+      const side=.742-i*.018,h=-.366+i*.187
+      stone.box(x,h,z,side-.023,.187,side-.023,yaw,mortar)
+      const count=2+i%2
+      for(const sign of [-1,1])for(let j=0;j<count;j++){
+        const u=side*((j+.5)/count-.5),v=sign*(side*.25+.002)
+        const centre=i%2?point(u,h,v):point(v,h,u)
+        const color=tint('#c6a579',.84+.19*cos(2*i+6*at+4*j+sign))
+        stone.box(...centre,side/count-.008,.179,side*.5-.004,yaw+(i%2?0:PI/2),color)
+      }
+      if(i===2||i===8)stone.box(x,h+.072,z,side+.077,.069,side+.077,yaw,slate)
     }
-    const nx=x-.301*sin(yaw),nz=z-.301*cos(yaw)
-    stone.box(nx,1.034,nz,.077,.29,.03,yaw,tint('#3a2f21'))
-    stone.box(x,1.457,z,.711,.098,.711,yaw,tint('#84735d'))
+    stone.box(...point(0,1.034,-.31),.077,.29,.03,yaw,tint('#3a2f21'))
+    stone.box(...point(0,.881,-.32),.157,.036,.053,yaw,tint('#e0c599'))
+    stone.box(x,1.457,z,.711,.098,.711,yaw,slate)
     stone.box(x,1.537,z,.767,.086,.767,yaw,tint('#dfc493'))
     for(const a of [-.26,.26])for(const b of [-.26,.26]){
-      const px=x+a*cos(yaw)+b*sin(yaw),pz=z+b*cos(yaw)-a*sin(yaw)
-      stone.box(px,1.67,pz,.197,.193,.197,yaw,tint('#bea583'))
-      stone.box(px,1.78,pz,.211,.045,.211,yaw,tint('#f3d9b4'))
+      stone.box(...point(a,1.356,b),.117,.149,.117,yaw,tint('#c4a372'))
+      stone.box(...point(a,1.67,b),.197,.193,.197,yaw,tint('#bea583'))
+      stone.box(...point(a,1.78,b),.211,.045,.211,yaw,tint('#f3d9b4'))
     }
     mill.post(x,z,1.53,2.185,.052,tint('#85522d'))
     cloth.pennon(x,2.14,z,.861,.362)
@@ -37,7 +45,10 @@ export function ropeBridge(detail,mill,boards,posts,land){
   const {bank,rx,width}=land
   mill.span(boards,{bank,posts,rx,width},true)
   const oak=tint('#8d5630'),nut=tint('#693b21'),jute=tint('#c69855')
-  const fibers=[tint('#f0c07e'),tint('#a46a37'),tint('#e0b278')]
+  // One continuous three-lobed cross-section. The narrow dark valleys
+  // between the strands wind along the span with no internal end caps.
+  const fibers=[tint('#e0a55c'),tint('#be8246'),tint('#f2c37f')]
+  const strands=fibers.flatMap(dye=>[.66,1.02,1.12,.77].map(k=>dye.clone().multiplyScalar(k)))
   const seat=(row,w,h,d=0)=>[row.x+row.sx*w-row.sz*d,h,row.z+row.sz*w+row.sx*d]
   for(const side of [-1,1]){
     for(const row of [first,last]){
@@ -60,9 +71,15 @@ export function ropeBridge(detail,mill,boards,posts,land){
       const start=seat(first,w,h),end=seat(last,w,h)
       return [start[0]*(1-t)+end[0]*t,h,start[2]*(1-t)+end[2]*t]
     }
-    for(let j=0;j<3;j++){
-      const fiber=t=>cable(t,(t*7+j/3)*PI*2,.021)
-      for(let i=0;i<40;i++)mill.beam(fiber(i/40),fiber((i+1)/40),.043,.038,fibers[j])
+    let previous
+    for(let i=0;i<=56;i++){
+      const t=i/56
+      const ring=strands.map((_,j)=>cable(t,(t*7+j/12)*2*PI,j%4===0?.029:.045))
+      if(previous)for(let j=0;j<12;j++){
+        const k=(j+1)%12
+        detail.quad(previous[j],previous[k],ring[k],ring[j],strands[j])
+      }
+      previous=ring
     }
     for(let i=1;i<8;i++){
       const top=cable(i/8,0,0)

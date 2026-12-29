@@ -119,8 +119,9 @@ test('При стрельбе и перезарядке с угла и за ба
     const tower = createTower('rifle', upgraded)
     const [walls, flag] = tower.root.children
     for (const distance of [1.53, 3.8, 6.45]) {
-      for (let i = -16; i < 16; i++) {
-        const yaw = i * Math.PI / 16
+      // The rifle can graze a corner between two of the eight main bearings.
+      for (let i = -40; i < 40; i++) {
+        const yaw = i * Math.PI / 40
         const target = new Vector3(Math.sin(yaw) * distance, 0.63, Math.cos(yaw) * distance)
         for (const age of [0, .5]) {
           tower.animate(1 + age, yaw, age ? 0 : 1, 1, age ? null : target)

@@ -115,6 +115,19 @@ function masonry({ turn, box, quad }, width, neck, h) {
         quad(stone[0], right, point(b - 0.012, lo), point(b - 0.012, lo, -0.02), point(b - 0.012, hi, -0.02))
         a = b
       }
+      // Stagger the longer return from one wall to the next. Only the
+      // exposed bevels and two outer faces of each corner stone are needed.
+      const wide = .158 + (i % 2) * .048, deep = .206 - (i % 2) * .048
+      const corner = (dx, dz, y) => [radius(y)+dx, y, radius(y)+dz]
+      const tint = stone[[2,1,3,4][(i+side)%4]]
+      const edge = (a,b) => {
+        const p = (point,y,inset=0) => corner(point[0]-inset,point[1]-inset,y)
+        quad(tint,p(a,lo),p(b,lo),p(b,hi-.025),p(a,hi-.025))
+        quad(stone[3],p(a,hi-.025),p(b,hi-.025),p(b,hi,.022),p(a,hi,.022))
+      }
+      edge([-wide,.055],[.026,.055])
+      edge([.026,.055],[.055,.026])
+      edge([.055,.026],[.055,-deep])
     }
   }
   turn(0)
@@ -124,6 +137,11 @@ function masonry({ turn, box, quad }, width, neck, h) {
 function hanging({ tri, box, rod, quad }, cloth, x, y, z, width, length) {
   for (const sign of [-1, 1]) box(timber, x + width * 0.56 * sign, y, z - 0.14, 0.055, 0.06, 0.28)
   rod(timber, [x - width * 0.65, y, z], [x + width * 0.65, y, z], 0.04)
+  for (const sign of [-1,1]) {
+    const end = x + sign * width * .65
+    rod(brass, [end - .023,y,z], [end + .023,y,z], .05)
+    box(cedar, x+sign*width*.36,y-.012,z,.053,.119,.095)
+  }
   box(cloth, x, y - length / 2, z, width, length, 0.038)
   const at = (u, v, d = 0.021) => [x + u * width, y - v * length, z + d]
   tri(cloth, at(-0.5, 1), at(0, 1.16), at(0.5, 1))
@@ -140,7 +158,7 @@ function facade(p, radius) {
     turn(side)
     // Recessed windows with broad flat lintels and a raised stone sill.
     for (const y of [0.69, 1.7, 2.82]) {
-      for (const x of [-0.43, 0.43]) {
+      for (const x of [-0.414, 0.414]) {
         const z = radius(y)
         box(shade, x, y, z + 0.025, 0.102, 0.32, 0.062)
         box(stone[3], x, y + 0.18, z + 0.029, 0.27, 0.075, 0.13)
@@ -151,9 +169,18 @@ function facade(p, radius) {
       const z = radius(0.26) + 0.065
       box(shade, 0, 0.46, z - 0.04, 0.51, 0.76, 0.09)
       for (let i = -2; i <= 2; i++) box(i % 2 ? cedar : timber, i * 0.089, 0.46, z + 0.012, 0.084, 0.72, 0.04)
-      for (const y of [0.28, 0.65]) box(iron, 0, y, z + 0.047, 0.46, 0.056, 0.04)
+      for (const y of [0.28, 0.65]) {
+        box(iron, 0, y, z + 0.047, 0.46, 0.056, 0.04)
+        for(const x of [-.176,.176]) rod(brass,[x,y,z+.065],[x,y,z+.078],.014,6)
+      }
       for (const x of [-0.28, 0.28]) box(stone[2], x, 0.45, z, 0.1, 0.71, 0.14)
-      box(stone[3], 0, 0.88, z, 0.78, 0.14, 0.22)
+      for(let j=0;j<7;j++){
+        const corner=(u,r,d)=>[Math.sin(u)*r,.802+Math.cos(u)*r*.69,z+d]
+        const a=(j-3.5)*Math.PI/7,b=(j-2.5)*Math.PI/7-.014
+        p.quad(stone[2+j%2],corner(a,.22,.093),corner(b,.22,.093),corner(b,.342,.093),corner(a,.342,.093))
+        p.quad(stone[1],corner(a,.342,.093),corner(b,.342,.093),corner(b,.342,-.16),corner(a,.342,-.16))
+        p.tri(j%2?timber:cedar,[0,.793,z+.023],corner(b,.224,.023),corner(a,.224,.023))
+      }
       rod(brass, [0.13, 0.46, z + 0.04], [0.13, 0.46, z + 0.08], 0.035)
     }
     hanging(p, cloth, 0, 3.27, radius(3.27 - 1.54 * 1.16) + 0.067, 0.6, 1.54)

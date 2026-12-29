@@ -80,7 +80,8 @@ function waterTrip({root, animate}, door) {
     pos.y = clamp(.592 - (pos.z+.085)*slope, .037,.595)
     root.rotation.y = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
     const walking = 1-smoothstep(leg,6.2,6.5)
-    const lift = smoothstep(leg,5.45,6.18)
+    // Clear the coping before tipping the lip of the jug into the water.
+    const lift = smoothstep(leg,5.45,6.18) + dip*(.2-.28*dip)
     const incline = pos.z > -.085 && pos.z < 1.085 ? -Math.cos(turn*Math.PI)*slope : 0
     animate((t-1+elapsed*2.4)*Math.PI*18/5.5,walking,incline,lift,dip,t>=7.35)
     return true

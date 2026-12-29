@@ -130,7 +130,7 @@ def weights(name, parent, point):
         if z > .92:
             return mix("chest", "cape", ramp(z, 1.19, .955))
         return mix("cape", "cape_end", ramp(z, .78, .305))
-    if name in ("panel_L", "panel_R", "skirt"):
+    if name.startswith(("panel_", "border_", "skirt")):
         if z > .8:
             return {"pelvis": 1}
         back = ramp(y, -.04, .079)
@@ -170,7 +170,7 @@ def paint_handcrafted(obj, is_body=False):
         attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='CORNER')
     mesh.color_attributes.active_color = attr
 
-    mats = [m.name if m else "" for m in mesh.materials]
+    mats = [m.name.split(".")[0] if m else "" for m in mesh.materials]
     zs = [v.co.z for v in mesh.vertices]
     z_min, z_max = min(zs), max(zs)
     z_span = max(1e-4, z_max - z_min)
@@ -186,29 +186,42 @@ def paint_handcrafted(obj, is_body=False):
             continue
 
         h = _face_hash(center)
-        facet_var = (h - 0.5) * (0.09 if is_body else 0.11)
+        facet_var = (h - 0.5) * (0.13 if is_body else 0.17)
         warmth = (h - 0.5) * 0.035
 
         for li in poly.loop_indices:
             v = mesh.vertices[mesh.loops[li].vertex_index].co
             zn = (v.z - z_min) / z_span
             if is_body:
-                # Warm top-down studio gradient + gentle fold AO under scarf, belt and hem.
-                shade = 0.85 + 0.20 * (zn ** 0.75)
-                if 1.08 < v.z < 1.24 and v.y < 0.08:
-                    shade *= 0.93
-                if 0.72 < v.z < 0.83:
-                    shade *= 0.94
-                if mat_name in ("Black_felt", "Felt_edge") and normal.y < -0.15 and v.z < 1.0:
-                    shade *= 0.90
-                shade += 0.05 * max(0.0, normal.z) - 0.04 * max(0.0, -normal.z)
+                shade = 0.77 + 0.21 * zn + 0.10 * normal.z
+                if mat_name == "Black_felt":
+                    # Deep folds on the burka, softer uneven tufts on the papakha.
+                    if v.z < 1.4:
+                        shade = 0.52 + 0.31 * v.z + 0.21 * normal.z
+                        shade -= 0.23 * abs(normal.x)
+                    else:
+                        shade = 0.69 + 0.24 * normal.z + 0.14 * sin(65*v.x + 47*v.y)
+                elif mat_name == "Indigo":
+                    shade -= 0.22 * abs(normal.x)
+                    if center.z < 0.43 or 0.76 < v.z < 0.9:
+                        shade *= 0.51
+                elif mat_name == "Chestnut":
+                    shade = 0.79 + 0.18 * normal.z - 0.18 * abs(normal.x)
+                    if 0.25 < center.z < 0.30 or 0.12 < center.z < 0.15:
+                        shade *= 0.62
+                elif mat_name == "Ivory" and center.z > 1.14:
+                    shade -= 0.23 * ramp(v.z, 1.23, 1.145)
             else:
-                # Weapons: highlight top facets, warm wood/metal variation across low-poly planes.
-                shade = 0.90 + 0.15 * zn + 0.06 * normal.z
+                shade = 0.72 + 0.20 * zn + 0.25 * normal.z
+                if mat_name == "walnut_wood":
+                    # Follow the stock with long warm streaks of grain.
+                    shade += 0.14 * sin(172 * v.z + 11 * v.y)
+                else:
+                    shade += 0.10 * cos(15 * v.y)
 
-            r = min(1.0, max(0.55, shade + facet_var + warmth))
-            g = min(1.0, max(0.55, shade + facet_var))
-            b = min(1.0, max(0.55, shade + facet_var - warmth * 0.8))
+            r = min(1.0, max(0.26, shade + facet_var + warmth))
+            g = min(1.0, max(0.26, shade + facet_var))
+            b = min(1.0, max(0.26, shade + facet_var - warmth * 0.8))
             attr.data[li].color = (r, g, b, 1.0)
 
 
@@ -244,7 +257,7 @@ def bind(rig, parts):
                     point.y -= .014
                 if .92 < point.z < 1.02 and point.y < .1:
                     point.x *= 1.10
-            if obj.name in ("panel_L", "panel_R", "skirt") and point.z < .5:
+            if obj.name.startswith(("panel_", "border_", "skirt")) and point.z < .5:
                 point.x *= 1.07
                 point.y *= 1.17
                 if obj.name == "skirt" and abs(point.x) < .04 and point.y < 0:
@@ -297,6 +310,28 @@ def attach_weapon(rig, glb_path, mesh_name, bone_name, grip_local, scale):
     weapon.name = weapon.data.name = mesh_name
     for obj in empties:
         bpy.data.objects.remove(obj, do_unlink=True)
+    # The game lights the weapons without an environment map. Keep the
+    # fittings bright on the shaded side and share finishes across both guns.
+    finishes = {
+        "silver": ((.64, .68, .75, 1), .30, .44),
+        "pewter": ((.36, .40, .49, 1), .32, .48),
+        "gunmetal": ((.09, .11, .16, 1), .36, .49),
+        "walnut_wood": ((.26, .088, .042, 1), 0, .66),
+        "ivory": ((.96, .77, .48, 1), 0, .55),
+    }
+    slots = {}
+    for i, slot in enumerate(weapon.material_slots):
+        name = slot.material.name.split(".")[0]
+        mat = slot.material = bpy.data.materials[name]
+        slots.setdefault(name, i)
+        color, metallic, roughness = finishes[name]
+        shader = mat.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = mat.diffuse_color = color
+        shader.inputs["Metallic"].default_value = mat.metallic = metallic
+        shader.inputs["Roughness"].default_value = mat.roughness = roughness
+    for face in weapon.data.polygons:
+        face.material_index = slots[weapon.material_slots[face.material_index].name]
+    bpy.ops.object.material_slot_remove_unused()
     paint_handcrafted(weapon, is_body=False)
     group = weapon.vertex_groups.new(name=bone_name)
     group.add(range(len(weapon.data.vertices)), 1.0, 'REPLACE')
@@ -403,10 +438,10 @@ def arm_ik(motion, bones, side, wrist_goal, pole_hint, hand_target=None):
         motion[hand] = limb(bones[hand], wrist_goal, wrist_goal + hand_dir * bones[hand].length)
 
 
-def pistol_holstered(pelvis):
-    """Caucasian cross-draw carry: pistol tucked snugly into left-front belt, ivory pommel up."""
-    pos = Vector((0.128, -0.112, 0.858))
-    rot = rotation(1.26, 0.24, -0.34)
+def pistol_holstered(pelvis, swing=0):
+    """Keep the pistol on the right, clear of the dagger at the left of the belt."""
+    pos = Vector((-0.137, -0.100, 0.876))
+    rot = rotation(swing) @ rotation(2.03, 0.30, 1.20)
     return pelvis @ translate(pos) @ rot @ translate(-WEAPON_HOME)
 
 
@@ -556,7 +591,6 @@ def pose_locomotion(bones, t, mode):
         "pelvis": pelvis,
         "chest": chest,
         "head": translate(chest @ NECK) @ look @ translate(-NECK),
-        "weapon_pistol": pistol_holstered(pelvis),
     }
     cape = translate(chest @ SHOULDER) @ rotation(lift, .032*sin(p-.7), .041*cos(p-.8)) @ translate(-SHOULDER)
     motion["cape"] = cape
@@ -587,6 +621,9 @@ def pose_locomotion(bones, t, mode):
         backs.append(math.atan2(target.y, PELVIS.z+shift[2]-target.z))
         flap = min(.96*thigh_angle-.04, .10)
         motion["hem."+side] = pelvis @ at(bones["hem."+side].head_local, rotation(flap))
+        if side == "R":
+            # The belt loop pivots as the raised knee lifts the coat.
+            motion["weapon_pistol"] = pistol_holstered(pelvis, min(0, flap) * .85)
     back = max(.42 if sprint else .35, max(backs)-.075)
     motion["hem_back"] = pelvis @ at(bones["hem_back"].head_local, rotation(back))
     return motion
@@ -919,7 +956,7 @@ def build():
         export_animations=True, export_skins=True, export_frame_range=False,
         export_force_sampling=True, export_optimize_animation_size=True,
         export_anim_slide_to_zero=True, export_rest_position_armature=True,
-        export_vertex_color='ACTIVE')
+        export_vertex_color='ACTIVE', export_texcoords=False)
     preview(scene, rig, [
         (idle, IDLE_FRAMES, 1),
         (run, RUN_FRAMES, 4),

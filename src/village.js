@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { craft,finish } from './argun/craft.js'
 import { gust } from './argun/wind.js'
+import { Layer, tint } from './terrain.js'
 import { createWatchtower } from './towers.js'
 import { residents } from './residents.js'
 import { villageDamage } from './village-damage.js'
@@ -14,12 +15,22 @@ const lineZ=.388, lineY=1.07, sheetLength=.398
 const dressed = new RoundedBoxGeometry(1,1,1,1,.078)
 export const orchard = [
   {x:-2.61,y:.02,z:1.55,h:1.65,dye:0xf9bd29},
-  {x:2.601,y:.073,z:1.563,h:1.61,dye:0xc2b637},
+  {x:2.749,y:.034,z:1.684,h:1.61,dye:0xc2b637},
 ]
 const round = new THREE.CylinderGeometry(.5, .5, 1, 8).toNonIndexed()
+const branch = new THREE.CylinderGeometry(.28,.5,1,6).toNonIndexed()
 const facet = new THREE.DodecahedronGeometry(.5)
 const stone = [0xac9677, 0xc3ac88, 0xd7bf99, 0xbca789, 0xd8c6a9]
-const oak = 0x78492b, beam = 0x523321, teal = 0x23726a
+const oak = 0x78492b, beam = 0x523321, teal = 0x23726a, brass = 0xd79c48, iron = 0x383939
+const hood = new THREE.CylinderGeometry(.13,.7,1,4).rotateY(Math.PI/4).toNonIndexed()
+const handle = new THREE.TorusGeometry(.065,.015,5,7,Math.PI).rotateZ(-Math.PI/2).toNonIndexed()
+const jar = new THREE.LatheGeometry([
+  [.069,0],[.079,.023],[.111,.108],[.116,.174],[.097,.215],
+  [.061,.256],[.061,.284],[.084,.291],[.084,.313],[.061,.313],[.058,.276],
+].map(([r,y])=>new THREE.Vector2(r,y)),10).toNonIndexed()
+const wedge = new THREE.LatheGeometry([
+  [.337,0],[.5,0],[.5,.83],[.477,1],[.36,1],[.337,.83],[.337,0],
+].map(([r,y])=>new THREE.Vector2(r,y)),1,0,Math.PI/5-.013).toNonIndexed()
 
 // Keep the washing in the village draw. Only its strip of vertices moves.
 // The carrier walks behind the line, so the loose hems lift into the yard.
@@ -97,8 +108,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   const parts = [], chimneys = [], windows = [], roofs = []
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })
   if(painted) craft(material)
-  const stonework=new Set([...stone,0x908067,0x75634e,0x8e7c63,0x96826b,0xc5ac88,0xbca27d,0x665d4f,0xddcfab,0xc3ac89,0x9f886b,0x987357,0xd9bc95,0xd0b48d,0xcaa776,0xa58967,0xbb9664,0xc29d69])
-  const plaster=new Set([0xc4a67f,0xd4b997,0xe0c29a])
+  const stonework=new Set([...stone,0x908067,0x75634e,0x8e7c63,0x96826b,0xc5ac88,0xbca27d,0x665d4f,0xddcfab,0x987357,0xd9bc95,0xd0b48d,0xcaa776,0xa58967,0xbb9664,0xc29d69])
   const wool=new Set([0x134751,0x912e1b,0x963c28,0xd78136,0xf2c67b,0xecce8e,0xe4b86e,teal,0xf3e7cb,0xb86537,0xe5cc8d])
   let door, lowerDoor
   let state = 7427 + seed
@@ -122,7 +132,6 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     if(painted) {
       let treatment=finish.plain
       if(stonework.has(color)) treatment=finish.stone
-      if(plaster.has(color)) treatment=finish.wall
       if(wool.has(color)) treatment=finish.cloth
       if(color===oak||color===beam||color===0xb07c4a)treatment=finish.wood+(h>w&&h>d?.2:0)
       if(color===0xb56137||color===0xca754a)treatment=finish.clay
@@ -164,12 +173,16 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     lights.push(disc.translate(x, y, z).applyMatrix4(frame))
   }
   function lantern(x, y, z) {
-    for (const sign of [-1, 1]) box(beam, x, y+sign*.116, z, .191, .042, .191)
+    box(iron,x,y-.111,z,.191,.033,.191)
+    part(hood,iron,x,y+.136,z,.216,.082,.216)
+    part(round,brass,x,y+.181,z,.044,.032,.044)
     box(0xc39656, x, y, z, .137, .2, .137)
-    pane(x, y, z, .142, .197, .142, 0xffdc89)
     for (const s of [-1, 1]) for (const t of [-1, 1])
       box(beam, x+s*.073, y, z+t*.073, .016, .21, .016)
-    glow(x, y, z+.092, .57, .56, false, .6)
+    if (painted) {
+      pane(x, y, z, .142, .197, .142, 0xffdc89)
+      glow(x, y, z+.092, .57, .56, false, .6)
+    }
   }
 
   // A knotted wool runner draped over the rail, with a centre medallion
@@ -190,7 +203,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       const a = width*(.36-.086*i)
       box(c,x,mid,z+.017+.006*i,a,a,.008,0,0,.785)
     }
-    for (let i=0;i<=12;i++)
+    if (painted) for (let i=0;i<=12;i++)
       box(flax,x+width*(i-6)/13,top-length-.018,z,.017,.05+random()*.018,.016)
   }
 
@@ -213,6 +226,89 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     }
   }
 
+  // The mortar sits behind the faces. Keep the high points just below
+  // the window frames and the cracks that appear after a breach.
+  function houseWalls(half,front,height,color) {
+    const stones = new Layer(true)
+    const rows = Math.round((height-.18)/.19), step = (height-.18)/rows
+    for (const sign of [-1,1]) {
+      box(0x75634e,0,height/2,sign*(front-.071),2*half-.042,height,.1)
+      box(0x75634e,sign*(half-.071),height/2,0,.1,height,2*front-.242)
+      for (const side of [false,true]) {
+        const edge = side ? front : half
+        const point = (u,y,d) => side ? [sign*(half+d),y,-sign*u] : [sign*u,y,sign*(front+d)]
+        for (let row=0; row<rows; row++) {
+          const low = .18+step*row, high = low+step-.007
+          for (let u=-edge; u<edge;) {
+            const length = u===-edge && row%2 ? .19 : .28+.22*random()
+            const next = edge-u-length < .17 ? edge : u+length
+            const r = next-.007, d = .003-.012*random()
+            const base = tint(color).lerp(tint(pick(stone)),.68)
+            const left = point(u,high-.017,d), right = point(r,high-.017,d)
+            const foot = point(r,low,d)
+            stones.quad(point(u,low,d),foot,right,left,base)
+            stones.quad(left,right,point(r,high,-.021),point(u,high,-.021),base.clone().multiplyScalar(1.2))
+            stones.quad(right,foot,point(r,low,-.021),point(r,high,-.021),base.multiplyScalar(.73))
+            u=next
+          }
+        }
+      }
+    }
+    const piece = stones.geometry().applyMatrix4(frame)
+    if (painted) piece.setAttribute('finishType',new THREE.BufferAttribute(
+      new Float32Array(piece.attributes.position.count).fill(finish.stone),1))
+    parts.push(piece)
+  }
+
+  function awning(x,y,z,width,post,postDepth) {
+    const count=Math.ceil(width/.18), plank=width/count
+    box(beam,x,y-.02,z,width,.045,.477,.16)
+    for (let i=0;i<count;i++)
+      box(oak,x-width/2+(i+.5)*plank,y+.013,z,plank-.006,.048,.5+random()*.021,.16)
+    box(beam,x,y-.062,z+.205,width+.033,.055,.06)
+    for (const sign of [-1,1]) {
+      const end=x+sign*post
+      box(oak,end-sign*.089,y-.132,postDepth,.047,.271,.05,0,0,sign*.77)
+      part(round,brass,end,y-.061,z+.238,.029,.012,.029,Math.PI/2)
+    }
+  }
+
+  function drawWell({x,z,diameter}) {
+    // Stagger the joints. Leave the lip open for the carrier's jug.
+    part(round,0x75634e,x,.197,z,.686,.35,.686)
+    for (let row=0; row<3; row++) {
+      const span=row===2 ? diameter : diameter-.073
+      for (let i=0;i<10;i++)
+        part(wedge,pick(stone),x,.035+row*.143,z,span,.135+random()*.007,span,0,(i+row*.5)*Math.PI/5)
+    }
+    part(round,0x236363,x,.433,z,.638,.026,.638)
+    const axle=inhabited ? 1.256 : 1.116
+    for (const sign of [-1,1]) {
+      const post=x+sign*.329
+      box(beam,post,(axle+.515)/2,z,.074,axle-.309,.076)
+      box(oak,post,axle,z,.107,.173,.155)
+      box(iron,post,.543,z,.084,.051,.086)
+      part(round,iron,x+sign*.413,axle,z,.14,.052,.14,0,0,Math.PI/2)
+    }
+    part(round,oak,x,axle,z,.109,.938,.109,0,0,Math.PI/2)
+    const rope = inhabited ? x-.192 : x
+    for (let i=-2; i<=2; i++)
+      part(round,0xc4975c,rope+i*.024,axle,z,.148,.023,.148,0,0,Math.PI/2)
+    box(0xc4975c,rope,(axle+.409)/2,z+.061,.021,axle-.409,.021)
+    box(iron,x+.463,axle-.086,z,.044,.219,.045)
+    part(round,oak,x+.519,axle-.176,z,.046,.16,.046,0,0,Math.PI/2)
+    part(round,brass,x+.598,axle-.176,z,.052,.019,.052,0,0,Math.PI/2)
+  }
+
+  function pot(x,z,yaw,w,h) {
+    frame.makeRotationY(yaw).setPosition(x,.037,z)
+    part(jar,0xb56137,0,0,0,w,h,w)
+    part(handle,0xca754a,.075*w,.19*h,0,w,h,w)
+    part(round,0xffcb71,0,.177*h,0,.245*w,.028*h,.245*w)
+    part(round,0x572f22,0,.279*h,0,.121*w,.009*h,.121*w)
+    frame.identity()
+  }
+
   function house(x, y, z, angle, width, depth, height, color, doorSide) {
     frame.makeRotationY(angle).setPosition(x, y, z)
     const half = width / 2, front = depth / 2
@@ -225,28 +321,14 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     }
     // Leave room inside the parapet for the broken end of the roof.
     box(0x39271f, 0, (height-.52)/2, 0, width-.15, height-.52, depth-.15)
-    for (const side of [-1,1]) {
-      box(color, 0, height/2, side*(front-.05), width, height, .1)
-      box(color, side*(half-.05), height/2, 0, .1, height, depth-.2)
-    }
+    houseWalls(half,front,height,color)
     box(0x908067, 0, .09, 0, width + .05, .18, depth + .05)
-    if(painted) {
-      // Let the raking sun pick out a few raised stones along the flat walls.
-      for (const side of [-1, 1]) {
-        for (let row = 1; row < height/.19-1; row++) {
-          const y = .19*(row+.5)
-          const z = (random()-.5)*(depth-.58)
-          if (Math.abs(z+.17)>.32 || y>.87)
-            box(pick(stone),side*half,y,z,.022+random()*.017,.17,.23+random()*.27)
-        }
-      }
-    }
-    for (let i = 0; i < height - .1; i += .18) {
-      for (const side of [-1, 1]) {
-        const size = .15 + random() * .16
-        box(pick(stone), side * (half - size / 2 + .01), i + .09, front - .09,
-          size, .17, .208)
-      }
+    for (const side of [-1,1]) {
+      const u = side*width*.24, v = low ? .69 : 1.31
+      box(0x302721,u,v,-front,.153,.304,.036)
+      box(stone[2],u,v+.187,-front-.015,.326,.075,.123)
+      box(stone[0],u,v-.173,-front-.031,.243,.058,.127)
+      box(oak,u,v,-front-.023,.026,.316,.022)
     }
     // The chimney stands on the sound half. Split the joists and packed
     // earth at the same seam so the carpet and firewood fall with the roof.
@@ -260,24 +342,25 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       box(beam,center+side*.0525,height,0,span+.105,.075,depth+.22)
       box(0xa98251,center+side*.0475,height+.07,0,span+.095,.092,depth+.2)
       box(0xc29d69,center+side*.009,height+.12,0,span+.018,.028,depth+.04)
-      for (const sign of [-1,1])
-        box(pick(stone),center+side*.05,height+.16,sign*(front+.06),span+.1,.108,.085)
-      box(pick(stone),side*(half+.06),height+.16,0,.085,.108,depth+.04)
+      for (const sign of [-1,1]) {
+        const count = Math.ceil(span/.38), length = (span+.1)/count
+        for (let i=0;i<count;i++)
+          box(pick(stone),cut+side*(i+.5)*length,height+.16,sign*(front+.06),
+            length-.009,.096+random()*.022,.091)
+      }
+      const length = (depth+.03)/5
+      for (let i=-2;i<=2;i++)
+        box(pick(stone),side*(half+.06),height+.16,i*length,.091,.096+random()*.022,length-.008)
     }
     slab(-doorSide)
     const cx = -doorSide * (half - .28), cz = -front + .27
     box(0x987357, cx, height + .36, cz, .21, .48, .22)
     box(0xd9bc95, cx, height + .6, cz, .26, .07, .27)
     box(0x3e322b, cx, height + .64, cz, .142, .023, .15)
-    if(painted) {
-      for (let k=0;k<4;k++) {
-        const px=cx+(k%2?-.032:.042)
-        box(stone[k],px,height+.195+.103*k,cz+.109,.131,.079,.023)
-      }
-      for (const sign of [-1,1]) {
-        box(beam,sign*(half-.04),height-.168,front+.18,.09,.171,.133)
-        box(oak,sign*(half-.04),height-.215,front+.26,.068,.239,.064,-.72)
-      }
+    for (let k=0;k<4;k++) {
+      const px=cx+(k%2?-.032:.042)
+      box(stone[k],px,height+.195+.103*k,cz+.109,.131,.079,.023)
+      box(stone[(k+2)%stone.length],cx+.105,height+.195+.103*k,cz,.018,.079,.187)
     }
     chimneys.push(new THREE.Vector3(cx, height + .66, cz).applyMatrix4(frame))
 
@@ -310,8 +393,10 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       }
     } else if (doorSide === 1) {
       for (let i = 0; i < 7; i++) {
-        part(round, oak, .246, roof + .061 + (i > 3 ? .103 : 0), i * .117 - (i > 3 ? .43 : .02),
-          .121, .644, .121, 0, 0, Math.PI / 2)
+        const y=roof + .061 + (i > 3 ? .103 : 0), z=i * .117 - (i > 3 ? .43 : .02)
+        part(round,beam,.246,y,z,.121,.644,.121,0,0,Math.PI/2)
+        for (const sign of [-1,1])
+          part(round,0xb07c4a,.246+sign*.322,y,z,.101,.012,.101,0,0,Math.PI/2)
       }
     } else {
       for (let i = 0; i < 2; i++) {
@@ -346,7 +431,12 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
     box(opens ? 0x251d19 : beam, doorX, .37, front + .015, .42, .75, .052)
     const start = parts.length
     for (let i = -2; i <= 2; i++) box(oak, doorX + i * .067, .34, front + .047, .062, .68, .035)
-    for (const h of [.11, .59]) box(beam, doorX, h, front + .069, .33, .044, .017)
+    for (const h of [.11,.59]) {
+      box(iron,doorX-.04,h,front+.069,.264,.039,.017)
+      for (const dx of [-.132,.054]) part(round,brass,doorX+dx,h,front+.08,.024,.016,.024,Math.PI/2)
+    }
+    box(iron,doorX+.108,.342,front+.07,.056,.091,.012)
+    part(round,brass,doorX+.108,.346,front+.086,.042,.036,.042,Math.PI/2)
     if (opens) {
       const mesh=movable(start,low?'lower-door':'upper-door',new THREE.Vector3(doorX-.164,0,front+.047))
       if (low) lowerDoor=mesh
@@ -384,7 +474,7 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
           box(beam,i*width*.28,1.46,front+.049,.228,.029,.029)
           glow(i*width*.28,1.39,front+.074,.51,.61,false,.41)
         }
-        box(oak, i * (half - .055), height / 2, front + .33, .064, height, .067)
+        box(oak, i * (half - .055), (height-.14)/2, front + .33, .064, height-.14, .067)
         if(painted) {
           box(beam, i * (half - .055), .866, front + .223, .058, .295, .061, .7)
           box(beam, i * (half - .055), height-.189, front + .337, .144, .065, .089)
@@ -394,19 +484,14 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
         box(oak, i, 1.15, front + .344, .037, .28, .04)
       }
       box(beam, 0, 1.31, front + .34, width + .018, .06, .077)
-      if(painted) {
-        runner(0,1.345,front+.399,.51,.52,doorSide===1)
-        box(doorSide===1 ? 0x134751 : 0x912e1b,0,1.345,front+.347,.51,.016,.121)
-      } else {
-        box(0x9f4f33, 0, 1.085, front + .399, .42, .46, .017)
-        for (const h of [.91, 1.26]) box(0xd3b076, 0, h, front + .41, .42, .04, .014)
-      }
-      box(oak, 0, height - .14, front + .22, width + .18, .067, .49, .15)
+      runner(0,1.345,front+.399,.51,.52,doorSide===1)
+      box(doorSide===1 ? 0x134751 : 0x912e1b,0,1.345,front+.347,.51,.016,.121)
+      awning(0,height-.14,front+.22,width+.18,half-.055,front+.33)
     } else {
-      box(oak, doorX, .89, front + .22, .77, .063, .51, .18)
+      awning(doorX,.89,front+.22,.77,.32,front+.42)
       for (const s of [-1, 1]) box(beam, doorX + s * .32, .4, front + .42, .051, .84, .051)
       if(painted) {
-        lantern(doorX+.224,.69,front+.295)
+        lantern(doorX+.224,.653,front+.295)
         glow(doorX,.01,front+.287,.54,.43,true,.55)
       }
     }
@@ -479,12 +564,16 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   }
   for (const x of plan.posts) {
     box(0xbca27d, x, .506, 2.337, .278, 1.098, .302)
+    box(0x908067,x,.109,2.337,.343,.215,.357)
+    box(0x665d4f,x,.987,2.337,.317,.054,.336)
     box(0x665d4f, x, 1.067, 2.337, .354, .102, .368)
     box(0xddcfab, x, 1.146, 2.337, .281, .071, .292)
     box(teal, x, .785, 2.501, .211, .47, .017)
     box(0xe4c688, x, .733, 2.514, .091, .091, .017, 0, 0, .785)
+    box(teal,x,.733,2.526,.046,.046,.012,0,0,.785)
+    for (const y of [.581,.938]) box(brass,x,y,2.514,.212,.019,.012)
+    lantern(x,1.309,2.337)
     if(painted) {
-      lantern(x,1.317,2.337)
       glow(x,1.185,2.337,.29,.29,true,.78)
       glow(x,.975,2.53,.39,.61,false,.26)
       glow(x,.058,2.245,1.46,1.22,true,.48)
@@ -506,21 +595,12 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       part(linen,color,x,lineY-sheetLength/2,lineZ,.286,sheetLength,.019)
     }else box(color,x,.885,.39,.286,sheetLength,.019,tilt)
   }
-  part(round, 0x9f886b, -.44, .208, 1.698, .731, .349, .731)
-  const {well} = plan
-  part(round, 0xc3ac89, well.x, .389, well.z, well.diameter, .108, well.diameter)
-  part(round, 0x2d3e3a, -.44, .45, 1.698, .578, .017, .578)
-  const rise = inhabited ? .14 : 0
-  for (const x of [-.769, -.111]) box(beam, x, .779 + rise/2, 1.698, .065, .739 + rise, .062)
-  box(oak, -.44, 1.116 + rise, 1.698, .922, .088, .091)
-  box(beam, inhabited ? -.632 : -.44, .757 + rise/2, 1.698, .025, .686 + rise, .025)
-  for (const [x, z] of [[.078, 1.8], [-.925, 1.665], [2.529, 2.011], [.328, .549]]) {
-    part(facet, 0xb56137, x, .177, z, .242, .318, .24)
-    part(round, 0xca754a, x, .314, z, .164, .071, .164)
-    part(round, 0x572f22, x, .352, z, .116, .012, .116)
-  }
+  drawWell(plan.well)
+  pot(.078,1.8,-1.25,1,1)
+  pot(-.925,1.665,2.77,.86,1.14)
+  pot(2.529,2.011,.62,1.08,.81)
+  pot(.328,.549,2.39,.94,.95)
   if(painted) {
-    // The orchard shares the grove's leaf texture, geometry and wind field.
     // Split firewood stacked behind the front wall.
     for (let row=0;row<3;row++) {
       for(let i=0;i<5-row;i++) {
@@ -531,13 +611,17 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       }
     }
   } else {
-    for (const [x, y, z] of [[-2.618, .043, 1.528], [2.612, .027, 1.573]]) {
-      part(round, beam, x, y + .476, z, .123, 1.003, .13)
-      for (let i = 0; i < 8; i++) {
-        part(facet, pick([0x708639, 0x647b3e, 0x809747, 0x536d35]),
-          x + random() * .514 - .257, y + .907 + random() * .636, z + random() * .625 - .312,
-          .594, .579, .623, random(), random())
+    // The painted orchard is planted by grove() alongside the rest of the valley.
+    for (const {x,y,z,h,dye} of orchard) {
+      part(branch,beam,x,y+h*.34,z,.136,h*.7,.127)
+      for (let i=0;i<5;i++) {
+        const angle=i*2.4+x, dx=.29*Math.cos(angle), dz=-.29*Math.sin(angle)
+        const fork=y+.51+i*.079
+        part(branch,oak,x+dx/2,fork+.189,z+dz/2,.067,.48,.067,0,angle,-.655)
+        part(facet,i<2 ? 0x718239 : 0x9ca236,x+dx,fork+.414,z+dz,.57,.493,.54,random(),angle)
+        part(facet,i<2 ? 0xb9ac38 : dye,x+dx*.79,fork+.559,z+dz*.79,.39,.33,.417,angle,random())
       }
+      part(facet,dye,x,y+h*.903,z,.544,.495,.482,random(),random())
     }
   }
   if (inhabited) box(0xa58967, -1.79, .277, -.06, 2.14, .635, .28)

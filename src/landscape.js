@@ -1,9 +1,8 @@
-import { stoneBridge } from './passes/bridge.js'
 import * as T from 'three'
 import { dist } from './battle.js'
 import { createVillage } from './village.js'
-import { Layer,terrain,roadSections,trackDistance,animateStream,blend,ramp,tint,clamp } from './terrain.js'
-import { valley } from './argun/valley.js'
+import { Layer,terrain,animateStream,blend,ramp,tint,clamp } from './terrain.js'
+import { valley,layRoads,roadHeight } from './argun/valley.js'
 import { markerHeight } from './argun/meadow.js'
 
 const { sin, cos, abs, min, max, floor, PI } = Math
@@ -39,7 +38,7 @@ export function landscape(battle,classic=false) {
       const x=rx(z)+side*(width(z)+range(-.24,.45))
       const r=range(.18,.67)
       let y=height(x,z)-.11
-      if(index===1 && roadDistance(x,z)<1.07+r) y=min(y,.1-1.28*r)
+      if(roadDistance(x,z)<1.07+r) y=min(y,.1-1.28*r)
       const h=rock(x,y,z,r,tint('#858987',range(.7,1.25)))
       if(index===0 && z>-9 && z<-3 && y+h>waterY) {
         rocks.push({x,z,r:r*blend(.64,1,ramp(0,h,y+h-waterY)),side})
@@ -51,31 +50,42 @@ export function landscape(battle,classic=false) {
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
   const stream=animateStream({scene,foam,rocks,posts,waterY,index},land)
 
+  function trunk(x,y,z,h,r) {
+    const foot=tint('#483025'),bark=tint('#96643a')
+    const edge=(a,t)=>[x+sin(a)*r*(1-.59*t),y+h*(t*.64-.09),z+cos(a)*r*(1-.59*t)]
+    for(let i=0;i<5;i++){
+      const a=i*tau/5+x,b=(i+1)*tau/5+x
+      trees.tri(edge(a,0),edge(b,0),edge(a,1),foot,foot,bark)
+      trees.tri(edge(b,0),edge(b,1),edge(a,1),foot,bark,bark)
+    }
+  }
+
   function pine(x,y,z,h) {
     const hue=tint(['#2c694c','#3d7450','#28574b','#42784c','#476e3f'][floor(rnd()*5)],range(.76,1.19))
     const r=h*range(.155,.218)
-    trees.box(x,y+.22*h,z,r*.26,h*.62,r*.26,0,tint('#62422e'))
+    trunk(x,y,z,h,r*.203)
     const n=7
     for(let l=0;l<4;l++) {
-      const a=l*1.25, start=y+(.19+l*.168)*h
+      const a=l*1.25+x*.7-z*.5, start=y+(.19+l*.168)*h
       const width=r*(1-.175*l)
       const ring=[]
       for(let j=0;j<n;j++){
-        const angle=a+j*tau/n,w=width*range(.84,1.14)
-        ring.push([x+sin(angle)*w,start+h*range(-.045,.04),z+cos(angle)*w])
+        const angle=a+j*tau/n,w=width*range(.76,1.18)
+        ring.push([x+sin(angle)*w,start+h*range(-.056,.044),z+cos(angle)*w])
       }
-      const top=[x+.06*r,min(y+h,start+.39*h),z]
-      const lit=hue.clone().lerp(tint('#83a747'),l*.052)
+      const top=[x+r*(.04+l*.048)*sin(x+z),min(y+h,start+.39*h),z]
+      const shade=hue.clone().multiplyScalar(.55+l*.09)
+      const lit=hue.clone().lerp(tint('#99b84d'),.095+l*.084)
       for(let j=0;j<n;j++) {
         const left=ring[j],right=ring[(j+1)%n]
-        trees.tri(left,right,top,hue,hue,lit)
-        trees.tri(right,left,[x,start+.035*h,z],hue)
+        trees.tri(left,right,top,j%2?hue:shade,j%2?shade:hue,lit)
+        trees.tri(right,left,[x,start+.035*h,z],shade)
       }
     }
   }
 
   function tree(x,y,z,h) {
-    trees.box(x,y+h*.24,z,h*.09,h*.66,h*.085,.25,tint('#61432b'))
+    trunk(x,y,z,h,h*.065)
     const leaf=tint(index===2 ? '#cf822d':'#92ab3e').lerp(tint('#ecb542'),rnd()*.85)
     for(let i=0;i<5;i++){
       const a=i*2.4
@@ -125,105 +135,9 @@ export function landscape(battle,classic=false) {
   }
 
   const road=new Layer(true)
-  const bridges=[]
-  const approaches=[]
-  const distanceToMain=roads.length>1 ? trackDistance([roads[0]]) : null
-  roads.forEach((path,k)=>{
-    let last, bridge=false, start
-    const masonry=index===1 && k===0
-    const end=path.length
-    for(const {x,z,yaw,s,i,step,deck} of roadSections(path,bank)) {
-      const sx=cos(yaw),sz=-sin(yaw)
-      const u=range(-.06,.06)
-      const offsets=[-1.09+u,-.82+u,-.57,-.39,.39,.57,.82-u,1.09-u]
-      const p=offsets.map(w=>{
-        const px=x+sx*w, pz=z+sz*w
-        // Sink the branch's shoulder below the main road, but keep its centre above the other shoulder.
-        const lift=k ? clamp((distanceToMain(px,pz)-abs(w))*.012,-.006,.006) : 0
-        return [px,.026+lift+min(1,s/end)*.002,pz]
-      })
-      if(index===1 && (deck || bridge)) {
-        // Close both approaches against the last strip of dirt. Dark backing
-        // keeps water from showing between planks on the curved ford.
-        if(deck!==bridge) {
-          const at=deck?s:s-step, sign=deck?1:-1
-          const wet=path.at(at), dry=path.at(at-sign*step)
-          const overhang=masonry?0:.129
-          wet.x-=sign*overhang*sin(wet.yaw)
-          wet.z-=sign*overhang*cos(wet.yaw)
-          approaches.push({wet,dry,sign})
-          const row=deck?last:p
-          const edge=w=>[wet.x+w*cos(wet.yaw),.15,wet.z-w*sin(wet.yaw)]
-          const lip=[-1.075,-.82,-.57,-.39,.39,.57,.82,1.075].map(edge)
-          for(let j=0;j<7;j++) {
-            details.quad(row[j],row[j+1],lip[j+1],lip[j],tint(masonry?'#ada495':'#915d37'))
-          }
-          if(deck) start=s
-          else if(masonry) stoneBridge(details,road,path,start,at)
-        } else if(!masonry) {
-          const edge=v=>[v[0],.134,v[2]]
-          details.quad(edge(last[0]),edge(last[7]),edge(p[7]),edge(p[0]),tint('#55331e'))
-        }
-      }
-      if(deck) {
-        const lip=masonry?0:.129
-        if(!bridge) bridges[k]={from:s-lip,material:masonry?'stone':'wood'}
-        bridges[k].to=s+lip
-        // Keep the map's seeded colour sequence identical on both routes.
-        const wood=tint('#955d32',range(.75,1.22))
-        if(!masonry) {
-          details.box(x,.06,z,2.15,.18,.258,yaw,wood)
-          for(const m of [-1,1]) {
-            const ax=x+m*sx,az=z+m*sz
-            details.box(ax,-.11,az,.195,.23,.38,yaw,tint('#563721'))
-            details.box(ax,.42,az,.088,.091,.33,yaw,tint('#855633'))
-            if(i%4===0 || !bridge) {
-              const support=index===0 && bank(ax,az)<0
-              if(support) posts.push({x:ax,z:az,u:(ax-rx(az))/(width(az)-.12)})
-              details.box(ax,support?-.22:.06,az,.16,support?1.68:1.12,.16,yaw,tint('#59361f'))
-              details.box(ax,.55,az,.173,.07,.17,yaw,tint('#b7975a'))
-            }
-          }
-        }
-      } else {
-        if(last && !bridge) {
-          for(let j=0;j<7;j++){
-            const color=tint(['#b2a25f','#ce9e61','#cf9d60','#e0b779','#ce995a','#d5a467','#ada05d'][j],range(.94,1.05))
-            road.quad(last[j],last[j+1],p[j+1],p[j],color)
-          }
-        }
-        // Once the centre lines meet, draw the shared stretch only once.
-        if(k && distanceToMain(x,z)<.16) break
-        for(let j=0;j<5;j++) {
-          const m=range(-1.07,1.07)
-          const px=x+m*sx, pz=z+m*sz
-          const verge=abs(m)>.77 && (!distanceToMain || roadDistance(px,pz)>.77)
-          const r=range(.018,.075)*(verge ? 1.65 : .69)
-          rock(px,.027,pz,r,tint(rnd()<.4?'#a57f4d':'#f2cd96',range(.75,1.14)))
-        }
-      }
-      last=p
-      bridge=deck
-    }
-  })
-
-  // Rustic split rail fences alongside the mountain tracks.
-  for(const path of roads) for(let d=3.5;d<path.length-3;d+=range(5,9)) {
-    const side=rnd()<.5 ? 1.33 : -1.33
-    let prev=null
-    for(let i=0;i<5;i++) {
-      const p=path.at(d+i*.66,side)
-      const {x,z}=p
-      if(bank(x,z)<.7||padDist(x,z)<1.58||vd(x,z)<0||roadDistance(x,z)<1) break
-      const y=height(x,z)
-      details.box(x,y+.19,z,.095,.46,.095,p.yaw,tint('#73512d'))
-      if(prev) {
-        const l=dist(p,prev),a=Math.atan2(x-prev.x,z-prev.z)
-        for(const h of [.14,.31]) details.box((x+prev.x)/2,(y+prev.y)/2+h,(z+prev.z)/2,.072,.061,l+.02,a,tint('#91653b'))
-      }
-      prev={x,y,z}
-    }
-  }
+  const {bridges,approaches,fence}=layRoads(battle,land,posts,{road})
+  for(const path of roads)for(let d=3.5;d<path.length-3;d+=range(5,9))
+    fence(path,d,rnd()<.5?1.33:-1.33)
 
   const texture=new T.CanvasTexture(surface)
   texture.colorSpace=T.SRGBColorSpace
@@ -241,16 +155,7 @@ export function landscape(battle,classic=false) {
   village.root.position.set(vx,0,vz)
   scene.add(village.root)
   const chimneys=village.chimneys.map(p=>p.clone().multiply(village.root.scale).add(village.root.position))
-  function groundY(x,z,b=bank(x,z)) {
-    for(const {wet,dry,sign} of approaches) {
-      const dx=x-wet.x, dz=z-wet.z
-      if(dx*dx+dz*dz>1.3) continue
-      const toDeck=-sign*(dx*sin(wet.yaw)+dz*cos(wet.yaw))
-      const fromRoad=sign*((x-dry.x)*sin(dry.yaw)+(z-dry.z)*cos(dry.yaw))
-      return blend(.04,.15,clamp(fromRoad/(fromRoad+toDeck)))
-    }
-    return b<.67?.15:.04
-  }
+  const groundY=roadHeight(bank,approaches)
   function heroY(x,z) {
     if (padDist(x,z)<1.17) return .26
     const b=bank(x,z), d=roadDistance(x,z)
