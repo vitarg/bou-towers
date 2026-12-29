@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Raycaster, Vector3 } from 'three'
+import { towers } from '../src/campaign.js'
 import { createTower } from '../src/towers.js'
 
 for (const kind of ['archer','rifle','cannon']) {
@@ -68,7 +69,25 @@ for (const kind of ['archer','rifle','cannon']) {
   })
 }
 
-test('При стрельбе с угла и за башню ружья проходят над перилами', () => {
+test('Идрис ускоряет перезарядку, а перерыв между волнами позволяет спокойно её закончить', () => {
+  const tower = createTower('rifle', true)
+  const { delay } = towers.rifle.levels[1]
+  const charge = tower.crew[0].arms.getObjectByName('rifle-charge')
+  const pose = (time, cooldown) => tower.animate(time, 0, Math.max(0, 1 - time / .45), 1, null, 0, 5, cooldown)
+  pose(0, delay)
+  pose(.36, delay - .36 * 1.5)
+  assert.equal(charge.scale.x, 1)
+  const pause = charge.getWorldPosition(new Vector3())
+  pose(.36, delay - .36 * 1.5)
+  assert.deepEqual(charge.getWorldPosition(new Vector3()), pause)
+  pose(1.2, delay - .36 * 1.5)
+  assert.equal(charge.scale.x, 0)
+  pose(3, delay - .37 * 1.5)
+  assert.equal(charge.scale.x, 0)
+  assert.ok(Math.abs(tower.muzzle.getWorldDirection(new Vector3()).y) < .02)
+})
+
+test('При стрельбе и перезарядке с угла и за башню ружья проходят над перилами', () => {
   const shot = new Raycaster()
   shot.near = 0.02
   shot.far = 0.74
@@ -79,14 +98,16 @@ test('При стрельбе с угла и за башню ружья прох
       for (let i = -16; i < 16; i++) {
         const yaw = i * Math.PI / 16
         const target = new Vector3(Math.sin(yaw) * distance, 0.63, Math.cos(yaw) * distance)
-        tower.animate(1, yaw, 1, 1, target)
-        tower.root.updateMatrixWorld()
-        for (const { muzzle } of tower.crew) {
-          const axis = muzzle.getWorldDirection(new Vector3())
-          const stock = muzzle.getWorldPosition(new Vector3()).addScaledVector(axis, -0.72)
-          shot.set(stock, axis)
-          assert.equal(shot.intersectObjects([walls, flag]).length, 0)
-          assert.ok(axis.y < 0)
+        for (const age of [0, .5]) {
+          tower.animate(1 + age, yaw, age ? 0 : 1, 1, age ? null : target)
+          tower.root.updateMatrixWorld()
+          for (const { muzzle } of tower.crew) {
+            const axis = muzzle.getWorldDirection(new Vector3())
+            const stock = muzzle.getWorldPosition(new Vector3()).addScaledVector(axis, -0.72)
+            shot.set(stock, axis)
+            assert.equal(shot.intersectObjects([walls, flag]).length, 0)
+            assert.ok(axis.y < 0)
+          }
         }
       }
     }

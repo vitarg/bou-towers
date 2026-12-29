@@ -468,9 +468,11 @@ export class View {
     }
     let {x,z}=person
     if(person.speed && dt>0) {
-      const fraction=min(1,person.speed*dt/dist(person,person.goal))
-      x+=(person.goal.x-x)*fraction
-      z+=(person.goal.z-z)*fraction
+      // The marker stays on the destination. Only extrapolate to the next turn.
+      const next=person.path[0]
+      const fraction=min(1,person.speed*dt/dist(person,next))
+      x+=(next.x-x)*fraction
+      z+=(next.z-z)*fraction
     }
     model.root.position.set(x,this.land.heroY(x,z),z)
     model.root.rotation.y=person.yaw
@@ -646,7 +648,7 @@ export class View {
       const aim=this.painted?train(model,b,pad,time,null,this.models):t
       const mark=t.kind==='rifle'&&aim.target?.hp>0?atTick(aim.target,this.models):null
       const target=mark&&v.set(mark.x,this.targetY(aim.target,mark),mark.z)
-      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range)){
+      if(model.animate(time,aim.yaw,max(0,1-(time-t.lastShot)/.45),t.shots,target,aim.pitch,aim.range,t.cd)){
         constructing=true
         this.renderer.shadowMap.needsUpdate=true
       }else if(!model.meshes && t.kind!=='archer') {

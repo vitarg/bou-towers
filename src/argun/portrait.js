@@ -262,9 +262,9 @@ export class ActionLens extends Portrait {
     this.reset()
   }
   get showingGun(){
-    // Reduced motion holds either view until the player explicitly
-    // switches. Otherwise cut to the target on the rifle's impact tick.
-    return this.gun&&(this.still?this.holdGun:this.replay.clock<this.subject.t)
+    // Choosing the shot keeps the crew in view through the reload.
+    // Automatic playback cuts to the impact unless motion is reduced.
+    return this.gun&&(this.holdGun||!this.still&&this.replay.clock<this.subject.t)
   }
   pan(dx,dy){
     if(!this.showingGun)return super.pan(dx,dy)

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Group,PerspectiveCamera,Vector3} from 'three'
 import {Battle} from '../src/battle.js'
+import {towers} from '../src/campaign.js'
 import {View} from '../src/view.js'
 import {arrowLength} from '../src/arrow.js'
 import {Instances} from '../src/instances.js'
@@ -316,6 +317,57 @@ test('Два стрелка дают две вспышки, но в записи
     }
   }
   r.dispose()
+})
+
+test('После залпа каждый стрелок опускает ружьё, подносит заряд и снова целится даже при перемотке',()=>{
+  for(const upgraded of [false,true]){
+    const v=sceneOn(),{b}=v
+    b.build(0,'rifle')
+    if(upgraded)b.upgrade(0)
+    b.start()
+    while(!b.shots.length&&b.time<18)run(v,1)
+    const model=v.buildings[0],{time}=b.shots[0]
+    const {delay}=towers.rifle.levels[Number(upgraded)]
+    const pose=({arms,muzzle})=>{
+      const hand=arms.getObjectByName('rifle-draw').localToWorld(new Vector3(0,.224,0))
+      const charge=arms.getObjectByName('rifle-charge')
+      return {hand:arms.worldToLocal(hand),tip:muzzle.getWorldPosition(new Vector3()),charge:charge.scale.x}
+    }
+    const at=u=>{
+      run(v,Math.round((time+u*delay-b.time)*60))
+      return model.crew.map(pose)
+    }
+    const shot=at(0),pouch=at(.28),loading=at(.4),loadedAt=b.time,ready=at(.77)
+    for(const [i,start] of shot.entries()){
+      assert.ok(pouch[i].tip.y<start.tip.y-.2)
+      assert.ok(pouch[i].hand.distanceTo(start.hand)>.15)
+      assert.ok(loading[i].hand.distanceTo(pouch[i].hand)>.2)
+      assert.equal(loading[i].charge,1)
+      assert.equal(ready[i].charge,0)
+      assert.ok(ready[i].tip.y>pouch[i].tip.y+.1)
+      assert.ok(ready[i].hand.distanceTo(start.hand)<1e-6)
+    }
+    const r=new Replay(v,v.reel.scene()),rig=v.reel.rigs.get(model)
+    const lens=new ActionLens(v,r,false)
+    for(const clock of [loadedAt,time,loadedAt]){
+      r.time=clock-r.scene.start
+      r.sample()
+      const copy=node=>r.copies.get(rig).nodes[rig.nodes.indexOf(node)]
+      for(const [i,{arms,muzzle}] of model.crew.entries()){
+        const replay=pose({arms:copy(arms),muzzle:copy(muzzle)})
+        const live=clock===time?shot[i]:loading[i]
+        assert.ok(replay.hand.distanceTo(live.hand)<.01)
+        assert.ok(replay.tip.distanceTo(live.tip)<.01)
+        assert.equal(replay.charge,live.charge)
+      }
+    }
+    assert.ok(!lens.showingGun)
+    lens.holdGun=true
+    assert.ok(lens.showingGun)
+    lens.holdGun=false
+    assert.ok(!lens.showingGun)
+    r.dispose()
+  }
 })
 
 test('В повторе стрелки обходят углы балкона при поздней смене цели',()=>{

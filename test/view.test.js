@@ -189,6 +189,20 @@ test('Метка движения повторяет склон, скрывае�
   assert.ok(!ring.visible && view.heroRing.visible)
 })
 
+test('На обходном пути герой движется к повороту, а метка остаётся на дальнем берегу',()=>{
+  const view=scene(), {b}=view
+  const goal={x:15,z:3}
+  b.moveHero(goal)
+  b.tick()
+  const h=b.hero, next=h.path[0]
+  assert.notDeepEqual(next,goal)
+  const before=dist(h,next)
+  view.render(null,step/2)
+  assert.ok(Math.abs(dist(view.position(h),next)-(before-h.speed*step/2))<1e-8)
+  assert.equal(dist(view.destination.position,goal),0)
+  assert.equal(dist(h,next),before)
+})
+
 test('На краю моста кольца героя и цели не вытягиваются от настила до воды',()=>{
   const view=scene()
   view.land.markerY=x=>x<0 ? -.69 : .15

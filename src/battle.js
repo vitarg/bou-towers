@@ -66,8 +66,9 @@ export class Battle {
     const [kind] = availableHeroes(index)
     const [x,z] = this.map.hero ?? []
     this.hero = kind ? {
-      kind, x,z, goal:{x,z}, speed:0, yaw:.35, cd:0, lastAction:-1,
+      kind, x,z, path:[{x,z}], speed:0, yaw:.35, cd:0, lastAction:-1,
       cooldowns:[0,0], area:null, trail:false,
+      get goal() { return this.path.at(-1) },
       get support() { return decay(this.cooldowns[0],cooldowns[0]-6) },
       get areaTime() { return decay(this.cooldowns[1],cooldowns[1]-5) },
       get chime() { return this.kind==='idris' && this.support>0 },
@@ -88,13 +89,18 @@ export class Battle {
     this.painted = painted
     this.water = riverProfile(this.river,this.index,painted)
     if (!this.hero) return
-    this.heroGoal = heroPath(this,painted)
-    this.hero.goal = this.heroGoal(this.hero,this.hero.goal)
+    this.findPath = heroPath(this,painted)
+    this.reroute()
+  }
+
+  reroute() {
+    const h = this.hero
+    if (h) h.path = this.findPath(h,h.goal)
   }
 
   moveHero(point) {
     if (!this.hero || this.paused || this.ended || !onMap(point)) return false
-    this.hero.goal = this.heroGoal(this.hero,point)
+    this.hero.path = this.findPath(this.hero,point)
     this.hero.trail = false
     return true
   }
@@ -115,22 +121,26 @@ export class Battle {
   }
 
   walkHero(dt) {
-    const h = this.hero, d = dist(h,h.goal)
-    h.speed = 0
-    if (d>0) {
-      const {x,z} = h.goal
-      h.speed = h.trail ? 15.6 : h.kind==='zelimkhan' && h.support && this.state==='active' ? 10.4 : 5.2
-      h.yaw = Math.atan2(x-h.x,z-h.z)
-      const fraction = h.speed*dt/d
-      if (fraction<1) {
-        h.x += (x-h.x)*fraction
-        h.z += (z-h.z)*fraction
+    const h = this.hero
+    const speed = h.trail ? 15.6 : h.kind==='zelimkhan' && h.support && this.state==='active' ? 10.4 : 5.2
+    let remaining = speed*dt
+    // Spend the whole stride even if a turn falls between ticks.
+    while (true) {
+      const next = h.path[0], d = dist(h,next)
+      if (d>0) h.yaw = Math.atan2(next.x-h.x,next.z-h.z)
+      if (remaining<d) {
+        h.x += (next.x-h.x)*remaining/d
+        h.z += (next.z-h.z)*remaining/d
+        h.speed = speed
         return
       }
-      h.x = x
-      h.z = z
-      h.speed = 0
+      h.x = next.x
+      h.z = next.z
+      if (h.path.length===1) break
+      remaining -= d
+      h.path.shift()
     }
+    h.speed = 0
     h.trail = false
   }
 
@@ -163,6 +173,7 @@ export class Battle {
     if (this.ended || this.paused || pad.tower || this.gold < towers[kind].price) return false
     this.gold -= towers[kind].price
     pad.tower = {kind, level:0, cd:0, yaw: Math.PI*.12, lastShot:-1, shots:0, kills:0}
+    this.reroute()
     this.emit('build',pad)
     return true
   }
@@ -187,6 +198,7 @@ export class Battle {
     if (this.ended || this.paused || !pad.tower) return false
     this.gold += this.refund(id)
     pad.tower = null
+    this.reroute()
     this.emit('sell',pad)
     return true
   }

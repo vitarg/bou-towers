@@ -34,19 +34,19 @@ export function readProgress(completed, choice) {
 
 export const towers = {
   archer: {
-    get name() { return t('Лучники', 'Archers') }, price: 75, upgrade: 85, get role() { return t('Замедление', 'Slow enemies') },
+    get name() { return t('Лучники', 'Archers') }, price: 75, upgrade: 85, width: 1.72, get role() { return t('Замедление', 'Slow enemies') },
     get info() { return t('Частые попадания замедляют цель на 40% на 1,6 с. Ставьте у поворота перед другими башнями.', 'Arrows slow enemies by 40% for 1.6 seconds. Build near a bend before your other towers.') },
     get bonus() { return t('Второй лучник. Стрельба вдвое чаще, замедление на 50%.', 'A second archer doubles the firing rate and slows enemies by 50%.') },
     levels: [{ range: 4.8, damage: 12, delay: .49, slow: .60 }, { range: 5.35, damage: 12, delay: .245, slow: .50 }],
   },
   rifle: {
-    get name() { return t('Стрелки', 'Riflemen') }, price: 105, upgrade: 110, get role() { return t('Дальний бой', 'Long range') },
+    get name() { return t('Стрелки', 'Riflemen') }, price: 105, upgrade: 110, width: 1.8, get role() { return t('Дальний бой', 'Long range') },
     get info() { return t('Бьют в первую очередь по коннице, затем по гвардии. Пробивают защиту гвардейцев.', 'Target cavalry first, then guards. Shots ignore guard armor.') },
     get bonus() { return t('Усиленный залп. Выше урон и дальность, быстрее перезарядка.', 'A stronger volley deals more damage, reaches farther and reloads faster.') },
     levels: [{ range: 6.45, damage: 49, delay: 1.65 }, { range: 7.15, damage: 82, delay: 1.4 }],
   },
   cannon: {
-    get name() { return t('Пушка', 'Cannon') }, price: 130, upgrade: 125, get role() { return t('По площади', 'Area damage') },
+    get name() { return t('Пушка', 'Cannon') }, price: 130, upgrade: 125, width: 2.05, get role() { return t('По площади', 'Area damage') },
     get info() { return t('Бьёт по скоплениям в радиусе 1,65 м. Особенно полезна, когда отряды идут плотным строем.', 'Hits all enemies within 1.65 m of impact. Most effective against tightly packed groups.') },
     get bonus() { return t('Тяжёлые ядра. Больше урон, радиус попадания до 2,1 м.', 'Heavier cannonballs deal more damage within a wider radius of 2.1 m.') },
     levels: [{ range: 5.2, damage: 40, delay: 2.45, splash: 1.65 }, { range: 5.65, damage: 67, delay: 2.3, splash: 2.1 }],

@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { craft,finish } from './argun/craft.js'
+import { towers } from './campaign.js'
 import { createDefender } from './units.js'
 
 const profiles = {
   // Width at the foundation, width at the gallery, gallery elevation, cloth.
-  rifle: [1.8, 1.1, 3.17, 0xbc2a2a],
-  archer: [1.72, 1.18, 2.98, 0x008f88],
-  cannon: [2.05, 1.62, 1.98, 0xe59a16],
+  rifle: [towers.rifle.width, 1.1, 3.17, 0xbc2a2a],
+  archer: [towers.archer.width, 1.18, 2.98, 0x008f88],
+  cannon: [towers.cannon.width, 1.62, 1.98, 0xe59a16],
   watch: [1.8, 1.02, 4.15, 0x086061],
 }
 const stone = [0xb19d80, 0xc3ae8a, 0xcfbc9b, 0xdac9a9, 0xc7b494, 0xa99984]
@@ -408,6 +409,8 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
     crew.push(person)
   }
   const alternate = kind === 'archer' && upgraded
+  const delay = towers[kind].levels[Number(upgraded)].delay
+  let reloadEnd = -Infinity
   const muzzle = new THREE.Object3D()
   const source = cannon || crew[0]
   source.muzzle.add(muzzle)
@@ -458,7 +461,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
     }
     construction(start, initialShots)
   }
-  function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity) {
+  function animate(time, yaw, recoil, shots = 0, target, pitch = 0, range = Infinity, cooldown = Infinity) {
     platform.rotation.y = yaw
     if (target) platform.worldToLocal(target)
     banner.rotation.y = 0.2 * Math.sin(time * 2.6 + seed) + 0.06 * Math.sin(time * 4.1 + seed)
@@ -474,6 +477,13 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
       cannon.tube.rotation.x = -pitch - 0.052 * kick
       cannon.gun.position.z = -0.244 * kick
     }
+    // Idris can shorten the reload. A frozen cooldown between waves must
+    // neither stop the hands nor restart the gesture on the next wave.
+    if (kind === 'rifle') {
+      if (recoil === 1) reloadEnd = time + delay
+      reloadEnd = Math.min(reloadEnd, time + cooldown)
+    }
+    const reload = Math.min(1, 1 - (reloadEnd - time) / delay)
     for (const [i, defender] of crew.entries()) {
       if (kind === 'rifle') {
         defender.root.position.x = upgraded ? (i * 2 - 1) * 0.28 : 0
@@ -490,7 +500,7 @@ export function createTower(kind, upgraded = false, seed = 0, socket) {
       // Each archer finishes their own draw while the other one fires.
       if (alternate && active && recoil === 1) defender.fired = time
       const previous = defender.fired ?? -Infinity
-      defender.animate(time, active ? recoil : Math.max(0, 1 - (time - previous) / .45), target, pitch)
+      defender.animate(time, active ? recoil : Math.max(0, 1 - (time - previous) / .45), target, pitch, reload)
     }
     if (!construction) return false
     construction(time, shots)

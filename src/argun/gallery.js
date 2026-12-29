@@ -68,7 +68,7 @@ export class Gallery {
       }
       if(id==='cruise')this.cruise()
       if(id==='moment'){
-        if(director.action.still)director.action.holdGun=this.momentTime===director.replay.muzzle
+        if(director.action.gun)director.action.holdGun=this.momentTime===director.replay.muzzle
         this.cruise(this.momentTime)
       }
       if(id==='snap')director.requestStill()
