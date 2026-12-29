@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from '../models.js'
 import {frostSurface} from '../stand/frost.js'
 import {passSurface} from '../passes/brush.js'
 import {Film} from './film.js'
@@ -157,9 +158,8 @@ function weather(group,clock,footsteps,prints,lamps,passes,signals,scorches){
 }
 
 function leaves(scene,passes) {
-  const g=new T.OctahedronGeometry(1)
-  g.scale(.035,.008,.075)
-  const mesh=new T.InstancedMesh(g,new T.MeshLambertMaterial(),106)
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const mesh=new T.InstancedMesh(model('woods-leaf'),material,106)
   const o=new T.Object3D(),axis=new T.Vector3()
   let n=2391
   const rand=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)

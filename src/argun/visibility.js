@@ -40,21 +40,18 @@ export function clipLayer(geometry,triangles=128,pad=0){
 }
 
 export function clipScenery(scene){
-  const land=clipLayer(scene.getObjectByName('ground').geometry,94)
-  const crags=clipLayer(scene.getObjectByName('ridges').geometry,160)
-  // Include the maximum displacement of the standing waves.
-  const water=clipLayer(scene.getObjectByName('rapids').geometry,144,.18)
-  const pool=scene.getObjectByName('plunge-pool')
-  const tributary=pool&&clipLayer(pool.geometry,128,.13)
+  const layers=[clipLayer(scene.getObjectByName('ground').geometry,94)]
+  // Only the painted maps have a distant skyline and displaced water.
+  for(const [name,count,pad] of [['ridges',160,0],['rapids',144,.18],['plunge-pool',128,.13]]){
+    const mesh=scene.getObjectByName(name)
+    if(mesh)layers.push(clipLayer(mesh.geometry,count,pad))
+  }
   const frustum=new Frustum(),clip=new Matrix4(),previous=new Matrix4()
   scene.onBeforeRender=(renderer,scene,camera)=>{
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     if(clip.equals(previous))return
     previous.copy(clip)
     frustum.setFromProjectionMatrix(clip)
-    land(frustum)
-    crags(frustum)
-    water(frustum)
-    tributary?.(frustum)
+    for(const update of layers)update(frustum)
   }
 }

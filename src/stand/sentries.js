@@ -1,58 +1,24 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {createDefender,sentryBootGeometry} from '../units.js'
+import {model} from '../models.js'
 import {watch,watchDeck} from './lookouts.js'
 
 const {lerp,smoothstep}=T.MathUtils
 const {sin,cos,PI}=Math
 const up=new T.Vector3(0,1,0)
-const coat=0x4a3036,red=0xad2633,skin=0xc88558,brass=0xf3b84e
-const walnut=0x975029,steel=0x566373,ink=0x1b1b22
 
-// Keep the same blank face, papakha and cartridge loops as the tower crew.
-// The sleeves, boots and gun need their own pivots for the change of guard.
+// Sentries share their coat, hat and sleeves with the balcony riflemen.
+// The rifle has its own pivot so both hands can let go by the fire.
 function uniform(){
-  const {root}=createDefender('rifle')
-  function dye(shape,color,x,y,z){
-    const g=shape.index?shape.toNonIndexed():shape
-    g.deleteAttribute('uv')
-    g.translate(x,y,z)
-    g.computeVertexNormals()
-    const rgb=new T.Color(color)
-    const colors=new Float32Array(g.attributes.position.count*3)
-    for(let i=0;i<colors.length;i+=3)rgb.toArray(colors,i)
-    g.setAttribute('color',new T.BufferAttribute(colors,3))
-    return g
-  }
-  const band=(color,start,end,r,s=r,z=0)=>
-    dye(new T.CylinderGeometry(s,r,end-start,8),color,0,(start+end)/2,z)
-  const box=(color,x,y,z,w,h,d)=>dye(new T.BoxGeometry(w,h,d),color,x,y,z)
-  const oval=(color,x,y,z,w,h,d)=>dye(new T.DodecahedronGeometry().scale(w,h,d),color,x,y,z)
   return {
-    body:root.getObjectByName('rifle-defender').geometry,
-    head:root.getObjectByName('rifle-head').geometry,
-    boot:sentryBootGeometry(),
-    leg:band(ink,0,.211,.059,.084),
-    sleeve:mergeGeometries([band(coat,0,.205,.068,.054),oval(coat,0,.012,0,.071,.066,.069)]),
-    cuff:mergeGeometries([
-      oval(coat,0,0,0,.054,.054,.054),
-      band(coat,0,.132,.055,.048),band(red,.129,.19,.05,.043),band(brass,.168,.178,.047),
-    ]),
-    hand:oval(skin,0,0,0,.044,.061,.033),
-    // The trigger hand is the pivot. The broad stock rests on its brass heel
-    // and the muzzle stays above both hands, even halfway through the lift.
-    rifle:mergeGeometries([
-      band(walnut,-.31,-.043,.051,.033,.012),
-      band(brass,-.32,-.301,.054,.053,.012),
-      band(walnut,-.051,.419,.038,.019),
-      band(steel,-.016,.674,.027,.02,-.029),
-      band(0xb7c9cd,.647,.679,.024,.024,-.029),
-      band(ink,.677,.681,.016,.016,-.029),
-      box(0xc8d7dc,0,.047,-.019,.076,.087,.048),
-      box(brass,0,.048,-.048,.049,.043,.017),
-      band(brass,.293,.318,.039,.038,-.012),
-      band(brass,.396,.412,.035,.034,-.014),
-    ]),
+    body:model('gar-rifle-defender'),
+    head:model('gar-rifle-head'),
+    boot:model('gar-watch-boot'),
+    leg:model('gar-watch-leg'),
+    sleeve:model('gar-rifle-elbow'),
+    cuff:model('gar-watch-cuff'),
+    hand:model('gar-watch-hand'),
+    rifle:model('gar-watch-rifle'),
   }
 }
 

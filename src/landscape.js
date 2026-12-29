@@ -1,11 +1,12 @@
 import * as T from 'three'
+import { model } from './models.js'
 import { dist } from './battle.js'
 import { createVillage } from './village.js'
 import { Layer,terrain,animateStream,blend,ramp,tint,clamp } from './terrain.js'
 import { valley,layRoads,roadHeight } from './argun/valley.js'
-import { markerHeight } from './argun/meadow.js'
+import { footAt,markerHeight } from './argun/meadow.js'
 
-const { sin, cos, abs, min, max, floor, PI } = Math
+const { sin, abs, min, max, PI } = Math
 const tau = PI * 2
 
 export function landscape(battle,classic=false) {
@@ -50,47 +51,12 @@ export function landscape(battle,classic=false) {
   const foam=new T.InstancedMesh(foamGeo,new T.MeshBasicMaterial({color:0xd9ffff,transparent:true,opacity:.73}),350)
   const stream=animateStream({scene,foam,rocks,posts,waterY,index},land)
 
-  function trunk(x,y,z,h,r) {
-    const foot=tint('#483025'),bark=tint('#96643a')
-    const edge=(a,t)=>[x+sin(a)*r*(1-.59*t),y+h*(t*.64-.09),z+cos(a)*r*(1-.59*t)]
-    for(let i=0;i<5;i++){
-      const a=i*tau/5+x,b=(i+1)*tau/5+x
-      trees.tri(edge(a,0),edge(b,0),edge(a,1),foot,foot,bark)
-      trees.tri(edge(b,0),edge(b,1),edge(a,1),foot,bark,bark)
-    }
-  }
-
-  function pine(x,y,z,h) {
-    const hue=tint(['#2c694c','#3d7450','#28574b','#42784c','#476e3f'][floor(rnd()*5)],range(.76,1.19))
-    const r=h*range(.155,.218)
-    trunk(x,y,z,h,r*.203)
-    const n=7
-    for(let l=0;l<4;l++) {
-      const a=l*1.25+x*.7-z*.5, start=y+(.19+l*.168)*h
-      const width=r*(1-.175*l)
-      const ring=[]
-      for(let j=0;j<n;j++){
-        const angle=a+j*tau/n,w=width*range(.76,1.18)
-        ring.push([x+sin(angle)*w,start+h*range(-.056,.044),z+cos(angle)*w])
-      }
-      const top=[x+r*(.04+l*.048)*sin(x+z),min(y+h,start+.39*h),z]
-      const shade=hue.clone().multiplyScalar(.55+l*.09)
-      const lit=hue.clone().lerp(tint('#99b84d'),.095+l*.084)
-      for(let j=0;j<n;j++) {
-        const left=ring[j],right=ring[(j+1)%n]
-        trees.tri(left,right,top,j%2?hue:shade,j%2?shade:hue,lit)
-        trees.tri(right,left,[x,start+.035*h,z],shade)
-      }
-    }
-  }
-
-  function tree(x,y,z,h) {
-    trunk(x,y,z,h,h*.065)
-    const leaf=tint(index===2 ? '#cf822d':'#92ab3e').lerp(tint('#ecb542'),rnd()*.85)
-    for(let i=0;i<5;i++){
-      const a=i*2.4
-      rock(x+cos(a)*h*.165,y+h*(.38+i*.066),z+sin(a)*h*.17,h*.235,leaf.clone().multiplyScalar(range(.7,1.2)),trees)
-    }
+  const foot=footAt(ground,land.columns,land.stride)
+  const plant=new T.Matrix4(),scale=new T.Vector3()
+  function scatter(layer,key,x,y,z,h,w) {
+    const level=foot(x,z)?.y??y
+    plant.makeRotationY(rnd()*tau).scale(scale.set(w,h,w)).setPosition(x,level-.012,z)
+    layer.stamp(model(key),plant,tint(0xffffff,range(.72,1.22)))
   }
 
   const points=[]
@@ -108,8 +74,8 @@ export function landscape(battle,classic=false) {
     if(pads.some(p=>abs(p.x-x)<1.33 && z>p.z && z-p.z<1.12*h+.9)) continue
     points.push({x,z,h})
     ao(x,z,.54*h,.77)
-    if(rnd()<.13) tree(x,y-.05,z,h*.84)
-    else pine(x,y-.1,z,h)
+    if(rnd()<.13) scatter(trees,index===2?'woods-maple':'woods-orchard',x,y,z,h*.84,h*range(.83,1.03))
+    else scatter(trees,rnd()<.5?'woods-spruce':'woods-fir',x,y,z,h,h*range(.76,1.01))
   }
   for(let i=0;i<880;i++){
     const x=range(-24,24),z=range(-14,14)
@@ -126,12 +92,7 @@ export function landscape(battle,classic=false) {
     if(roadDistance(x,z)<1.08 || padDist(x,z)<1.18 || vd(x,z)<-.1 || bank(x,z)<.3) continue
     const y=height(x,z)
     if(y>1.8) continue
-    const tint1=tint(rnd()<.5?'#788e37':'#b0be50',range(.74,1.2))
-    for(let j=-1;j<2;j++) {
-      const a=x+j*.052,h=range(.094,.23)
-      details.tri([a-.046,y-.025,z],[a+.044,y-.025,z],[a+j*.081,y+h,z-.04],tint1)
-      if(rnd()<.058) details.tri([a-.04,y+h,z],[a+.04,y+h,z],[a,y+h+.09,z-.04],tint(rnd()<.6?'#fff5ce':'#f9b031'))
-    }
+    scatter(details,rnd()<.16?'woods-daisy':'woods-blades',x,y,z,range(.127,.278),range(.134,.216))
   }
 
   const road=new Layer(true)
@@ -146,6 +107,7 @@ export function landscape(battle,classic=false) {
   const landMat=new T.MeshLambertMaterial({...settings,map:texture})
   const solid=new T.MeshLambertMaterial(settings)
   const terrainMesh=ground.mesh(scene,landMat,false)
+  terrainMesh.name='ground'
   road.mesh(scene,landMat,false)
   trees.mesh(scene,solid)
   details.mesh(scene,solid)

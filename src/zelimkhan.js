@@ -17,9 +17,9 @@ export function createZelimkhan({scene, animations}, shalta) {
   if (shalta) {
     // The belt rides on the pelvis bone, so the dagger hangs there at the front-left.
     const dagger = shalta.scene.getObjectByName('Shalta')
-    dagger.position.set(.098,.116,.114)
+    dagger.position.set(.098,.116,.136)
     // The rosettes face out (+Z) and the tip clears the flaring coat.
-    dagger.rotation.set(-.10,.26,.73)
+    dagger.rotation.set(-.21,.08,.8)
     dagger.scale.setScalar(.95)
     dagger.traverse(part=>{
       if (part.isMesh) part.castShadow = part.receiveShadow = true

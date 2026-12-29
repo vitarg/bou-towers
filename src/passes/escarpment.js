@@ -1,4 +1,6 @@
 import {tint} from '../terrain.js'
+import {Matrix4} from 'three'
+import {model} from '../models.js'
 import {axis,reach,elevation} from './basin.js'
 
 const {min,max,sin,cos}=Math
@@ -9,33 +11,18 @@ export function escarpment(layer,land){
   const {range,rnd,height,bank,roadDistance,padDist,ao}=land
   land.seed=13786279
   const shale=tint(0x364554),quartz=tint(0x909897),earth=tint(0x77734d)
-  const rim=[[-.94,-.44],[-.44,-1],[.69,-.88],[1,-.36],[.88,.5],[.38,.94],[-.41,.97],[-.88,.64]]
+  const block=model('slate-falls'), frame=new Matrix4()
   function buttress(x,z,r,d,y,low,lean=0,tilt=0,angle=0) {
-    const diff=y-low
-    const cap=min(diff*.2,.36,r*.29),drop=range(.34,.72)
-    const s=sin(angle),c=cos(angle)
-    const shift=range(-.17,.085)*d
-    const ring=rim.map(([u,v])=>{
-      const a=u*range(.87,1.1),b=v*range(.88,1.08)
-      const dx=a*r*c-b*d*s,dz=a*r*s+b*d*c
-      const top=y+tilt*a+range(-.34,.4)*cap
-      const p=(w,h)=>[x+dx*w+lean*h,low+(top-low)*h,z+dz*w+shift*h]
-      return [p(1.06,0),p(range(.95,1.03),drop),p(.97,1-cap/diff),p(range(.57,.91),1)]
-    })
-    const dye=shale.clone().lerp(quartz,range(.12,.49))
-    const bright=dye.clone().lerp(earth,rnd()*.54).multiplyScalar(1.43)
-    const deep=dye.clone().multiplyScalar(.36)
-    const center=[x+lean,y+.37*cap,z+shift]
-    for(const [i,a] of ring.entries()) {
-      const b=ring[(i+1)%ring.length]
-      const raw=dye.clone().multiplyScalar(range(.52,1.3))
-      for(let j=0;j<3;j++){
-        const lo=j?raw:deep,hi=j<2?raw:bright
-        layer.tri(a[j],a[j+1],b[j],lo,hi,lo)
-        layer.tri(b[j],a[j+1],b[j+1],lo,hi,hi)
-      }
-      layer.tri(a[3],center,b[3],bright)
-    }
+    const s=sin(angle),c=cos(angle),shift=range(-.17,.085)*d
+    const dye=shale.clone().lerp(quartz,range(.12,.49)).lerp(earth,rnd()*.23)
+    const h=(y-low)*.5
+    frame.set(
+      r*c,lean*.5,-d*s,x+lean*.5,
+      tilt,h,0,low+h,
+      r*s,shift*.5,d*c,z+shift*.5,
+      0,0,0,1
+    )
+    layer.stamp(block,frame,dye)
   }
 
   // The headstream divides round a tooth, takes one free drop on the left

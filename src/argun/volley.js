@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {bulletTrail,contact,spentArrow,rise as arcHeight} from './ballistics.js'
 import {arrowGeometry,arrowMaterial} from '../arrow.js'
+import {model} from '../models.js'
 import {Scorches} from './traces.js'
 import {Fragments} from './fragments.js'
 import {particles,smoke,flash,streak,soil,powder} from './powder.js'
@@ -36,7 +37,7 @@ export class Volley extends T.Group {
   constructor(){
     super()
     this.darts=projectiles(arrowGeometry,arrowMaterial,96)
-    this.iron=projectiles(new T.IcosahedronGeometry(.131,1),new T.MeshLambertMaterial({color:0x4a4541}))
+    this.iron=projectiles(model('gar-cannonball'),new T.MeshLambertMaterial({vertexColors:true}))
     this.scorches=new Scorches()
     this.bits=new Fragments()
     this.haze=particles()

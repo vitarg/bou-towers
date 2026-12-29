@@ -174,7 +174,7 @@ export function valley(battle) {
     fence(roads[1],6.1,1.34,4,.59)
     fence(roads[1],9.47,-1.34,4,.62)
     fence(roads[1],12.31,1.34,4,.63)
-    lookouts(arch,details,mill,land,cloth)
+    lookouts(arch,details,land,cloth)
   }else{
     for(const path of roads)for(let d=3.5;d<path.length-3;d+=range(5,9))
       fence(path,d,rnd()<.5?1.33:-1.33)
@@ -258,7 +258,7 @@ export function valley(battle) {
 // all joinery into the scenery, while Cinema can flex the suspended span.
 export function layRoads({index,roads,painted},land,posts,{road,timber=land.details,arch=land.details,cloth}) {
   const {details,bank,rx,width,rock,range,rnd,padDist,vd,height,roadDistance}=land
-  const mill=joinery(timber,details,893701+index)
+  const mill=joinery(timber,893701+index)
   let suspended
   const bridges=[]
   const approaches=[]
@@ -314,7 +314,7 @@ export function layRoads({index,roads,painted},land,posts,{road,timber=land.deta
       }
       if(deck) {
         rnd()
-        boards.push({x,z,sx,sz,s,i,step})
+        boards.push({x,z,sx,sz,s,i})
       } else {
         if(last && !bridge) {
           for(let j=0;j<7;j++){
@@ -338,7 +338,7 @@ export function layRoads({index,roads,painted},land,posts,{road,timber=land.deta
     bridges.push({from:boards[0].s-lip,to:boards.at(-1).s+lip,material:masonry?'stone':'wood'})
     if(masonry) {
       stoneBridge(arch,path,boards[0].s,boards.at(-1).s,mill.fixtures)
-      if(cloth)gate(arch,mill,cloth,path,boards[0].s,boards.at(-1).s)
+      if(cloth)gate(arch,cloth,path,boards[0].s,boards.at(-1).s)
     }else if(index===2){
       ropeBridge(details,mill,boards,posts,land)
       if(suspended){
@@ -351,10 +351,10 @@ export function layRoads({index,roads,painted},land,posts,{road,timber=land.deta
   function fence(path,d,side,count=5,step=.66){
     let prev=null
     for(let i=0;i<count;i++) {
-      const {x,z}=path.at(d+i*step,side)
+      const {x,z,yaw}=path.at(d+i*step,side)
       if(bank(x,z)<.7||padDist(x,z)<(index===1&&painted?1.52:1.58)||vd(x,z)<0||roadDistance(x,z)<1) break
       const y=height(x,z)
-      mill.fence({x,y,z},prev)
+      mill.fence({x,y,z,yaw},prev)
       prev={x,y,z}
     }
   }

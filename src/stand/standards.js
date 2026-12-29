@@ -1,60 +1,28 @@
-import {DoubleSide,DynamicDrawUsage,MeshLambertMaterial} from 'three'
+import {DoubleSide,DynamicDrawUsage,Matrix4,MeshLambertMaterial,Vector3} from 'three'
 import {Layer,tint} from '../terrain.js'
+import {model} from '../models.js'
 import {gust} from '../argun/wind.js'
 
-const {sin,cos,abs,max}=Math
-
-class Fabric extends Layer {
-  weight=[]
-  vertex(p,color){
-    super.vertex(p,color)
-    this.weight.push(p[3])
-  }
-}
+const {sin,cos}=Math
 
 // A free pennon draws out in the valley wind. A standard hangs from a
 // horizontal rod, so only its hem lifts. Keep both in one double-sided mesh.
 export function standards(){
-  const cloth=new Fabric(),panels=[]
-  const gold=tint('#ffb949',1.34),light=tint('#ffe2a2',1.23),hem=tint('#073d4a')
+  const cloth=new Layer(),panels=[]
   function panel(x,y,z,theta,w,h,free=false){
     const c=cos(theta),s=sin(theta)
     const start=cloth.offset
-    const dye=tint(free?'#087d8d':'#096878',.9+.11*cos(x))
-    const pt=(u,v)=>{
-      const r=free?w*u:w*(u-.5)
-      const down=free?v*(1-.89*u)+u*(.435+.22*u):v-.35*abs(2*u-1)*max(0,v-.72)
-      const billow=.019+h*(free?.103*u*sin(8*u):(.031+.027*sin(14*u))*v)
-      return [x+c*r+s*billow,y-down*h,z-s*r+c*billow,free?u:v]
-    }
-    // Cut the lozenge and braid into the fabric itself. At a diamond's
-    // points a strip ends in a single triangle shared with the next colour.
-    const cuts=i=>{
-      if(free)return [0,.064,.49,.93,1]
-      const half=size=>.047*max(0,size-abs(i-6))
-      const a=half(4),b=half(3),d=half(1)
-      return [0,.055,.22,.46-a,.46-b,.46-d,.46+d,.46+b,.46+a,.72,.859,.89,.954,1]
-    }
-    const bands=free?[gold,dye,dye,gold]:[gold,dye,dye,gold,dye,light,dye,gold,dye,dye,hem,gold,hem]
-    let left=cuts(0)
-    for(let i=0;i<12;i++){
-      const right=cuts(i+1)
-      const a=left.map(v=>pt(i/12,v)),b=right.map(v=>pt((i+1)/12,v))
-      const fold=.94+.17*sin(14*(i+.5)/12)
-      for(const [j,color] of bands.entries()){
-        const tone=color.clone().multiplyScalar(fold)
-        if(left[j]<left[j+1])cloth.tri(a[j],a[j+1],b[j],tone)
-        if(right[j]<right[j+1])cloth.tri(a[j+1],b[j+1],b[j],tone)
-      }
-      left=right
-    }
-    // Every vertex on a given fold moves together. Compute the wind
-    // once for that fold, including both sides of the gold stitching.
+    const fabric=model(free?'watch-pennon':'watch-banner')
+    const frame=new Matrix4().makeRotationY(theta).scale(new Vector3(w,h,w)).setPosition(x,y,z)
+    cloth.stamp(fabric,frame,tint('#ffffff',.98+.09*cos(x)))
+    // Both meshes have a unit span from the rod. Vertices on both sides
+    // of each colour seam must move together, exactly zero at the rod.
+    const {position}=fabric.attributes
     const folds=new Map()
-    for(let i=start;i<cloth.offset;i+=3){
-      const u=cloth.weight[i/3]
+    for(let i=0;i<position.count;i++){
+      const u=free?position.getX(i):-position.getY(i)
       if(!folds.has(u))folds.set(u,[])
-      folds.get(u).push(i)
+      folds.get(u).push(start+3*i)
     }
     panels.push({folds,phase:x*.7+z*.45,c,s,free,x,z})
   }

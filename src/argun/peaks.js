@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from '../models.js'
 import {massif,skyline,sunPath,alpenglow,inversion,snowAir} from '../stand/horizon.js'
 import {paint,brush} from './surfaces.js'
 
@@ -11,55 +12,62 @@ const ridges = [
   [[-99,14],[-60,9],[-46,14],[-35,9],[-27,13.2],[-16,9.3],[-9,13.8],[-6,12.7],[-3,14.2],[2,11],[6,12],[11,9],[16,11],[23,9.5],[35,14],[48,9],[59,13],[71,9],[85,14],[99,8]]
 ]
 
-export function peaks(scene,index=0) {
-  const stand=index===2
-  const pos=[], data=[], faces=[]
-  const {sin, floor}=Math
-  let seed=2178
+function landscape(index){
+  const parts=[]
+  let count=0,seed=2178
   const rand=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-  const fract=x=>x-floor(x)
-  function noise(x) {
-    const i=floor(x), f=x-i
-    return (1-f)*fract(sin(i*12.23)*2138.17)+f*fract(sin((i+1)*12.23)*2138.17)-.5
-  }
-  function vertex(x,y,z,layer,tree=0){
-    pos.push(x,y,z)
-    data.push(layer,tree)
-    return pos.length/3-1
+  function place(name,matrix,layer,tree=0){
+    const geometry=model('peaks-'+name)
+    parts.push({geometry,matrix,layer,tree})
+    count+=geometry.attributes.position.count
+    return geometry.attributes.position
   }
 
-  function range(ridge,l,side=0){
-    const rows=side?9:16, cols=side?156:l===2?444:364
-    const scale=1+l*.52
-    let j=0
-    for(let i=0;i<=cols;i++){
-      const u=i/cols
-      const x=ridge[0][0]*(1-u)+ridge.at(-1)[0]*u
-      while(j+2<ridge.length && x>ridge[j+1][0]) j++
-      const [x0,y0]=ridge[j], [x1,y1]=ridge[j+1]
-      const a=x/scale+18*l+side*29
-      const crest=y0+(y1-y0)*(x-x0)/(x1-x0)
-        +1.01*noise(a*1.1)+.44*noise(a*2.7)+.39*noise(a*5.2)+.18*(rand()-.5)
-      const depth=-[22,38,65][l]+scale*(2.7*noise(a*.24)+1.6*noise(a*.71))
-      const shift=1.5*sin(a*.33)+2.5*noise(a*.29)
-      // The broad ribs widen down the slope. Fine cuts can break an edge
-      // without interrupting the long planes all the way to the valley.
-      const rib=.29-Math.abs(noise(a*.47)+.32*noise(a*1.16))
-      for(let r=0;r<=rows;r++){
-        const f=r/rows
-        const X=x+f*shift*scale+.113*scale*(rand()-.5)
-        const eroded=.62*noise(a*1.47+.5*f)+.33*noise(a*3.2-.84*f)
-        const Y=crest*(1-f)-f*3+.15*(rand()-.5)+eroded*(1.26+noise(f*3))
-        const Z=depth+f*(10+l*3)+.37*(rand()-.5)+.68*noise(a*1.58+r*.14)+eroded*.64
-          +rib*scale*(.86+3.1*sin(f*Math.PI))
-        const v=side?vertex(side*(11-Z),Y,side*X,l):vertex(X,Y,Z,l)
-        if(i && r) faces.push(v-rows-2,v-rows-1,v,v,v-1,v-rows-2)
+  // The seam at either end of a Blender panel has the same drop and run.
+  // Shear the crest between neighbouring pins, keeping that seam intact.
+  const root=new T.Vector3(),v=new T.Vector3()
+  function range(ridge,layer,side=0){
+    const depth=[-22,-38,-65][layer]
+    const scale=1+layer*.52
+    const turn=new T.Matrix4().makeRotationY(-side*Math.PI/2).setPosition(11*side,0,0)
+    let [x,y]=ridge[0],z=depth
+    for(const [end,height] of ridge.slice(1)){
+      const steps=Math.ceil((end-x)/((side?9:6.7)*scale))
+      for(let j=steps;j>0;j--){
+        const dx=(end-x)/j,dy=(height-y)/j
+        const next=depth+scale*2.7*(rand()-.5)
+        const panel=new T.Matrix4().set(
+          dx, 0, 0, x,
+          dy, 15+layer*5, 0, y,
+          next-z, 0, 12+layer*3, z,
+          0, 0, 0, 1
+        ).premultiply(turn)
+        const points=place('spur-'+Math.floor(rand()*5),panel,layer)
+        x+=dx
+        y+=dy
+        z=next
+        if(layer>1)continue
+
+        // Plant at triangle centres, including the side walls seen on phones.
+        // Leave the bare rock above the treeline and gaps between stands.
+        const density=dx*(side ? .076 : .139)/scale
+        for(let i=0;i<points.count;i+=3){
+          if(rand()>density)continue
+          root.fromBufferAttribute(points,i)
+            .add(v.fromBufferAttribute(points,i+1)).add(v.fromBufferAttribute(points,i+2))
+            .multiplyScalar(1/3).applyMatrix4(panel)
+          const u=side?root.z:root.x
+          if(root.y<.24||root.y>4.1+1.12*Math.sin(.82*u)+.62*Math.sin(2.3*u))continue
+          const h=.37+rand()**1.56, w=h*(.77+.39*rand())
+          const tree=new T.Matrix4().makeRotationY(-side*Math.PI/2+rand()-.5)
+            .scale(v.set(w,h,w)).setPosition(root)
+          place('fir-'+Math.floor(rand()*3),tree,layer,1)
+        }
       }
     }
   }
-  const profile=stand?skyline:ridges
+  const profile=index===2?skyline:ridges
   profile.forEach((ridge,l)=>range(ridge,l))
-  const north=pos.length
   // The phone camera turns west. Carry the skyline around the ends of the
   // valley, leaving two saddles where the roads disappear into the mist.
   if(index)for(const side of [-1,1]){
@@ -67,36 +75,39 @@ export function peaks(scene,index=0) {
     range([[-45,11],[-29,8],[-22,13],[-12,8],[-6,9],[2,14],[6,11],[9,12],[13,9],[16,13],[25,8],[42,12]],1,side)
     range([[-70,10],[-27,17],[-21,15],[-14,19],[-6,14],[-1,16],[5,11],[14,17],[20,12],[25,14],[35,9],[68,16]],2,side)
   }
+  if(index===2)for(const [name,x,y,z,width,depth,angle] of massif){
+    const rock=new T.Matrix4().makeRotationY(angle).scale(v.set(width,y-1.6,depth))
+    place(name,rock.setPosition(x,y,z),3)
+  }
 
-  // Small stands of distant firs on the lower slopes, in the same draw call.
-  const n=pos.length
-  for(let k=0;k<n;k+=3) {
-    const x=pos[k], y=pos[k+1], z=pos[k+2], layer=data[k*2/3]
-    if(layer>1 || y<.27 || y>4.22+noise(x*.42)*3 || rand()<.39+noise(x*.92)*.55) continue
-    const h=(.34+rand()**1.59*1.03)*(.91+.25*noise(x*.48)), w=h*(.12+rand()*.096)
-    // Fold both lower skirts towards the valley. With a single leader above
-    // them the crown still costs five triangles, including on the side ridges.
-    const tip=(rand()-.5)*w*.36
-    const side=k<north?0:Math.sign(x)
-    const branch=(a,b,c)=>side?vertex(x-c*side,b,z+a*side,layer,1):vertex(x+a,b,z+c,layer,1)
-    for(let j=0;j<3;j++) {
-      const depth=w*j*.24,tier=w*(.46+j*.31),low=y+h*(.6-j*.4)
-      const t=branch(tip*(1-j*.4),y+h*(1-j*.276),depth)
-      const left=branch(-tier,low-.14*rand()*h,depth)
-      const right=branch(tier,low-.14*rand()*h,depth)
-      if(!j)faces.push(t,left,right)
-      else{
-        const fold=branch((rand()-.5)*tier*.5,low-.17*rand()*h,depth+tier*.67)
-        faces.push(t,left,fold,t,fold,right)
-      }
+  // One world-space mesh also supplies the silhouette for the reflection map.
+  const geo=new T.BufferGeometry()
+  const position=new T.BufferAttribute(new Float32Array(count*3),3)
+  const normal=new T.BufferAttribute(new Int16Array(count*3),3,true)
+  const color=new T.BufferAttribute(new Uint8Array(count*3),3,true)
+  const slope=new T.BufferAttribute(new Uint8Array(count*2),2)
+  const normals=new T.Matrix3()
+  let k=0
+  for(const {geometry,matrix,layer,tree} of parts){
+    const src=geometry.attributes
+    normals.getNormalMatrix(matrix)
+    for(let i=0;i<src.position.count;i++,k++){
+      v.fromBufferAttribute(src.position,i).applyMatrix4(matrix)
+      position.setXYZ(k,v.x,v.y,v.z)
+      v.fromBufferAttribute(src.normal,i).applyNormalMatrix(normals)
+      normal.setXYZ(k,v.x,v.y,v.z)
+      v.fromBufferAttribute(src.color,i)
+      color.setXYZ(k,v.x,v.y,v.z)
+      slope.setXY(k,layer,tree)
     }
   }
-  if(stand)massif(vertex,faces)
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('slope',new T.Float32BufferAttribute(data,2))
-  geo.setIndex(faces)
-  geo.computeVertexNormals()
+  return geo.setAttribute('position',position).setAttribute('normal',normal)
+    .setAttribute('color',color).setAttribute('slope',slope)
+}
+
+export function peaks(scene,index=0) {
+  const stand=index===2
+  const geo=landscape(index)
   // Read the same moving sun that lights the village and towers.
   const sun=scene.children.find(o=>o.isDirectionalLight)
   const uniforms={
@@ -117,20 +128,21 @@ export function peaks(scene,index=0) {
     }
   `
   const mountain=new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,
+    uniforms,side:T.DoubleSide,vertexColors:true,
     vertexShader:`
       attribute vec2 slope;
-      varying vec3 p, n;
+      varying vec3 p, n, pigment;
       varying vec2 info;
       void main(){
         p=position;
         n=normal;
+        pigment=color;
         info=slope;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }
     `,
     fragmentShader:`
-      varying vec3 p, n;
+      varying vec3 p, n, pigment;
       varying vec2 info;
       uniform vec3 solar;
       uniform vec2 climate;
@@ -153,9 +165,10 @@ export function peaks(scene,index=0) {
         vec3 palette=veined(p*.51+.33*tint,N);
         vec3 rock=mix(vec3(.073,.123,.145),vec3(.25,.23,.20),ridge);
         rock=mix(rock,palette*vec3(1.38,1.27,1.25),.46);
+        rock=mix(rock,pigment,.24);
         rock=mix(rock,vec3(.086,.144,.069),moss);
         rock=mix(rock,vec3(.81,.928,1.01),snow);
-        rock=mix(rock,vec3(.018,.064,.047)*(.25+.96*ridge),info.y);
+        rock=mix(rock,pigment*(.25+.96*ridge),info.y);
         rock*=.46+.76*shale+.21*scree+tint.g*.39;
         vec3 direction=normalize(solar);
         vec3 top=normalize(vec3(direction.x,direction.y*.95,-direction.z*.23));

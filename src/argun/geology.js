@@ -1,4 +1,5 @@
-import {Color} from 'three'
+import {Color,Matrix4} from 'three'
+import {model} from '../models.js'
 
 // Exposed slate is grouped along a handful of leaning seams. Larger forms
 // anchor the backdrop and the smaller scales follow the line of erosion
@@ -9,60 +10,18 @@ export function outcrops(layer,land,index,profile) {
   let seed=9037287+index*81881
   const rand=(a,b)=>a+(b-a)*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const baseColor=new Color(0x5b676e)
-  const iron=new Color(0x827870), dry=new Color(0xa6a086), shale=new Color(0x485960)
-  const lichen=new Color(0x677442)
-  function slab(x,y,z,w,h,d,az,lean,tone,buried,scale,shelf=false) {
-    // The base and shoulder share the same fractures. The next strata
-    // change direction slightly, giving each face an asymmetric outline.
-    const C=cos(az),S=sin(az)
-    const ring=[[-1,-.38],[-.65,-1],[.41,-1],[1,-.12],[.85,.75],[.23,1],[-.83,.77]]
-    const high=rand(.53,.83),rake=rand(-.19,.25)*(shelf?.25:1),cut=rand(-.30,.3)
-    const cap=shelf?rand(.5,.53):rand(.13,.5),off=rand(-.34,.34)*(shelf?.2:1)
-    const bands=ring.map(([a,b])=>{
-      const dx=a*rand(.79,1.2),dz=b*rand(.84,1.25)
-      const point=(k,r)=>{
-        // The buried foot can be many strata below the visible cap on a
-        // steep bank. Continue straight down there, never across the water.
-        const tilt=max(k,0),local=(dx*r+tilt*tilt*off)*w,l=dz*d*r
-        return [x+local*C-l*S+lean*tilt*h,y+k*h,z+local*S+l*C+rake*tilt*h]
-      }
-      const top=shelf?rand(.976,1):min(1.0,1.03+cut*dx+rand(-.17,.04))
-      const face=high*.85+rand(-.165,.18)
-      return [point(-buried,1.03),point(rand(.055,.21),1.0),point(face,shelf?rand(.65,1.04):rand(.6,.91)),point(max(face+.04,top),cap)]
-    })
-    const corner=[x+w*off*C+lean*h,y+h*(shelf?1:1.04),z+w*off*S+rake*h]
-    const cool=tone.clone().lerp(shale,.48).multiplyScalar(.49)
-    const sun=tone.clone().lerp(dry,rand(.1,.32))
-    // Break the brightest rim into chips on the large exposed blocks. The
-    // cuts lie on the cap itself, including on the walkable chalk ledge.
-    const bevel=bands.map(([,,,p])=>{
-      const t=.14+.095*sin(p[0]*2.7+p[2]*1.3)
-      return p.map((v,k)=>v+(corner[k]-v)*t)
-    })
-    for(let i=0;i<bands.length;i++){
-      const next=(i+1)%bands.length
-      const a=bands[i],b=bands[next]
-      const f=rand(.8,1.19)
-      const color=tone.clone().multiplyScalar(f*f)
-      const edge=sun.clone().multiplyScalar(f)
-      if(rand(0,1)<.27)color.lerp(iron,.34)
-      if(scale<.7&&rand(0,1)<.2) edge.lerp(lichen,.48)
-      const split=color.clone().lerp(shale,.24).multiplyScalar(.66)
-      for(let j=scale>.47?0:1;j<3;j++){
-        const bottom=j===1 && scale<=.47?0:j
-        const base=j<2?cool:color,top=j===0?cool:j===1?color:edge
-        const seam=j===1?split:top
-        layer.tri(a[bottom],a[j+1],b[bottom],base,seam,base)
-        layer.tri(a[j+1],b[j+1],b[bottom],seam,top,base)
-      }
-      if(scale>.76&&f>.91){
-        const lip=edge.clone().lerp(dry,.37).multiplyScalar(1.59)
-        layer.tri(a[3],bevel[i],b[3],lip,edge,lip)
-        layer.tri(bevel[i],bevel[next],b[3],edge,sun,lip)
-        layer.tri(bevel[i],corner,bevel[next],edge,sun,sun)
-      }else{
-        layer.tri(a[3],corner,b[3],edge,sun,edge)
-      }
+  const iron=new Color(0x827870), shale=new Color(0x485960), frame=new Matrix4()
+  function slab(x,y,z,w,h,d,az,lean,tone,buried,shelf=false) {
+    const shape=model(shelf?'chalk-shelf':rand(0,1)<.5?'slate-tooth':'slate-blade')
+    const c=cos(az),s=sin(az)
+    // Shear the exposed rock towards the valley. The root extends straight
+    // down to the lowest neighbouring sample, even on a steep river bank.
+    frame.set(w*c,lean*h,-d*s,x, 0,h,0,y, w*s,0,d*c,z, 0,0,0,1)
+    const start=layer.offset
+    layer.stamp(shape,frame,tone)
+    for(let i=start;i<layer.offset;i+=3)if(layer.positions[i+1]<y-h*.5){
+      layer.positions[i]+=lean*h
+      layer.positions[i+1]=y-h*buried
     }
   }
 
@@ -81,7 +40,7 @@ export function outcrops(layer,land,index,profile) {
     if(z>8)tone.lerp(shale,.31)
     const low=min(y,height(x-w,z),height(x+w,z),height(x,z+depth),height(x,z-depth))
     const buried=max(.38,(y-low+.15)/max(.15,h))
-    slab(x,y-h*(back?.15:.19),z,w,h,depth,angle,lean,tone,buried,w)
+    slab(x,y-h*(back?.15:.19),z,w,h,depth,angle,lean,tone,buried)
     if(y<1.6)ao(x,z,w*1.62,.45)
   }
   // The river carves the gap between the two spurs. Stepped sets of

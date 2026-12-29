@@ -1,12 +1,13 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { model } from './models.js'
 import { FrameBudget } from './argun/quality.js'
+import { clipScenery } from './argun/visibility.js'
 import { Panorama } from './argun/panorama.js'
 import { frameTitle } from './argun/framing.js'
 import { createEagle } from './argun/eagle.js'
 import { createFlock } from './argun/sheep.js'
 import { createSentries } from './stand/sentries.js'
-import { craft,stoneCircle } from './argun/craft.js'
+import { craft } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { groundRing, roadSigns, towerCoverage } from './markers.js'
 import { createTower } from './towers.js'
@@ -45,42 +46,27 @@ function light(scene) {
 }
 
 function foundations(pads) {
-  function part(geometry,hex,y) {
-    const g=geometry.index ? geometry.toNonIndexed() : geometry
-    g.translate(0,y,0)
-    const color=new T.Color(hex), colors=[]
-    for(let i=0;i<g.attributes.position.count;i++) colors.push(color.r,color.g,color.b)
-    g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    return g
-  }
-  function batch(parts){
-    const obj=new T.InstancedMesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true}),pads.length)
+  function batch(name,y){
+    const obj=new T.InstancedMesh(model(name),new T.MeshStandardMaterial({vertexColors:true}),pads.length)
     const matrix=new T.Matrix4()
-    for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,0,z))
+    for(const {id,x,z} of pads) obj.setMatrixAt(id,matrix.makeTranslation(x,y,z))
     obj.castShadow=obj.receiveShadow=true
     return obj
   }
-  // Only the masonry receives the hover tint. Keep the floor and base separate.
-  const rim=batch(Array.from({length:16},(_,i)=>{
-    const section=new T.CylinderGeometry(1.14,1.2,.19,2,1,false,i*PI/8,.367)
-    return part(section,[0xc8b48c,0xdbc69d,0xc1ab82,0xdfc79c,0xb7a381][i%5],.14)
-  }))
-  rim.add(batch([
-    part(new T.CylinderGeometry(1.13,1.24,.15,18),0x6a563e,.065),
-    part(new T.CylinderGeometry(.931,.98,.12,32),0x8c704d,.184),
-    part(new T.CylinderGeometry(.864,.89,.13,32),0xa5895d,.19)
-  ]))
+  // The hover tint only affects the fitted stones around the packed earth.
+  const rim=batch('site-stones',.05)
+  rim.add(batch('site-earth',0))
   return rim
 }
 
 function flagstones(pads) {
-  const geo=stoneCircle()
+  const geo=model('site-stones')
   const dressed=craft(new T.MeshStandardMaterial({vertexColors:true,roughness:.93}),'plinth')
   const obj=new T.InstancedMesh(geo,dressed,pads.length)
   obj.name='build-sites'
   const matrix=new T.Matrix4()
-  const footings=new T.InstancedMesh(new T.CylinderGeometry(.972,1.04,.27,20),
-    new T.MeshStandardMaterial({color:0x938163}),pads.length)
+  const footings=new T.InstancedMesh(model('site-plinth'),
+    new T.MeshStandardMaterial({vertexColors:true}),pads.length)
   footings.frustumCulled=false
   footings.receiveShadow=true
   obj.add(footings)
@@ -231,7 +217,7 @@ export class View {
       this.volley=new Volley()
       this.scene.add(this.volley)
       this.director=new Panorama(this,this.options)
-    }
+    }else clipScenery(this.scene)
     this.renderer.shadowMap.needsUpdate=true
     this.time=null
     this.resize()

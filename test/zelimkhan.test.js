@@ -18,6 +18,21 @@ async function loadHero() {
   return createHero('zelimkhan',await loadAsset('animated'),await loadAsset('shalta'))
 }
 
+test('После экспорта из Blender у Зелимхана остаются все движения и цвета экипировки', async () => {
+  const {scene,animations}=await loadAsset('animated')
+  const dagger=await loadAsset('shalta')
+  for (const name of ['Idle','Run','Sprint','ShootRifle','ShootPistol','RunShootPistol','Boat','Victory']) {
+    const clip=animations.find(action=>action.name===name)
+    assert.ok(clip?.duration>0 && clip.validate(),name)
+  }
+  for (const root of [scene,dagger.scene]) root.traverse(part=>{
+    if (!part.isMesh) return
+    const {position,color}=part.geometry.attributes
+    assert.equal(color?.count,position.count,part.name)
+    assert.ok(part.material.vertexColors,part.name)
+  })
+})
+
 test('На поясе Зелимхана пистолет и кинжал висят по разные стороны пряжки', async () => {
   const hero=await loadHero()
   const belt=hero.root.getObjectByName('pelvis')

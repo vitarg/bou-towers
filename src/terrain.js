@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from './models.js'
 import { tributary } from './passes/basin.js'
 
 const { sin, cos, abs, sqrt, min, max, floor, PI } = Math
@@ -65,6 +66,30 @@ export class Layer {
   quad(a,b,c,d,color) {
     this.tri(a,b,d,color)
     this.tri(b,c,d,color)
+  }
+  // Flatten a Blender part into the existing map batch, including vertex paint.
+  stamp(geometry,matrix,tone,wind=false) {
+    const {position,color}=geometry.attributes
+    const m=matrix.elements, v=new T.Vector3(), rgb=new T.Color(), p=[]
+    while(this.offset+position.count*3>this.positions.length){
+      this.positions=grow(this.positions)
+      this.colors=grow(this.colors)
+      if(this.uv)this.uv=grow(this.uv)
+      if(this.strata)this.strata=grow(this.strata)
+    }
+    const flip=matrix.determinant()<0
+    for(let i=0;i<position.count;i++){
+      const j=flip?i+2-2*(i%3):i
+      v.fromBufferAttribute(position,j).applyMatrix4(matrix).toArray(p)
+      if(wind){
+        p[3]=m[12]
+        p[4]=m[14]
+        p[5]=position.getY(j)**2*m[5]
+      }
+      rgb.fromBufferAttribute(color,j)
+      if(tone)rgb.multiply(tone)
+      this.vertex(p,rgb)
+    }
   }
   box(x,y,z,w,h,d,angle,color) {
     const s=sin(angle), c=cos(angle)
@@ -288,33 +313,17 @@ export function terrain(battle,painted=false) {
     seed=keep
   }
 
-  const footShade=new T.Color(.48,.53,.62),sunlight=new T.Color(1.33,1.23,1.08)
+  const stoneFrame=new T.Matrix4()
+  const bankStone=model('shale-bank'),riverStone=model('shale-river'),grit=model('shale-grit')
   function rock(x,y,z,size,hue,layer=stones) {
     const n=5+floor(rnd()*3), r=range(.72,1.05)*size, h=range(.58,1.28)*size
     const rot=rnd()*tau
-    const base=[],top=[]
-    for(let i=0;i<n;i++) {
-      const a=rot+i*tau/n, k=range(.75,1.13)
-      const u=sin(a)*r*k, v=cos(a)*size*.87*k
-      base.push([x+u,y-.16*size,z+v])
-      top.push([x+u*.72,y+h*range(.52,.9),z+v*.65])
-    }
-    const peak=[x+.09*r,y+h,z]
-    // Classic has no rock shader. Bake a cool foot and a warm, dry crown
-    // into the same mesh. Tiny road chips need only their upper facets.
-    const shade=painted?hue:hue.clone().multiply(footShade)
-    const sun=painted?hue:hue.clone().multiply(sunlight)
-    for(let i=0;i<n;i++) {
-      const j=(i+1)%n
-      if(!painted&&size<.095){
-        layer.tri(base[i],base[j],peak,shade,shade,sun)
-        continue
-      }
-      layer.tri(base[i],base[j],top[i],shade,shade,hue)
-      layer.tri(base[j],top[j],top[i],shade,hue,hue)
-      layer.tri(top[i],top[j],peak,hue,hue,sun)
-      if(!painted&&layer!==stones)layer.tri(base[j],base[i],[x,y-size*.19,z],shade)
-    }
+    // Preserve the campaign's seeded scatter for all following trees and paths.
+    for(let i=0;i<2*n;i++)rnd()
+    const c=cos(rot),s=sin(rot),d=size*.87
+    stoneFrame.set(r*c,0,d*s,x, 0,h,0,y, -r*s,0,d*c,z, 0,0,0,1)
+    const shape=size<(painted?.095:.29)?grit:n===7?riverStone:bankStone
+    layer.stamp(shape,stoneFrame,hue)
     return h
   }
 

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from '../models.js'
 
 const {sin,cos,min,max,sqrt}=Math
 const fall=19.6
@@ -40,15 +41,7 @@ function scatter(land,hit){
 // No simulation objects, per-particle materials or per-frame allocations.
 export class Fragments extends T.InstancedMesh {
   constructor(){
-    const geo=new T.IcosahedronGeometry(1)
-    const p=geo.attributes.position
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-      const d=1+.184*sin(x*17+y*6+z*12)
-      p.setXYZ(i,x*d,y*d,z*d)
-    }
-    geo.computeVertexNormals()
-    super(geo,new T.MeshLambertMaterial(),380)
+    super(model('impact-spall'),new T.MeshLambertMaterial({vertexColors:true}),380)
     this.frustumCulled=false
     this.receiveShadow=true
     this.instanceMatrix.setUsage(T.DynamicDrawUsage)

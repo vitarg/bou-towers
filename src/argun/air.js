@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from '../models.js'
 import {sunPath,twilight} from '../stand/horizon.js'
 import {paint} from './surfaces.js'
 import {windGLSL} from './wind.js'
@@ -76,49 +77,25 @@ export function sky(scene,stand=false) {
 // The wrists trail the shoulders on every stroke. The body banks as one
 // piece, with the fork of the tail and the swept wing tips clear in silhouette.
 export function swifts(scene){
-  const pos=[],features=[],feathers=[],facets=[]
   const layout=[[-1.2,.35,1.12],[-3.63,.88,.84],[-4.7,.32,.94],[-6.0,.74,.92],
     [-7.8,-.52,1.06],[-1.96,-.44,.89],[-3.57,-1.34,.73],[-9.02,-.26,.78]]
   // Five birds shelter in the yellow trees on the left bank. They leave at
   // slightly different times as the first soldiers approach the bridge.
   const bank=[[0,.33,.92],[.13,-.25,1.05],[.31,.16,.78],[.52,-.53,.81],[.77,-.08,.96]]
   const approach={value:0}
-  layout.concat(bank).forEach(([lag,lift,size],i)=>{
-    function v(x,y,z,tone=1){
-      const id=pos.length/3
-      pos.push(x,y,z)
-      features.push(lag,lift,i,size)
-      feathers.push(tone)
-      return id
-    }
-    // One uninterrupted blunt head, without markings or projecting parts.
-    const top=v(.118,.019,0),low=v(.118,-.012,0)
-    const back=v(.045,.042,0),belly=v(.031,-.04,0,1.34)
-    const rump=v(-.092,.019,0,.81),keel=v(-.092,-.008,0),fork=v(-.123,.008,0,.6)
-    for(const s of [-1,1]){
-      const front=v(.118,.004,.018*s),root=v(.027,.009,.048*s),flank=v(-.092,.004,.026*s,.81)
-      const outer=v(-.186,.018,.048*s,.63)
-      facets.push(top,front,low,top,back,front,front,back,root,low,front,belly,belly,front,root,
-        back,rump,root,root,rump,flank,belly,root,keel,root,flank,keel,
-        rump,fork,flank,keel,flank,fork,flank,outer,fork)
-      const wrist=v(.076,.043,.171*s,1.44),arm=v(-.057,.022,.154*s,.74)
-      const sweep=v(.014,.035,.267*s,1.17),plume=v(-.071,.018,.238*s,.58)
-      const tip=v(-.129,.017,.367*s,.55)
-      facets.push(root,flank,arm,root,arm,wrist,wrist,arm,plume,wrist,plume,sweep,sweep,plume,tip)
-    }
-  })
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setAttribute('flight',new T.Float32BufferAttribute(features,4))
-  g.setAttribute('feather',new T.Float32BufferAttribute(feathers,1))
-  g.setIndex(facets)
+  const flight=layout.concat(bank).flatMap(([lag,lift,size],i)=>[lag,lift,i,size])
+  const bird=model('swift')
+  const g=new T.InstancedBufferGeometry()
+  g.setAttribute('position',bird.attributes.position)
+  g.setAttribute('color',bird.attributes.color)
+  g.setAttribute('flight',new T.InstancedBufferAttribute(new Float32Array(flight),4))
+  g.instanceCount=layout.length+bank.length
   const birds=new T.Mesh(g,new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms:{seconds:paint.breeze,dusk:paint.sunHeight,approach},
+    vertexColors:true,side:T.DoubleSide,uniforms:{seconds:paint.breeze,dusk:paint.sunHeight,approach},
     vertexShader:`
       attribute vec4 flight;
-      attribute float feather;
       uniform float seconds,approach;
-      varying float tone;
+      varying vec3 tone;
 
       // Curve upstream along the channel, levelling off as the flock climbs.
       vec3 upstream(float t,float spread){
@@ -159,14 +136,14 @@ export function swifts(scene){
         vec3 up=cross(side,dir);
         p+=size*(position.x*dir+(reach*cos(bank)-lift*sin(bank))*side
                +(lift*cos(bank)+reach*sin(bank))*up);
-        tone=(.57+.014*id+.065*wing)*feather;
+        tone=(.57+.014*id+.065*wing)*color;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
-      varying float tone;
+      varying vec3 tone;
       uniform float dusk;
       void main(){
-        gl_FragColor=vec4(mix(vec3(.048,.086,.099),vec3(.046,.032,.069),dusk)*tone,1.);
+        gl_FragColor=vec4(mix(vec3(1.),vec3(.96,.37,.70),dusk)*tone,1.);
         #include <colorspace_fragment>
       }`
   }))

@@ -1,4 +1,4 @@
-"""Rebuild animated.glb and the editable animated.blend with Blender 5.3.
+"""Build animated.glb, shalta.glb and the editable animated.blend in Blender 5.3.
 
 blender -b --python-exit-code 1 -P art/zelimkhan/animate.py -- art/zelimkhan
 """
@@ -7,9 +7,11 @@ import sys
 from math import cos, sin, tau
 from pathlib import Path
 
-import bmesh
 import bpy
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tailor import character, dagger, firearm
 
 
 FPS = 60
@@ -31,10 +33,6 @@ WAIST = Vector((0, 0, .883))
 NECK = Vector((0, .012, 1.302))
 SHOULDER = Vector((0, .03, 1.192))
 WEAPON_HOME = Vector((0, .02, 1.05))
-RIFLE_SCALE = 0.88
-RIFLE_GRIP_LOCAL = Vector((-0.165, 0.0, -0.042))
-PISTOL_SCALE = 0.82
-PISTOL_GRIP_LOCAL = Vector((-0.132, 0.0, -0.062))
 translate = Matrix.Translation
 
 
@@ -105,239 +103,6 @@ def make_rig():
 
 def ramp(x, low, high):
     return min(1, max(0, (x-low)/(high-low)))
-
-
-def mix(first, second, t):
-    if t <= 0:
-        return {first: 1.0}
-    if t >= 1:
-        return {second: 1.0}
-    return {first: 1-t, second: t}
-
-
-def weights(name, parent, point):
-    x, y, z = point
-    side = name[-1]
-    if parent == "Head":
-        if name == "neck":
-            return mix("chest", "head", ramp(z, 1.25, 1.375))
-        return {"head": 1}
-    if parent == "Belt":
-        return {"pelvis": 1}
-    if name == "burka":
-        if 1.07 < z < 1.12 and y < 0:
-            return mix("chest", "upper_arm." + ("L" if x > 0 else "R"), .85)
-        if z > .92:
-            return mix("chest", "cape", ramp(z, 1.19, .955))
-        return mix("cape", "cape_end", ramp(z, .78, .305))
-    if name.startswith(("panel_", "border_", "skirt")):
-        if z > .8:
-            return {"pelvis": 1}
-        back = ramp(y, -.04, .079)
-        drape = .42*ramp(abs(x), .21, .29)*(1-ramp(abs(y), .03, .09))
-        left = ramp(x, -.04, .04)
-        return {key: val for key, val in (
-            ("pelvis", drape), ("hem_back", (1-drape)*back),
-            ("hem.L", (1-drape)*(1-back)*left), ("hem.R", (1-drape)*(1-back)*(1-left))
-        ) if val > 0}
-    if parent.startswith("Leg_"):
-        if name.startswith("leg_"):
-            return mix("shin."+side, "thigh."+side, ramp(z, .331, .49))
-        if name.startswith("boot_"):
-            return mix("foot."+side, "shin."+side, ramp(z, .086, .153))
-        return {"foot."+side: 1}
-    if parent.startswith("Arm_"):
-        if name.startswith("sleeve_"):
-            return mix("forearm."+side, "upper_arm."+side, ramp(z, .868, .99))
-        return {("forearm." if name.startswith("cuff_") else "hand.") + side: 1}
-    if name in ("chest", "seam"):
-        return mix("pelvis", "chest", ramp(z, .87, .984))
-    return {"chest": 1}
-
-
-def _face_hash(c):
-    v = math.sin(c.x * 127.1 + c.y * 311.7 + c.z * 74.7) * 43758.5453
-    return v - math.floor(v)
-
-
-def paint_handcrafted(obj, is_body=False):
-    """Apply subtle hand-painted gradient, crevice AO, and per-facet brush warmth in vertex colors.
-    Face skin stays 100% uniform (no blotches or marks) per AGENTS.md.
-    """
-    mesh = obj.data
-    attr = mesh.color_attributes.get("Color")
-    if attr is None:
-        attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='CORNER')
-    mesh.color_attributes.active_color = attr
-
-    mats = [m.name.split(".")[0] if m else "" for m in mesh.materials]
-    zs = [v.co.z for v in mesh.vertices]
-    z_min, z_max = min(zs), max(zs)
-    z_span = max(1e-4, z_max - z_min)
-
-    for poly in mesh.polygons:
-        mat_name = mats[poly.material_index] if poly.material_index < len(mats) else ""
-        center = poly.center
-        normal = poly.normal
-        # Strictly protect face skin from any shading spots/marks.
-        if is_body and mat_name == "Honey" and center.z > 1.24:
-            for li in poly.loop_indices:
-                attr.data[li].color = (1.0, 1.0, 1.0, 1.0)
-            continue
-
-        h = _face_hash(center)
-        facet_var = (h - 0.5) * (0.13 if is_body else 0.17)
-        warmth = (h - 0.5) * 0.035
-
-        for li in poly.loop_indices:
-            v = mesh.vertices[mesh.loops[li].vertex_index].co
-            zn = (v.z - z_min) / z_span
-            if is_body:
-                shade = 0.77 + 0.21 * zn + 0.10 * normal.z
-                if mat_name == "Black_felt":
-                    # Deep folds on the burka, softer uneven tufts on the papakha.
-                    if v.z < 1.4:
-                        shade = 0.52 + 0.31 * v.z + 0.21 * normal.z
-                        shade -= 0.23 * abs(normal.x)
-                    else:
-                        shade = 0.69 + 0.24 * normal.z + 0.14 * sin(65*v.x + 47*v.y)
-                elif mat_name == "Indigo":
-                    shade -= 0.22 * abs(normal.x)
-                    if center.z < 0.43 or 0.76 < v.z < 0.9:
-                        shade *= 0.51
-                elif mat_name == "Chestnut":
-                    shade = 0.79 + 0.18 * normal.z - 0.18 * abs(normal.x)
-                    if 0.25 < center.z < 0.30 or 0.12 < center.z < 0.15:
-                        shade *= 0.62
-                elif mat_name == "Ivory" and center.z > 1.14:
-                    shade -= 0.23 * ramp(v.z, 1.23, 1.145)
-            else:
-                shade = 0.72 + 0.20 * zn + 0.25 * normal.z
-                if mat_name == "walnut_wood":
-                    # Follow the stock with long warm streaks of grain.
-                    shade += 0.14 * sin(172 * v.z + 11 * v.y)
-                else:
-                    shade += 0.10 * cos(15 * v.y)
-
-            r = min(1.0, max(0.26, shade + facet_var + warmth))
-            g = min(1.0, max(0.26, shade + facet_var))
-            b = min(1.0, max(0.26, shade + facet_var - warmth * 0.8))
-            attr.data[li].color = (r, g, b, 1.0)
-
-
-def bind(rig, parts):
-    # Work in model space. The static export shares some geometry across nodes.
-    bpy.ops.object.select_all(action='DESELECT')
-    for obj in parts:
-        parent = obj.parent.name
-        mesh = obj.data = obj.data.copy()
-        mesh.transform(obj.matrix_world)
-        obj.parent = None
-        obj.matrix_world = Matrix.Identity(4)
-        if obj.name == "skirt":
-            # Open the bottom of the static loft so the legs can swing freely.
-            bm = bmesh.new()
-            bm.from_mesh(mesh)
-            for face in list(bm.faces):
-                if all(v.co.z < .4 for v in face.verts):
-                    bm.faces.remove(face)
-            bm.to_mesh(mesh)
-            bm.free()
-        for vertex in mesh.vertices:
-            # Clearance under the coat, over the knees and around the sleeves.
-            point = vertex.co
-            if obj.name.startswith("leg_") and point.z > .56:
-                point.x = point.x*.61 + (.045 if obj.name.endswith("L") else -.045)
-                point.y *= .68
-            if obj.name.startswith("sleeve_"):
-                point.y += (.03-point.y)*.33*ramp(point.z, 1.01, 1.12)
-            if obj.name == "burka":
-                if 1.07 < point.z < 1.12 and point.y < 0:
-                    point.x *= 1.18
-                    point.y -= .014
-                if .92 < point.z < 1.02 and point.y < .1:
-                    point.x *= 1.10
-            if obj.name.startswith(("panel_", "border_", "skirt")) and point.z < .5:
-                point.x *= 1.07
-                point.y *= 1.17
-                if obj.name == "skirt" and abs(point.x) < .04 and point.y < 0:
-                    point.x, point.y = 0, -.17
-            for name, value in weights(obj.name, parent, point).items():
-                group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
-                group.add([vertex.index], value, 'REPLACE')
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.join()
-    body = bpy.context.object
-    body.name = body.data.name = "Zelimkhan"
-    for obj in list(bpy.context.scene.objects):
-        if obj.type == 'EMPTY':
-            bpy.data.objects.remove(obj, do_unlink=True)
-    paint_handcrafted(body, is_body=True)
-    body.parent = rig
-    body.modifiers.new("Skeleton", 'ARMATURE').object = rig
-    return body
-
-
-def attach_weapon(rig, glb_path, mesh_name, bone_name, grip_local, scale):
-    """Import a Forma weapon GLB, align its grip to WEAPON_HOME facing -Y, paint, and skin."""
-    if not glb_path.exists():
-        return None
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(glb_path))
-    added = [o for o in bpy.data.objects if o not in before]
-    meshes = [o for o in added if o.type == 'MESH']
-    empties = [o for o in added if o.type == 'EMPTY']
-    if not meshes:
-        return None
-
-    align = (
-        translate(WEAPON_HOME)
-        @ Matrix.Rotation(-math.pi / 2, 4, 'Z')
-        @ Matrix.Diagonal((scale, scale, scale, 1.0))
-        @ translate(-grip_local)
-    )
-    bpy.ops.object.select_all(action='DESELECT')
-    for obj in meshes:
-        mesh = obj.data = obj.data.copy()
-        mesh.transform(align @ obj.matrix_world)
-        obj.parent = None
-        obj.matrix_world = Matrix.Identity(4)
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = meshes[0]
-    bpy.ops.object.join()
-    weapon = bpy.context.object
-    weapon.name = weapon.data.name = mesh_name
-    for obj in empties:
-        bpy.data.objects.remove(obj, do_unlink=True)
-    # The game lights the weapons without an environment map. Keep the
-    # fittings bright on the shaded side and share finishes across both guns.
-    finishes = {
-        "silver": ((.64, .68, .75, 1), .30, .44),
-        "pewter": ((.36, .40, .49, 1), .32, .48),
-        "gunmetal": ((.09, .11, .16, 1), .36, .49),
-        "walnut_wood": ((.26, .088, .042, 1), 0, .66),
-        "ivory": ((.96, .77, .48, 1), 0, .55),
-    }
-    slots = {}
-    for i, slot in enumerate(weapon.material_slots):
-        name = slot.material.name.split(".")[0]
-        mat = slot.material = bpy.data.materials[name]
-        slots.setdefault(name, i)
-        color, metallic, roughness = finishes[name]
-        shader = mat.node_tree.nodes.get("Principled BSDF")
-        shader.inputs["Base Color"].default_value = mat.diffuse_color = color
-        shader.inputs["Metallic"].default_value = mat.metallic = metallic
-        shader.inputs["Roughness"].default_value = mat.roughness = roughness
-    for face in weapon.data.polygons:
-        face.material_index = slots[weapon.material_slots[face.material_index].name]
-    bpy.ops.object.material_slot_remove_unused()
-    paint_handcrafted(weapon, is_body=False)
-    group = weapon.vertex_groups.new(name=bone_name)
-    group.add(range(len(weapon.data.vertices)), 1.0, 'REPLACE')
-    weapon.parent = rig
-    weapon.modifiers.new("Skeleton", 'ARMATURE').object = rig
-    return weapon
 
 
 def flight(t):
@@ -912,7 +677,7 @@ def preview(scene, rig, strips):
         if area.type == 'VIEW_3D':
             view = area.spaces.active
             view.overlay.show_overlays = False
-            view.shading.color_type = 'MATERIAL'
+            view.shading.color_type = 'VERTEX'
             view.region_3d.view_location = (0, 0, .84)
             view.region_3d.view_rotation = rotation(1.48, 0, .36).to_quaternion()
             view.region_3d.view_distance = 3.25
@@ -920,20 +685,17 @@ def preview(scene, rig, strips):
 
 
 def build():
-    out = Path(sys.argv[sys.argv.index("--")+1]).resolve()
+    out = Path(sys.argv[sys.argv.index("--")+1]).resolve() if "--" in sys.argv else Path(__file__).parent
     out.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    base_dir = Path(__file__).resolve().parent
-    bpy.ops.import_scene.gltf(filepath=str(base_dir/"zelimkhan.glb"))
+    bpy.context.preferences.filepaths.save_version = 0
     scene = bpy.context.scene
     scene.render.fps = FPS
     scene.frame_start, scene.frame_end = 1, IDLE_FRAMES+1
-    bpy.context.view_layer.update()
-    parts = [obj for obj in scene.objects if obj.type == 'MESH']
     rig = make_rig()
-    body = bind(rig, parts)
-    rifle = attach_weapon(rig, base_dir/"rifle.glb", "Rifle", "weapon_rifle", RIFLE_GRIP_LOCAL, RIFLE_SCALE)
-    pistol = attach_weapon(rig, base_dir/"pistol.glb", "Pistol", "weapon_pistol", PISTOL_GRIP_LOCAL, PISTOL_SCALE)
+    body = character(rig)
+    rifle = firearm(rig, WEAPON_HOME)
+    pistol = firearm(rig, WEAPON_HOME, pistol=True)
     rig.animation_data_create()
     idle = animate(rig, "Idle", IDLE_FRAMES, cyclic=True)
     run = animate(rig, "Run", RUN_FRAMES, cyclic=True)
@@ -945,18 +707,25 @@ def build():
     victory = animate(rig, "Victory", VICTORY_FRAMES, cyclic=False)
     rig.animation_data.action = idle
     scene.frame_set(1)
-    bpy.ops.object.select_all(action='DESELECT')
-    bpy.context.view_layer.objects.active = rig
-    rig.select_set(True)
-    for mesh_obj in (body, rifle, pistol):
-        if mesh_obj:
-            mesh_obj.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=str(out/"animated.glb"), export_format='GLB', export_animation_mode='ACTIONS',
         export_animations=True, export_skins=True, export_frame_range=False,
         export_force_sampling=True, export_optimize_animation_size=True,
         export_anim_slide_to_zero=True, export_rest_position_armature=True,
         export_vertex_color='ACTIVE', export_texcoords=False)
+    shalta = dagger()
+    bpy.ops.object.select_all(action='DESELECT')
+    shalta.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(out/"shalta.glb"), export_format='GLB', use_selection=True,
+        export_animations=False, export_vertex_color='ACTIVE', export_texcoords=False)
+    # Preview the same belt socket and local XYZ rotation as in src/zelimkhan.js.
+    shalta.parent = rig
+    shalta.parent_type = 'BONE'
+    shalta.parent_bone = "pelvis"
+    shalta.matrix_basis = (translate((.098, .116-rig.data.bones["pelvis"].length, .136))
+                           @ rotation(x=-.21) @ rotation(y=.08) @ rotation(z=.8)
+                           @ rotation(x=-math.pi/2) @ Matrix.Scale(.95, 4))
     preview(scene, rig, [
         (idle, IDLE_FRAMES, 1),
         (run, RUN_FRAMES, 4),
@@ -968,8 +737,8 @@ def build():
         (victory, VICTORY_FRAMES, 1),
     ])
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"animated.blend"), compress=True)
-    total_tris = sum(len(o.data.polygons) for o in (body, rifle, pistol) if o)
-    print("Zelimkhan", len(rig.data.bones), "bones,", total_tris, "polygons (body + weapons)")
+    for obj in (body, rifle, pistol, shalta):
+        print(obj.name, len(obj.data.loop_triangles), "triangles")
 
 
 if __name__ == "__main__":

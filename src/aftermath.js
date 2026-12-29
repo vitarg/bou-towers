@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {arrowGeometry,arrowMaterial} from './arrow.js'
 import {guardShieldGeometry,unitMaterials} from './units.js'
-import {Layer,tint} from './terrain.js'
+import {model} from './models.js'
 import {spentArrow} from './argun/ballistics.js'
 import {spentLife} from './argun/volley.js'
 import {poolMaterial} from './argun/seasons.js'
@@ -14,65 +14,6 @@ const shieldDrop=.68,craterDelay=.11
 const axis=new T.Vector3(0,0,1),point=new T.Vector3(),direction=new T.Vector3()
 const angle=new T.Euler(0,0,0,'YXZ'),turn=new T.Quaternion(),size=new T.Vector3(),matrix=new T.Matrix4()
 
-// A shallow dark centre and a broken lip of displaced soil. The short-lived
-// soot on the track remains visible around the outside of this same impact.
-function crater(){
-  const soil=new Layer(),pool=new Layer()
-  const ring=Array.from({length:23},(_,i)=>{
-    const a=2*PI*i/23
-    const r=.385+.035*sin(11*i)+.052*cos(17*i)
-    const p=(k,y)=>[k*r*cos(a),y,k*r*sin(a)]
-    return [p(.47,.007),p(.69,.043+.032*cos(4*i)),p(.94,.013+.012*sin(8*i)),p(1.22+.15*cos(i),-.01),
-      p(.493,0),p(.59,0)]
-  })
-  for(const [i,a] of ring.entries()){
-    const b=ring[(i+1)%ring.length]
-    const k=1+.22*cos(i*2.7)
-    soil.tri([0,.002,0],b[0],a[0],tint(0x241815),tint(0x452a1e,k),tint(0x50321e,k))
-    soil.quad(a[0],b[0],b[1],a[1],tint(0x744829,k))
-    soil.quad(a[1],b[1],b[2],a[2],tint(0x986135,k))
-    soil.quad(a[2],b[2],b[3],a[3],tint(0xc38f58,k))
-    pool.tri([0,0,0],b[4],a[4],tint(0x44647a),tint(0x82a8b7,k),tint(0x82a8b7,k))
-    pool.quad(a[4],b[4],b[5],a[5],tint(i%9<2?0xd4e7e8:0x536d78,k))
-    // Break the outline with angular clods thrown beyond the rim.
-    const s=.024+.017*sin(7*i),r=1.1+.28*cos(i*5)
-    soil.box(r*a[2][0],.011,r*a[2][2],s*2,s*1.41,s*1.36,i,tint(i%3?0x93603e:0xd9ad76,k))
-  }
-  return {soil:soil.geometry(),pool:pool.geometry()}
-}
-
-// Local +Z points out of the shield. The low edge of the drift emerges
-// first, leaving the boss and part of the brass pattern above the snow.
-function snowcap(){
-  const snow=new Layer()
-  const ring=Array.from({length:32},(_,i)=>{
-    const a=2*PI*i/32
-    const drift=.5+.5*cos(a+2.1)
-    const h=.014+.052*drift+.005*sin(11*a)
-    const p=(r,z)=>[r*cos(a),r*sin(a),z]
-    return [p(.146-.061*drift+.008*cos(5*a),0),p(.163-.022*drift,h*.79),
-      p(.202+.009*sin(7*a),h),p(.234+.004*cos(9*a),h*.6),p(.243,0)]
-  })
-  for(const [i,a] of ring.entries()){
-    const b=ring[(i+1)%ring.length]
-    const k=.94+.06*cos(3*i)
-    for(let j=0;j<4;j++)snow.quad(a[j],a[j+1],b[j+1],b[j],tint(j===0||j===3?0xb7d2e0:0xe9f6fc,k))
-  }
-  return snow.geometry()
-}
-
-// Narrow gouges follow the grain across the road, clear of the rails.
-function gouge(){
-  const cut=new Layer()
-  for(let i=-2;i<=2;i++){
-    const z=i*.042,r=.34-.037*i*i,x=.043*sin(i*7)
-    const a=[x-r,.009,z],b=[x+r,.009,z],c=[x,.012,z-.026],d=[x,.018,z+.019]
-    cut.tri(a,b,c,tint(0x35241d))
-    cut.tri(a,d,b,tint(0x513627,1+.28*cos(i*3)))
-    cut.tri(a,[x,.009,z+.024],d,tint(0xb58a5b))
-  }
-  return cut.geometry()
-}
 
 function batch(geometry,material,count){
   const mesh=new T.InstancedMesh(geometry,material,count)
@@ -90,15 +31,14 @@ export class Aftermath extends T.Group {
   constructor(){
     super()
     const surface=new T.MeshLambertMaterial({vertexColors:true})
-    const {soil,pool}=crater()
     this.arrows=batch(arrowGeometry,arrowMaterial,limit.arrow)
     this.shields=batch(guardShieldGeometry(),unitMaterials[0],limit.shield)
-    this.snowcaps=batch(snowcap(),surface,limit.shield)
+    this.snowcaps=batch(model('impact-snow'),surface,limit.shield)
     this.snowcaps.name='shield-snow'
-    this.craters=batch(soil,surface,limit.blast)
-    this.pools=batch(pool,poolMaterial(),limit.blast)
+    this.craters=batch(model('impact-earth'),surface,limit.blast)
+    this.pools=batch(model('impact-water'),poolMaterial(),limit.blast)
     this.pools.name='crater-water'
-    this.gouges=batch(gouge(),surface,limit.blast)
+    this.gouges=batch(model('impact-split'),surface,limit.blast)
     this.add(this.arrows,this.shields,this.craters,this.gouges,this.pools,this.snowcaps)
   }
   clear(){

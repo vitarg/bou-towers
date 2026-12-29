@@ -9,48 +9,18 @@ export const skyline=[
    [56,14],[61,12],[75,16],[99,8]],
 ]
 
-// Grow ridges downhill from each summit. Fracture the same spine at several
-// scales to keep sharp transverse ledges and long uninterrupted snow chutes.
-export function massif(vertex,faces){
-  const {sin,cos,PI}=Math
-  let seed=1279757
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5
-  function spur(x,y,z,rx,rz,skew,lean,segments=62,rows=17){
-    const peak=vertex(x,y,z,3)
-    let top
-    const base=rand()*6.2
-    const rough=Array.from({length:segments},rand)
-    for(let i=1;i<=rows;i++){
-      const t=i/rows,f=t**1.19
-      const ring=[]
-      for(let j=0;j<segments;j++){
-        const angle=2*PI*j/segments+base+.073*sin(t*4.9+base)+.033*rand()
-        const groove=1.48*sin(angle*5.0+.51*t)+.64*sin(angle*9.0-.82*t+base)
-          +.53*cos(angle*15.+.37*t)+.26*sin(angle*26.-t*1.6)+.74*rough[j]
-        const seam=sin(t*16.8+angle*3.0)+.62*cos(t*36.2-angle*2.)
-        const rise=f*(1+.139*groove+.037*seam+.088*rand())
-        const a=x+t*skew+rx*rise*cos(angle)
-        const b=y-(y-1.6)*f+(.127*groove+.19*seam+.44*rand())*Math.sqrt(f)
-        const c=z+t*lean+rz*rise*sin(angle)
-        ring.push(vertex(a,b,c,3))
-      }
-      for(let j=0;j<segments;j++){
-        const k=(j+1)%segments
-        if(!top)faces.push(peak,ring[k],ring[j])
-        else if(rand()>0)faces.push(top[j],top[k],ring[j],ring[j],top[k],ring[k])
-        else faces.push(top[j],top[k],ring[k],ring[k],ring[j],top[j])
-      }
-      top=ring
-    }
-  }
-  spur(22.74,23.77,-53.4,17.64,17.43,5.36,1.58,136,35)
-  spur(16.98,20.08,-55.7,12.4,14.4,-5.1,2.1,98,26)
-  spur(19.45,17.17,-48.3,9.1,9.72,-1.7,2.31)
-  spur(26.56,18.19,-50.5,8.82,11.63,3.86,3.22)
-  spur(12.79,15.93,-54.1,9.67,10.43,-2.36,3.19)
-  spur(34.84,16.75,-58.72,10.94,15.1,3.9,4.7)
-  spur(-21.46,17.32,-57.22,10.57,13.43,-3.74,4.16)
-}
+// Each glacier mesh has its pivot at the summit. Keep the horn on the
+// gallery's sightline and fan the lower outcrops around its two faces.
+// Mesh, summit x/y/z, half-width, depth, turn.
+export const massif=[
+  ['horn',22.74,23.77,-53.4,17.64,17.43,0],
+  ['shoulder',16.98,20.08,-55.7,12.4,14.4,-.17],
+  ['blade',19.45,17.17,-48.3,9.1,9.72,-.26],
+  ['blade',26.56,18.19,-50.5,8.82,11.63,.37],
+  ['blade',12.79,15.93,-54.1,9.67,10.43,-.32],
+  ['shoulder',34.84,16.75,-58.72,10.94,15.1,.54],
+  ['shoulder',-21.46,17.32,-57.22,10.57,13.43,-.38],
+]
 
 // The sun disk and the glow at the edge of the snow share a direction.
 export const sunPath='normalize(vec3(mix(.312,-.32,phase),mix(.291,.196,phase)+.703*sin(phase*3.14159),-1.))'
@@ -59,8 +29,10 @@ export const alpenglow=/*glsl*/`
   if(layer>2.5){
     vec3 outcrop=normalize(mix(face,normalize(n),.24));
     float ledge=outcrop.y*.86+.21*ridge+.43*shale+.093*scree+tint.g*.194;
-    float ice=smoothstep(.64,.94,ledge+(p.y-17.)*.028+climate.y*.163);
+    float shelf=smoothstep(.19,.71,pigment.b);
+    float ice=smoothstep(.64,.94,ledge+(p.y-17.)*.028+climate.y*.163+.14*(shelf-.5));
     vec3 rockFace=mix(vec3(.084,.153,.211),vec3(.183,.216,.241),ridge);
+    rockFace=mix(rockFace,pigment,.24*(1.-shelf));
     vec3 snowfield=vec3(.819,.927,.97)*(.707+.37*shale+.163*scree+.13*tint.r);
     vec3 granite=mix(rockFace,snowfield,ice);
     float hour=sin(phase*3.14159);

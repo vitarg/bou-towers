@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { model } from '../models.js'
+import { plantMaterial } from './botany.js'
 
 const {PI,sin,cos,max,floor,abs,hypot}=Math
 
@@ -43,31 +45,6 @@ export function markerHeight(mesh,{columns,stride,roadDistance},groundY,waterY,l
   }
 }
 
-// A tuft is two bent planes intersecting at an uneven angle. The underlying
-// slope determines their light and the tips lean into the prevailing breeze.
-function tuft(flower) {
-  const pos=[],uv=[],norm=[],idx=[]
-  for(let i=0;i<2;i++){
-    const a=PI*(i?.154:-.237),dx=cos(a),dz=sin(a)
-    const left=i?-.221:.211
-    for(const k of [0,1]) for(const q of [-1,1]){
-      const root=flower?.532:.455
-      pos.push(dx*q*(k?.51:root)+left+k*.093,k*(i?.91:1)-.091,dz*q*(k?.49:root)+left*.63+k*.026)
-      uv.push((flower?.75:.25)+q*.246,.506+.489*k)
-      const b=k*.19
-      norm.push(dx*q*b,1,dz*q*b)
-    }
-    const b=i*4
-    idx.push(b,b+2,b+1,b+1,b+2,b+3)
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geo.setIndex(idx)
-  return geo
-}
-
 export function meadow(parent,map,{index,foot,roadDistance,padDist,vd,bank,surfaceY}){
   let seed=33901+index
   const rnd=(a,b)=>a+(b-a)*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -110,10 +87,8 @@ export function meadow(parent,map,{index,foot,roadDistance,padDist,vd,bank,surfa
   const up=new T.Vector3(0,1,0),slope=new T.Vector3()
   const matrix=new T.Matrix4(),orient=new T.Quaternion(),twist=new T.Quaternion()
   for(const [name,batch] of [['grass',patches],['flowers',flowers]]) {
-    const mat=new T.MeshLambertMaterial({
-      map,side:T.DoubleSide,alphaTest:name==='grass'?.34:.237,alphaToCoverage:true,
-    })
-    const mesh=new T.InstancedMesh(tuft(name==='flowers'),mat,batch.length)
+    const mat=name==='grass'?plantMaterial(map,0xa1aa53,.34):plantMaterial(map,0xffecc2,.237)
+    const mesh=new T.InstancedMesh(model('woods-'+name),mat,batch.length)
     mesh.name=name
     mesh.receiveShadow=true
     for(let i=0;i<batch.length;i++){
@@ -128,35 +103,6 @@ export function meadow(parent,map,{index,foot,roadDistance,padDist,vd,bank,surfa
     }
     parent.add(mesh)
   }
-}
-
-// A low shrub catches some of the warm backlight that reaches the treeline.
-// A fan of staggered shoots gives the red, green and ochre patches a volume.
-function shrub() {
-  const pos=[],uv=[],norm=[],rgb=[],idx=[]
-  let seed=2178
-  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  for(let i=0;i<14;i++){
-    const a=2.4*i,r=.14+.72*rnd(),dx=cos(a),dz=sin(a)
-    const w=.41+rnd()*.19,h=1.04-.67*r+.18*rnd()
-    const base=pos.length/3,brightness=.86+rnd()*.36
-    for(const t of [0,1]) for(const q of [-1,1]){
-      const offset=q*w*(t?.96:.61),l=r*(.16+.86*t)
-      pos.push(dx*l-dz*offset,h*t-.16,dz*l+dx*offset)
-      uv.push(.75+.244*q,.006+.486*t)
-      norm.push(dx-dz*q*.67,.51+t*.48,dz+dx*q*.67)
-      const c=brightness*(t?1.39:.45)
-      rgb.push(c,c,.89*c)
-    }
-    idx.push(base,base+2,base+1,base+1,base+2,base+3)
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-  geo.setIndex(idx)
-  return geo
 }
 
 export function thickets(parent,map,land,ao,woodland) {
@@ -203,9 +149,7 @@ export function thickets(parent,map,land,ao,woodland) {
       clump(x+.33,z+.3,h*.78,0xe05b12,3)
     }
   }
-  const mesh=new T.InstancedMesh(shrub(),new T.MeshLambertMaterial({
-    map,vertexColors:true,side:T.DoubleSide,alphaTest:.32,alphaToCoverage:true,
-  }),bushes.length)
+  const mesh=new T.InstancedMesh(model('woods-scrub'),plantMaterial(map,0x83913f),bushes.length)
   mesh.name='boughs'
   mesh.receiveShadow=true
   for(let i=0;i<bushes.length;i++){

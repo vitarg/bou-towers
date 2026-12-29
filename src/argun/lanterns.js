@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {model} from '../models.js'
 
 // Light grazing the planks and the road is static in world space. A single
 // channel holds all the pools, independent of screen size and shadow maps.
@@ -67,19 +68,14 @@ export function lanterns(scene,wood,posts,spanLights) {
   for(const site of posts) {
     if(!places.some(([x,,z])=>Math.hypot(site[0]-x,site[2]-z)<2.6))places.push(site)
   }
-  const frame=new T.Color(0x51321e),brass=new T.Color(0xac7336)
-  const glass=new T.MeshStandardMaterial({color:0xc9a165,roughness:.36,emissive:0xff9a32,emissiveIntensity:0})
-  const lights=new T.InstancedMesh(new T.BoxGeometry(.152,.212,.152),glass,places.length)
+  const glass=new T.MeshStandardMaterial({vertexColors:true,roughness:.36,emissive:0xff9a32,emissiveIntensity:0})
+  const lights=new T.InstancedMesh(model('bridge-glass'),glass,places.length)
   const matrix=new T.Matrix4()
   lights.name='road-lanterns'
   for(const [i,[x,y,z]] of places.entries()) {
-    const center=y+.143
-    for(const dy of [-.126,.126])wood.box(x,center+dy,z,.222,.04,.222,0,frame)
-    for(const a of [-1,1])for(const b of [-1,1])
-      wood.box(x+a*.079,center,z+b*.079,.023,.215,.023,0,frame)
-    wood.box(x,center+.164,z,.169,.04,.169,0,brass)
-    wood.box(x,center+.20,z,.079,.042,.079,0,frame)
-    lights.setMatrixAt(i,matrix.makeTranslation(x,center,z))
+    matrix.makeTranslation(x,y+.143,z)
+    wood.stamp(model('bridge-lantern'),matrix)
+    lights.setMatrixAt(i,matrix)
   }
   scene.add(lights)
   const pools=lightmap(places),amount={value:0}

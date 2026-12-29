@@ -1,5 +1,15 @@
 import * as T from 'three'
 
+// Blender stores the painted foliage in its natural colours. Use its middle
+// tone as white so instance colours can change with the season and the site.
+export function plantMaterial(map,middle,alphaTest=.32){
+  const {r,g,b}=new T.Color(middle)
+  return new T.MeshLambertMaterial({
+    color:new T.Color(1/r,1/g,1/b),map,vertexColors:true,side:T.DoubleSide,
+    alphaTest,alphaToCoverage:true,
+  })
+}
+
 const {sin,cos,hypot,floor,max,min,ceil}=Math
 
 // A small cutout atlas grown once at startup. Coordinates run from the stem

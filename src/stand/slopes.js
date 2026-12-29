@@ -56,13 +56,13 @@ export const slopes={
       [13.87,9.19,.84,1.62,.63,.17,.23,chalk],[13.24,9.1,.48,.76,.44,.47,.21,chalk],
       [14.57,9.43,.57,.97,.72,.29,.16,vein],[13.65,8.7,.44,.47,.28,.19,.28,vein],
     ]){
-      slab(x,height(x,z)-h*.16,z,w,h,d,az,lean,tone,1,w,shelf)
+      slab(x,height(x,z)-h*.16,z,w,h,d,az,lean,tone,1,shelf)
       ao(x,z,w*1.74,.44)
     }
     // Low steps on the upstream approach give a continuous slope to
     // someone arriving from the shallows.
     for(const [x,z,r,h] of [[12.86,5.08,.32,.49],[13.07,5.05,.39,.82],[13.28,5.15,.42,1.19]]){
-      slab(x,-.5,z,r,h,.4,.29,.12,vein,1,r)
+      slab(x,-.5,z,r,h,.4,.29,.12,vein,1)
     }
     return ledges(layer,start)
   },

@@ -1,4 +1,3 @@
-import * as T from 'three'
 import {brush,paint} from './surfaces.js'
 import {windGLSL} from './wind.js'
 
@@ -126,50 +125,4 @@ export function craft(material,kind='building') {
         #include <opaque_fragment>`)
   }
   return material
-}
-
-// Each irregular wedge has a sunk foot, a shoulder and a chipped perimeter.
-// The middle of the ring stays open and grass can grow through it.
-export function stoneCircle() {
-  const pos=[],rgb=[]
-  let seed=9039429
-  const rnd=(a,b)=>a+(b-a)*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  function tri(p,q,r,base,a,b=a,c=a){
-    pos.push(...p,...q,...r)
-    for(const k of [a,b,c])rgb.push(base.r*k,base.g*k,base.b*k)
-  }
-  const count=16,span=Math.PI*2/count
-  const angle=Array.from({length:count},(_,i)=>span*(i+rnd(-.113,.113)))
-  angle.push(angle[0]+Math.PI*2)
-  const palette=[0xc0ad8e,0xb7a58f,0xcbbaa4,0xab9c89,0xcbbb9d,0xc5b296]
-  for(let i=0;i<count;i++){
-    const tint=new T.Color(palette[i%palette.length]).multiplyScalar(rnd(.86,1.14))
-    const a=angle[i]+.005,b=angle[i+1]-.005
-    const inside=rnd(.908,.936),outside=rnd(1.18,1.214)
-    const h=rnd(.143,.186),lean=rnd(-.02,.022),skew=rnd(-.021,.022)
-    const at=(u,v,y)=>{
-      const theta=a+u*(b-a)
-      const radius=inside+v*(outside-inside)
-      return [Math.sin(theta)*radius,y+lean*(u-.5)+skew*(v-.5),Math.cos(theta)*radius]
-    }
-    const poly=[[0,.86],[.085,1],[.914,1],[1,.87],[1,.129],[.934,0],[.055,0],[0,.1]]
-    const edge=poly.map(([u,v])=>{
-      const bevel=rnd(.065,.105)
-      const du=rnd(-.013,.014),dv=rnd(-.02,.02)
-      return [at(u,v,-.054),at(u+du,v+dv,h-rnd(.024,.043)),at(u*(1.-bevel)+bevel*.5,v*.842+.079,h+rnd(-.006,.005))]
-    })
-    for(let j=0;j<edge.length;j++){
-      const l=edge[j],r=edge[(j+1)%edge.length]
-      tri(l[0],r[0],l[1],tint,.48,.47,.91)
-      tri(l[1],r[0],r[1],tint,.91,.47,.96)
-      tri(l[1],r[1],l[2],tint,1.14,1.14,1.25)
-      tri(l[2],r[1],r[2],tint,1.25,1.14,1.25)
-      tri(l[2],r[2],at(.52,.46,h+.006),tint,1.03,1,1.07)
-    }
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-  geo.computeVertexNormals()
-  return geo
 }

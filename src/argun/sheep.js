@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import {model} from '../models.js'
 
 const {sin,cos,PI,atan2,hypot}=Math
 const {lerp,smoothstep}=T.MathUtils
@@ -21,47 +21,6 @@ const classicPaths=[
   [[4.83,8.58],[4.03,9.79],[2.46,10.06],[2.18,11.55],[2.01,12.39]],
 ]
 
-function paintedShape(geometry,hex){
-  const g=geometry.index?geometry.toNonIndexed():geometry
-  const color=new T.Color(hex),rgb=new Float32Array(g.attributes.position.count*3)
-  for(let i=0;i<rgb.length;i+=3)color.toArray(rgb,i)
-  g.setAttribute('color',new T.BufferAttribute(rgb,3))
-  return g
-}
-
-function oval(hex,x,y,z,w,h,d,pitch=0,roll=0){
-  return paintedShape(new T.DodecahedronGeometry(1).scale(w,h,d)
-    .rotateX(pitch).rotateZ(roll).translate(x,y,z),hex)
-}
-
-function fleece(){
-  const locks=[
-    oval(0xeee0bf,0,-.013,0,.273,.238,.447,0,.42),
-    oval(0xfff9e8,0,.074,-.039,.26,.226,.398,.064),
-    oval(0xfff7dc,0,.035,.231,.239,.237,.242),
-    oval(0xfaf0d7,0,.033,-.248,.242,.23,.229),
-    oval(0xfffaeb,0,.006,-.456,.09,.125,.083,.32),
-  ]
-  for(const s of [-1,1]){
-    locks.push(oval(0xfbf0d5,.147*s,.034,-.163,.154,.191,.212,.31,-.17*s))
-    locks.push(oval(0xfff7e6,.148*s,.031,.119,.152,.19,.207,-.21,.26*s))
-  }
-  return mergeGeometries(locks)
-}
-
-function head(){
-  // One uninterrupted dark shape from crown to chin. Only ears at the sides.
-  const wool=0xfff5dc,coat=0x49392f
-  return mergeGeometries([
-    oval(wool,0,.004,.119,.18,.186,.191),
-    paintedShape(new T.SphereGeometry(1,10,6).scale(.133,.139,.199)
-      .rotateX(.88).translate(0,-.034,.325),coat),
-    oval(wool,0,.092,.251,.143,.092,.14),
-    ...[-1,1].map(s=>paintedShape(new T.DodecahedronGeometry(1).scale(.132,.046,.054)
-      .rotateZ(-.26*s).rotateY(.63*s).translate(.168*s,.05,.227),coat)),
-  ])
-}
-
 export function createFlock(land,painted){
   const routes=(painted?paths:classicPaths).map((points,i)=>{
     const curve=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z)))
@@ -70,24 +29,19 @@ export function createFlock(land,painted){
   const root=new T.Group()
   root.name='flock'
   const material=new T.MeshLambertMaterial({vertexColors:true})
-  function batch(name,geometry,count=routes.length){
-    const mesh=new T.InstancedMesh(geometry,material,count)
-    mesh.name='sheep-'+name
+  function batch(name,count=routes.length){
+    const mesh=new T.InstancedMesh(model(name),material,count)
+    mesh.name=name
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.castShadow=mesh.receiveShadow=true
     mesh.frustumCulled=false
     root.add(mesh)
     return mesh
   }
-  const body=batch('body',fleece()),neck=batch('head',head())
+  const body=batch('sheep-body'),neck=batch('sheep-head')
   // Each leg segment extends down the local Y axis, from joint to joint.
-  const upper=batch('thigh',paintedShape(new T.CylinderGeometry(.085,.044,1,7)
-    .translate(0,-.5,0),0xe6d4ae),routes.length*4)
-  const lower=batch('shin',mergeGeometries([
-    paintedShape(new T.CylinderGeometry(.045,.031,.89,7).translate(0,-.42,0),0x554237),
-    paintedShape(new T.CylinderGeometry(.037,.048,.22,7).scale(1,1,1.32)
-      .translate(0,-.89,.01),0x2d2726),
-  ]),routes.length*4)
+  const upper=batch('sheep-thigh',routes.length*4)
+  const lower=batch('sheep-shin',routes.length*4)
   const origin=new T.Object3D(),part=new T.Object3D(),matrix=new T.Matrix4()
   const point=new T.Vector3(),forward=new T.Vector3(),foot=new T.Vector3()
   function place(mesh,i,x,y,z,pitch,length=1){
