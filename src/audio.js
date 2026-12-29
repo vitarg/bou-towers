@@ -58,6 +58,7 @@ export class GameAudio {
     this.muted = this.paused = false
     this.last = {}
     this.weather = 0
+    this.rainfall = 0
     this.gust = null
     this.currents = []
     this.sites = new Map()
@@ -326,6 +327,7 @@ export class GameAudio {
     clearInterval(this.timer)
     if (this.paused || this.muted) {
       this.setApproach(0)
+      this.stopAvalanche()
       this.stopPasses()
       this.stopYard()
       for (const pad of this.sites.keys()) this.finishSite(pad)
@@ -334,6 +336,7 @@ export class GameAudio {
   }
 
   resetAmbience(battle) {
+    this.setAvalanche()
     this.stopPasses()
     this.shotRoad = battle?.index === 1 ? passAcoustics(battle.roads) : null
     this.setApproach(0)
@@ -354,11 +357,12 @@ export class GameAudio {
 
   classic() {
     this.setGust(null)
+    this.setAvalanche()
     if (!this.stream || this.bank === undefined) return
     this.bank = this.close = undefined
     this.setFalls()
     this.setFire()
-    this.weather = 0
+    this.weather = this.rainfall = 0
     const now = this.ctx.currentTime
     this.rain.gain.setTargetAtTime(0, now, .2)
     this.stream.gain.setTargetAtTime(classicRiver.level, now, .15)
@@ -406,20 +410,45 @@ export class GameAudio {
     this.plunge.pan.setTargetAtTime(side/20, now, .22)
   }
 
+  stopAvalanche() {
+    if (!this.rumble) return
+    this.rumble.gain.setTargetAtTime(0, this.ctx.currentTime, .036)
+    this.rumble = null
+  }
+
+  // Sound reaches the valley after the snow has started moving. Cross the
+  // arrival on the scene clock so a pause or a seek cannot queue a late roar.
+  setAvalanche(age, camera) {
+    const last = this.slideAge
+    this.slideAge = age
+    if (age === undefined || age < last) this.stopAvalanche()
+    if (!(last < 3.5 && age >= 3.5 && age - last <= 1.05) || this.paused || this.muted || !this.ctx) return
+    const m = camera.matrixWorld.elements
+    const x = 23-m[12], y = 17-m[13], z = -49-m[14]
+    const side = (x*m[0]+y*m[1]+z*m[2]) / Math.max(1,Math.hypot(x,y,z))
+    const bus = this.rumble = this.gain(this.nature, .29)
+    const voice = this.sample('avalanche', this.pan(bus, .76*side), 1, random(.95,1.02))
+    if (voice) voice.onended = () => { if (this.rumble === bus) this.rumble = null }
+  }
+
   // Keep the banks in stereo at the bridge and shift the whole stream
   // towards its visible side in a wide shot. Quantize slow camera drift so
   // that tiny changes don't schedule a new audio ramp every display frame.
-  setLandscape(weather, distance, pan) {
+  setLandscape(weather, distance, pan, rainfall=1) {
     if (!this.stream) return
     const bank = Math.round(Math.max(-1, Math.min(1, pan)) * 16)
     const close = Math.round(Math.max(0, 1 - distance / 19) * 32)
+    const intensity = weather === 1 ? Math.round(rainfall * 40) : 0
+    const t = this.ctx.currentTime
+    if (this.rainfall !== intensity) {
+      this.rainfall = intensity
+      this.rain.gain.setTargetAtTime(.15 * intensity / 40, t, .27)
+    }
     if (this.bank === bank && this.close === close && this.weather === weather) return
     this.bank = bank
     this.close = close
-    const t = this.ctx.currentTime
     if (this.weather !== weather) {
       this.weather = weather
-      this.rain.gain.setTargetAtTime(weather === 1 ? .15 : 0, t, .27)
       if (weather === 1) this.nextDrop = t + random(.55, 1.91)
     }
     const snow = weather === 2

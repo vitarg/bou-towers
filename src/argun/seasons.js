@@ -164,13 +164,14 @@ export function precipitation(scene) {
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const data=Float32Array.from({length:count*4},rand)
   geo.setAttribute('drift',new T.InstancedBufferAttribute(data,4))
+  const yard=new T.Vector2()
   const material=new T.ShaderMaterial({
-    uniforms:{seconds:paint.breeze,climate:paint.climate,sunset:paint.sunHeight,resolution:{value:1}},
+    uniforms:{seconds:paint.breeze,climate:paint.climate,sunset:paint.sunHeight,resolution:{value:1},yard:{value:yard}},
     transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`
       attribute vec4 drift;
       uniform float seconds,sunset,resolution;
-      uniform vec2 climate;
+      uniform vec2 climate,yard;
       varying vec2 offset;
       varying float density;
       ${windGLSL}
@@ -183,19 +184,24 @@ export function precipitation(scene) {
         float eddy=sin(seconds*.81+drift.x*41.+age);
         p.x+=age*3.1+snow*(eddy*.24+sin(drift.z*39.+age*13.)*.26);
         p.z+=snow*.56*sin(age*12.3+p.x)+age*.6;
+        // The yard wall hides nearly the entire valley. Reuse a fifth of
+        // the drops in the open strip between the gate and the awning.
+        bool nearYard=yard.x!=0.&&gl_InstanceID%5==0;
+        if(nearYard)p.xz=yard+vec2((drift.x-.5)*4.,1.43+.86*drift.y)+vec2(.24,.05)*(1.2-p.y);
         // A gust carries slow flakes sideways and slants the rain streaks.
         float wave=gust(seconds,p.xz);
-        p.xz+=downwind*wave*mix(.89*age,.68,snow);
+        p.xz+=downwind*wave*(nearYard?.08*(1.2-p.y):mix(.89*age,.68,snow));
         vec4 mv=modelViewMatrix*vec4(p,1.);
         float worldPixel=-2.*mv.z/(resolution*projectionMatrix[1][1]);
         vec2 trail=(viewMatrix*vec4(-.067-.024*wave,.335,-.015-.012*wave,0.)).xy;
-        float width=max(worldPixel*1.4,.012+.007*drift.w);
+        if(nearYard)trail*=.34;
+        float width=max(worldPixel*1.4,nearYard?.0018:.012+.007*drift.w);
         vec2 right=normalize(vec2(trail.y,-trail.x))*width;
         vec2 flake=position.xy*max(.047*drift.w+.021,worldPixel*1.77);
         mv.xy+=mix(right*position.x+trail*position.y,flake,snow);
         offset=uv*2.-1.;
         density=mix(.244,.78,snow)*mix(.49,1.,drift.w);
-        density*=smoothstep(.68,4.52,-mv.z)*(1.-smoothstep(42.,64.,-mv.z));
+        density*=nearYard?smoothstep(.35,1.12,-mv.z):smoothstep(.68,4.52,-mv.z)*(1.-smoothstep(42.,64.,-mv.z));
         density*=smoothstep(.0,.053,age)*smoothstep(.0,.082,life);
         gl_Position=projectionMatrix*mv;
       }`,
@@ -219,7 +225,11 @@ export function precipitation(scene) {
   return (view,wet,snow)=>{
     paint.wetness.value=view.aftermath?.visible?view.aftermath.wetness:0
     volume.visible=!!(snow||wet)
-    geo.instanceCount=Math.floor((snow?count*.69:count)*(view.lowDetail ? .5 : 1))
+    if(wet&&view.director?.camera&&view.director.composition==='yard'){
+      const [x,z]=view.b.map.village
+      yard.set(x-1.8*Math.sign(x),z)
+    }else yard.set(0,0)
+    geo.instanceCount=Math.floor(count*(snow?.69:wet)*(view.lowDetail ? .5 : 1))
     material.uniforms.resolution.value=Math.max(1,view.canvas.height)
   }
 }

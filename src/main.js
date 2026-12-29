@@ -13,6 +13,7 @@ import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url&inline'
 import { prepareSurfaces } from './argun/surfaces.js'
 import { gust } from './argun/wind.js'
+import { avalancheAge } from './stand/avalanche.js'
 import { View } from './view.js'
 import { Gestures, heldForPreview } from './gestures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -845,13 +846,16 @@ function frame(now) {
     if(audio.ctx&&!view.director)audio.classic()
     if(audio.ctx&&view.director){
       const camera=view.director.camera||view.camera
-      // The centre ray intersects the river plane at the listener's focus.
+      // When looking up at the summit the centre ray misses the river.
+      // Include the height above the water so the roar can carry across it.
       const m=camera.matrixWorld.elements
       const depth=Math.min(65,(m[13]+.69)/Math.max(.15,m[9]))
       const x=m[12]-depth*m[8],z=m[14]-depth*m[10]
       const offset=view.land.riverX(z)-x
+      const distance=Math.hypot(offset,Math.max(0,m[13]+.69-depth*m[9]))
       audio.setGust(gust(view.director.replay?.clock??view.time,x,z))
-      audio.setLandscape(graphics.weather,Math.abs(offset),offset*m[0]/12)
+      audio.setLandscape(graphics.weather,distance,offset*m[0]/12,view.rainfall)
+      if(battle.index===2&&!view.director.replay)audio.setAvalanche(avalancheAge(view.time),camera)
       audio.setFire(view.land.signals?.listen(camera))
       const source=view.land.falls
       if(source){

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {paint} from './surfaces.js'
+import {cloudShadow,paint} from './surfaces.js'
 
 // A periodic cellular field. Packing distances and the closest point's
 // direction lets the current pull out thin filaments, bubbles and normals
@@ -209,6 +209,7 @@ export function rapids(settings,clock,lamps,wake,signals){
           }
         }
         #include <opaque_fragment>`)
+    cloudShadow(shader,'world')
     signals?.reflect(shader)
   }
   return mat

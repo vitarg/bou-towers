@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {model} from '../models.js'
+import {cloudShadow,paint} from './surfaces.js'
 
 // Light grazing the planks and the road is static in world space. A single
 // channel holds all the pools, independent of screen size and shadow maps.
@@ -32,6 +33,9 @@ function litCostume(base,positions,power,hit){
   copy.customProgramCacheKey=()=>'roadside-'+positions.length
   copy.onBeforeCompile=shader=>{
     shader.uniforms.strike={value:hit}
+    shader.uniforms.field=paint.field
+    shader.fragmentShader='uniform sampler2D field;\n'+shader.fragmentShader
+    cloudShadow(shader,'cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz')
     shader.uniforms.lampPower=power
     shader.uniforms.lampPositions={value:positions}
     shader.fragmentShader=`uniform vec3 lampPositions[${positions.length}];uniform float lampPower,strike;\n`+shader.fragmentShader

@@ -1,3 +1,5 @@
+import {DoubleSide,Mesh,Raycaster,Vector3} from 'three'
+
 // Three receding ridges cut a deep notch at the head of the valley.
 export const skyline=[
   [[-49,10],[-34,11],[-26,4],[-20,7],[-14,6],[-8,4],[-5,7],[-1,3],[3,4],[5,7],
@@ -21,6 +23,19 @@ export const massif=[
   ['shoulder',34.84,16.75,-58.72,10.94,15.1,.54],
   ['shoulder',-21.46,17.32,-57.22,10.57,13.43,-.38],
 ]
+
+// Pin the run to the near face of the Blender horn every 5% of its drop.
+// The gully bends east around the buttress before disappearing in the clouds.
+export function glacierChute(geometry,matrix){
+  const horn=new Mesh(geometry)
+  horn.material.side=DoubleSide
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,-1))
+  const lane=[0,0,-.008,-.004,.008,.019,.036,.048,.069,.089,.104,.123,.135,.146,.155]
+  return lane.map((x,i)=>{
+    ray.ray.origin.set(x,-(i+1)*.05,2)
+    return ray.intersectObject(horn)[0].point.applyMatrix4(matrix)
+  })
+}
 
 // The sun disk and the glow at the edge of the snow share a direction.
 export const sunPath='normalize(vec3(mix(.312,-.32,phase),mix(.291,.196,phase)+.703*sin(phase*3.14159),-1.))'

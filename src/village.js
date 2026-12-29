@@ -4,47 +4,55 @@ import { model } from './models.js'
 import { craft,finish } from './argun/craft.js'
 import { gust } from './argun/wind.js'
 import { createWatchtower } from './towers.js'
-import { residents } from './residents.js'
+import { household, residents } from './residents.js'
+import { rainPreparation } from './rain-prep.js'
 import { villageDamage } from './village-damage.js'
 import { villagePlan } from './village-plan.js'
 
 const lineZ=.388, lineY=1.07, sheetLength=.398
-export const orchard = [
+const courtyardTrees = [
   {x:-2.61,y:.02,z:1.55,h:1.65,dye:0xf9bd29},
   {x:2.749,y:.034,z:1.684,h:1.61,dye:0xc2b637},
 ]
+// Stand outside the wall to leave the drying yard clear in the close camera.
+export const orchard = [{...courtyardTrees[0],x:-3.43,z:1.415,h:2.31},courtyardTrees[1]]
 
 // Keep the washing in the village draw. Only its strip of vertices moves.
 // The carrier walks behind the line, so the loose hems lift into the yard.
-function washing(root,position,start,sheets) {
+function washing(root,position,start,sheets,collect) {
   const rows=new Map(),vertices=model('aul-linen').attributes.position
   for(let i=0;i<vertices.count;i++){
     const drop=-vertices.getY(i)/sheetLength
-    if(!drop)continue
     if(!rows.has(drop))rows.set(drop,[])
     rows.get(drop).push(i*3)
   }
   const stride=vertices.array.length
   const p=position.setUsage(THREE.DynamicDrawUsage).array
   const rest=p.slice(start,start+sheets.length*stride)
-  let last
-  return time=>{
-    if(last===time)return
+  let last,progress=0,retreat=0,stack=collect(0,0)
+  return (time,prep,alarm)=>{
+    if(progress!==prep || retreat!==alarm){
+      stack=collect(prep,alarm)
+      progress=prep
+      retreat=alarm
+    }else if(last===time || prep===1)return
     last=time
     const side=root.scale.x
     for(let j=0;j<sheets.length;j++){
-      const {x,phase}=sheets[j]
+      const {x,phase,fold}=sheets[j]
       const wind=gust(time-.62,root.position.x+side*x,root.position.z+lineZ)
+      const layer=stack.y+.021*(sheets.length-1-j)
       for(const [drop,indices] of rows){
         const ripple=Math.sin(time*4.8+phase-drop*2.7)
         const angle=.065*ripple+wind*(.36+.24*drop+.1*ripple)
         const length=sheetLength*drop
         const dx=side*.095*length*wind,dy=length*(1-Math.cos(angle)),dz=length*Math.sin(angle)
+        const lift=.054*Math.sin(Math.PI*fold)*(1-drop)
         for(const offset of indices){
           const i=j*stride+offset
-          p[start+i]=rest[i]+dx
-          p[start+i+1]=rest[i+1]+dy
-          p[start+i+2]=rest[i+2]+dz
+          p[start+i]=THREE.MathUtils.lerp(rest[i]+dx,stack.x+.68*(rest[i]-x),fold)
+          p[start+i+1]=THREE.MathUtils.lerp(rest[i+1]+dy,layer-.49*(rest[i+2]-lineZ),fold)+lift
+          p[start+i+2]=THREE.MathUtils.lerp(rest[i+2]+dz,stack.z+.091*(.5-drop),fold)
         }
       }
     }
@@ -162,6 +170,23 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
       part('wall',finish.stone,[x1+t*(x2-x1),base,z1+t*(z2-z1)],
         [length/count,height/.6,1],yaw+(i%2)*Math.PI)
     }
+  }
+
+  function dryingYard() {
+    // The upper porch faces the other way so its posts stand behind the washer.
+    part('porch',finish.wood,[-2.615,.595,.31],[.61,1,1],Math.PI)
+    part('eaves',finish.wood,[-2.615,1.451,.116],[.316,.8,.93])
+    part('porch',finish.wood,[-2.49,.037,.77],[.93,1,1])
+    part('eaves',finish.wood,[-2.49,.896,.965],[.446,.8,.93])
+    part(model('bridge-board-0'),finish.wood,[-2.083,.595,.149],[.69,.067,.9])
+    for (const x of [-2.505,-1.665]) for (const j of [-1,1])
+      part(model('bridge-board-1'),finish.wood,[x,.037,1+j*.046],[.284,.222,.33])
+
+    return ['sack-teal','sack-red'].map(key=>{
+      const start=parts.length
+      part(key,finish.cloth)
+      return movable(start,'grain-sack',new THREE.Vector3())
+    })
   }
 
   function house([x,y,z,angle,width,depth],height,doorSide,dye) {
@@ -307,9 +332,10 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   part('woodpile',finish.wood,[-2.402,.037,1.951],undefined,Math.PI/2)
   if (!painted) {
     // In the painted valley grove() plants these with the wind-bent trees.
-    for (const {x,y,z,h} of orchard)
+    for (const {x,y,z,h} of courtyardTrees)
       part(model('woods-orchard'),finish.plain,[x,y,z],[h,h,h],x+seed)
   }
+  const sacks=painted && dryingYard()
   part('clothesline',finish.wood,[-2,.003,lineZ])
   const sheets=[],start=parts.reduce((sum,p)=>sum+p.attributes.position.array.length,0)
   for (const [i,dye] of [0x23726a,0xfff3d9,0xc45c35,0xf2cc81].entries()) {
@@ -326,10 +352,12 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   const swing=shutters(root,material,parts.pop(),windows)
   part('block',finish.stone)
   const damage=villageDamage(root,material,parts.pop(),plan,roofs)
-  const people=residents(root,door,lowerDoor)
-  let previous
+  const resident=household(root)
+  const people=residents(root,door,lowerDoor,resident)
+  let previous,retreat
   function yard(time,battle,listen) {
     const alarm=battle?.alerts.findLast(a=>a.start<=time)
+    retreat=alarm ? THREE.MathUtils.clamp(Math.min(time-alarm.start,alarm.end+1.8-time),0,1.72) : 0
     // Posing the scene at a replay time must not retrigger a door or pitcher.
     const sound=listen && time>previous && time-previous<.5 ? (name,local,stop=false)=>{
       const {x,y,z}=root.localToWorld(local.clone())
@@ -342,18 +370,19 @@ export function createVillage(seed = 0, inhabited = false, painted = false) {
   }
   yard(0)
   if(!painted) return { root, chimneys, yard }
-  const flutter=washing(root,village.geometry.attributes.position,start,sheets)
+  const collect=rainPreparation(resident,sheets,sacks)
+  const flutter=washing(root,village.geometry.attributes.position,start,sheets,collect)
   const night = new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({
     vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
     toneMapped:false,fog:false,
   }))
   night.visible=false
   root.add(night)
-  function setDusk(amount,time=0) {
+  function setDusk(amount,time=0,rainPrep=0) {
     night.visible = amount>.001
     night.material.opacity = amount
     flag.rotation.y = .26*Math.sin(time*2.7+seed)+.1*Math.sin(time*4.25+seed)
-    flutter(time)
+    flutter(time,rainPrep,retreat)
   }
   return { root, chimneys, yard, setDusk }
 }

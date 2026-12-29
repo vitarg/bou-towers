@@ -4,6 +4,7 @@ import test from 'node:test'
 import { GameAudio } from '../src/audio.js'
 import { Battle } from '../src/battle.js'
 import { stormAge } from '../src/passes/weather.js'
+import { avalancheAge } from '../src/stand/avalanche.js'
 
 test('Быстрый выстрел после улучшения слышен один раз, даже если прошлый ещё звучит', () => {
   for (const name of ['rifle','cannon','blast']) {
@@ -735,6 +736,55 @@ test('Дождь плавно возвращается с той же запис
   assert.equal(sound.currents.length,1)
   sound.classic()
   assert.equal(sound.rain.gain.calls.at(-1),0)
+})
+
+test('При неподвижной камере ливень набирает силу, уровень реки не меняется',()=>{
+  const {sound}=waterScene()
+  for(const intensity of [.035,.4,.401,1])sound.setLandscape(1,8,0,intensity)
+  const levels=sound.rain.gain.calls
+  assert.equal(levels.length,3)
+  assert.ok(levels[0]<levels[1]&&levels[1]<levels[2])
+  assert.equal(sound.stream.gain.calls.length,1)
+  sound.setLandscape(0,8,0)
+  assert.equal(levels.at(-1),0)
+})
+
+test('Грохот догоняет лавину один раз через 3,5 секунды, при паузе и смене главы затихает',()=>{
+  const {sound,starts}=waterScene()
+  sound.nature=sound.gain()
+  sound.master=sound.gain()
+  sound.battle=sound.gain()
+  sound.samples.avalanche={buffer:{name:'avalanche',duration:13.5},take:-1}
+  const camera={matrixWorld:{elements:[1,0,0,0,0,1,0,0,0,0,1,0,11,6,4,1]}}
+  const frame=t=>sound.setAvalanche(avalancheAge(t),camera)
+  frame(5)
+  frame(8.49)
+  assert.equal(starts.length,0)
+  frame(8.51)
+  frame(8.51)
+  frame(8.6)
+  assert.equal(starts.length,1)
+  assert.equal(starts[0].length,4.5)
+  const first=sound.rumble
+  sound.setPaused(true)
+  assert.equal(first.gain.calls.at(-1),0)
+  sound.paused=false
+  frame(8.6)
+  frame(97.42)
+  frame(97.6)
+  assert.equal(starts.length,2)
+  assert.notEqual(starts[0].offset,starts[1].offset)
+  const next=sound.rumble
+  sound.resetAmbience()
+  assert.equal(next.gain.calls.at(-1),0)
+  frame(5)
+  frame(10)
+  frame(97.32)
+  sound.muted=true
+  frame(97.55)
+  sound.muted=false
+  frame(97.61)
+  assert.equal(starts.length,2)
 })
 
 test('У водопада шум нарастает, при выходе из ущелья шум и гром затихают',()=>{

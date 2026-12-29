@@ -17,6 +17,7 @@ export const weatherNames=()=>[
 const days=()=>[t('Рассвет','Dawn'),t('Полдень','Noon'),t('Закат','Sunset'),t('Сумерки','Dusk')]
 const shotNames=()=>({
   tower:t('Сторожевая башня','Watchtower'),
+  yard:t('Во дворе','In the courtyard'),
   bridge:t('У моста','River crossing'),
   valley:t('Над долиной','Above the valley'),
   crossings:t('Два моста','Two bridges'),

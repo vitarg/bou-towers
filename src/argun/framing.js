@@ -4,8 +4,8 @@ import {MathUtils,Vector3} from 'three'
 const {sin,cos,min,max}=Math
 const mix=MathUtils.lerp
 const point=new Vector3()
-const argun=['tower','bridge','valley','field']
-const twin=['crossings','stone','ford','falls','tower','passes','field','portrait']
+const argun=['tower','bridge','valley','yard','field']
+const twin=['crossings','stone','ford','falls','tower','passes','yard','field','portrait']
 export const lenses=index=>index===2?standLenses:index===1?twin:argun
 
 // Keep the tower upright and move its image clear of the title. The offset
@@ -49,17 +49,17 @@ export function frameValley(v,cam,index,won,p,q){
   const narrow=max(0,min(1,(1.4-v.w/v.h)*1.3))
   const wide=shot==='valley'||shot==='passes'||shot==='highlands'
   const preset=v.b.index===2?standView(v.b,shot,won):passViews[passAngle(v,shot,won)]
-  const {fov,focus}=preset
+  const {fov,focus}=shot==='yard'?yardShot(v,cam,q):preset
     ?fixedShot(preset,cam,narrow,q)
     :valleyShot(v,cam,shot,won,narrow,q)
   // At the ford rise above the bank before drawing back through the
   // trees. The radius and the depth of field follow the same curve.
-  const low=['crossings','ford','river','ropes','guard'].includes(shot)
+  const low=['crossings','ford','river','ropes','guard','yard'].includes(shot)
   const lift=low?p*(1-p)**4:0
   const travel=p-lift
   const last=won&&v.b.index===2
   if(last)homecoming(v,cam,point,p)
-  else if(v.b.index>0)orbit(v,cam,p,shot==='summit'?11.5:focus,travel)
+  else if(v.b.index>0||shot==='yard')orbit(v,cam,p,shot==='summit'?11.5:focus,travel)
   else {
     if(!v.vertical)cam.lookAt(point)
     cam.position.lerp(v.camera.position,p)
@@ -101,6 +101,15 @@ function orbit(v,cam,p,focus,travel){
   offset.set(sin(heading)*cos(angle),sin(angle),cos(heading)*cos(angle))
   cam.position.copy(point).addScaledVector(offset,mix(focus,v.distance,travel))
   cam.lookAt(point)
+}
+
+// Stand inside the gate between the tree and the well. Keep both the
+// clothesline and the lower awning in frame on a narrow phone.
+function yardShot(v,cam,q){
+  const [x,z]=v.b.map.village,side=Math.sign(x)
+  cam.position.set(x-side*(1.49+.056*sin(q)),1.62+.04*cos(q),z+2.78)
+  point.set(x-side*1.98,.75,z+.62)
+  return {fov:max(47,2*MathUtils.radToDeg(Math.atan(.53*v.h/v.w))),focus:cam.position.distanceTo(point)}
 }
 
 function valleyShot(v,cam,shot,won,narrow,q){

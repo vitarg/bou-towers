@@ -1,9 +1,14 @@
 // Seconds to the crest at the centre, then travel time per unit of ground.
 // Evaluate the pulse from the scene clock, even when seeking backwards.
 const peak=4,period=13,rise=1.1,fade=2.15,travel=.14,cross=.5
+export {period as gustPeriod,cross as downwindZ}
+
+export function gustTime(x,z){
+  return peak+travel*(x+cross*z)
+}
 
 export function gust(time,x,z){
-  const phase=time-peak-travel*(x+cross*z)
+  const phase=time-gustTime(x,z)
   const dt=phase-period*Math.round(phase/period)
   const u=Math.max(0,1-Math.abs(dt)/(dt<0?rise:fade))
   return u*u*(3-2*u)

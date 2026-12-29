@@ -20,6 +20,66 @@ function pose(batch,i=0){
   return matrix
 }
 
+test('Дождь набирает силу и во время тревоги, жители продолжают сборы только после отбоя',()=>{
+  const v=field(),weather=v.aftermath.weather
+  const alerts=[{start:6,end:12}]
+  weather.update(v,0)
+  v.options.weather=1
+  weather.update(v,3)
+  assert.ok(weather.rain(3)<.05)
+  assert.ok(weather.rain(6)>.2)
+  assert.equal(weather.rain(12),1)
+  for(const time of [6,9,13.8])assert.equal(weather.shelter(time,alerts),1/3)
+  assert.equal(weather.shelter(20,alerts),1)
+  v.options.weather=0
+  weather.update(v,20)
+  assert.equal(weather.shelter(26,alerts),1/3)
+  assert.equal(weather.shelter(30,alerts),0)
+  assert.equal(weather.shelter(9,alerts),1/3)
+})
+
+test('До волны можно посмотреть сборы на фото, на паузе сразу виден укрытый двор',()=>{
+  const v=field(),weather=v.aftermath.weather
+  weather.update(v,0)
+  v.director.previous={weather:0}
+  v.options.weather=1
+  weather.update(v,30)
+  weather.update(v,34.5)
+  assert.equal(weather.shelter(34.5,[]),.5)
+  v.options.weather=0
+  weather.update(v,35)
+  assert.equal(weather.shelter(35,[]),5/9)
+  assert.equal(weather.shelter(40,[]),0)
+  v.director.previous=null
+  weather.update(v,40)
+  v.director.previous={weather:0}
+  v.options.weather=1
+  v.b.paused=true
+  weather.update(v,41)
+  assert.equal(weather.shelter(41,[]),1)
+  assert.equal(weather.rain(41),1)
+  assert.deepEqual(weather.changes,[{t:0,choice:0}])
+})
+
+test('Дождь вблизи ворот набирает силу, при смене ракурса капли снова рассеяны по долине',()=>{
+  const scene=new Scene(),rain=precipitation(scene),v=field(1)
+  const drops=scene.getObjectByName('precipitation'),yard=drops.material.uniforms.yard.value
+  v.b.map={village:[13,-4]}
+  v.canvas={height:720}
+  v.director={composition:'yard',camera:{}}
+  rain(v,.04,0)
+  const first=drops.geometry.instanceCount
+  assert.ok(first>0&&yard.x>0)
+  v.b.map.village[0]=-13
+  rain(v,1,0)
+  assert.ok(drops.geometry.instanceCount>first*20&&yard.x<0)
+  rain(v,0,1)
+  assert.equal(yard.x,0)
+  v.director.composition='field'
+  rain(v,1,0)
+  assert.equal(yard.x,0)
+})
+
 test('Дождь наполняет воронку, не заливает щербины на мостах и оставляет землю мокрой',()=>{
   const v=field(),marks=v.aftermath
   for(const [x,surface] of [[0,'earth'],[4,'wood'],[6,'stone']])marks.hit(blast(x,1,surface))

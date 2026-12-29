@@ -7,6 +7,7 @@ import { frameTitle } from './argun/framing.js'
 import { createEagle } from './argun/eagle.js'
 import { createFlock } from './argun/sheep.js'
 import { createSentries } from './stand/sentries.js'
+import { breath } from './stand/breath.js'
 import { craft } from './argun/craft.js'
 import { landscape } from './landscape.js'
 import { groundRing, roadSigns, towerCoverage } from './markers.js'
@@ -207,6 +208,7 @@ export class View {
     this.eagle=this.b.index===0?createEagle(this.camera):null
     this.flock=this.b.index===0?createFlock(this.land,painted):null
     this.sentries=this.land.signals?createSentries(this.land):null
+    this.breath=painted||this.b.index===2?breath(this.scene):null
     if(this.eagle)this.scene.add(this.eagle.root,this.flock.root)
     if(this.sentries)this.scene.add(this.sentries.root)
     this.sceneryTime=null
@@ -795,6 +797,7 @@ export class View {
     const focus=frameTitle(this,lens,time,progress)
     this.land.stream(time)
     this.animateScenery(time,true)
+    this.breath?.(this,time,lens,false)
     if(this.director){
       this.director.focus=focus
       this.director.light(time,true)
@@ -828,6 +831,7 @@ export class View {
       this.volley.update(stage,clock,scale)
     }
     this.director?.light(clock)
+    this.breath?.(stage,clock,active,this.b.index===2||this.options.weather===2)
     const close=this.painted&&((this.director.active&&this.director.closeup)||(active===this.camera&&this.zoom>=1.8&&!this.lowDetail))
     if(stage===this&&this.allies[0]?.equipment?.(close))this.renderer.shadowMap.needsUpdate=true
     if(this.director?.capture)this.director.still(active)

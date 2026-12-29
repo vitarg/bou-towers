@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {model} from '../models.js'
-import {massif,skyline,sunPath,alpenglow,inversion,snowAir} from '../stand/horizon.js'
+import {massif,glacierChute,skyline,sunPath,alpenglow,inversion,snowAir} from '../stand/horizon.js'
+import {avalanche} from '../stand/avalanche.js'
 import {paint,brush} from './surfaces.js'
 
 // A chain of overlapping spurs, with the pass at the river's head kept open.
@@ -20,7 +21,7 @@ function landscape(index){
     const geometry=model('peaks-'+name)
     parts.push({geometry,matrix,layer,tree})
     count+=geometry.attributes.position.count
-    return geometry.attributes.position
+    return geometry
   }
 
   // The seam at either end of a Blender panel has the same drop and run.
@@ -42,7 +43,7 @@ function landscape(index){
           next-z, 0, 12+layer*3, z,
           0, 0, 0, 1
         ).premultiply(turn)
-        const points=place('spur-'+Math.floor(rand()*5),panel,layer)
+        const points=place('spur-'+Math.floor(rand()*5),panel,layer).attributes.position
         x+=dx
         y+=dy
         z=next
@@ -75,9 +76,11 @@ function landscape(index){
     range([[-45,11],[-29,8],[-22,13],[-12,8],[-6,9],[2,14],[6,11],[9,12],[13,9],[16,13],[25,8],[42,12]],1,side)
     range([[-70,10],[-27,17],[-21,15],[-14,19],[-6,14],[-1,16],[5,11],[14,17],[20,12],[25,14],[35,9],[68,16]],2,side)
   }
+  let chute
   if(index===2)for(const [name,x,y,z,width,depth,angle] of massif){
     const rock=new T.Matrix4().makeRotationY(angle).scale(v.set(width,y-1.6,depth))
-    place(name,rock.setPosition(x,y,z),3)
+    const shape=place(name,rock.setPosition(x,y,z),3)
+    if(name==='horn')chute=glacierChute(shape,rock)
   }
 
   // One world-space mesh also supplies the silhouette for the reflection map.
@@ -101,13 +104,15 @@ function landscape(index){
       slope.setXY(k,layer,tree)
     }
   }
-  return geo.setAttribute('position',position).setAttribute('normal',normal)
+  geo.setAttribute('position',position).setAttribute('normal',normal)
     .setAttribute('color',color).setAttribute('slope',slope)
+  return {geo,chute}
 }
 
 export function peaks(scene,index=0) {
   const stand=index===2
-  const geo=landscape(index)
+  const {geo,chute}=landscape(index)
+  const slide=stand&&avalanche(scene,chute)
   // Read the same moving sun that lights the village and towers.
   const sun=scene.children.find(o=>o.isDirectionalLight)
   const uniforms={
@@ -241,6 +246,7 @@ export function peaks(scene,index=0) {
     scene.add(cloud)
   }
   return (time,dusk,phase)=>{
+    if(stand)slide(time)
     uniforms.phase.value=phase
     uniforms.clock.value=time
     uniforms.dusk.value=dusk

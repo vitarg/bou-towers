@@ -28,6 +28,23 @@ test('Портрет героя доступен только на второй 
   }
 })
 
+test('Во дворе видны оба конца верёвки и настил с мешками даже на узком телефоне',()=>{
+  const cam=new PerspectiveCamera(38,1,.12,240)
+  for(const index of [0,1,2])for(const [w,h] of [[1440,900],[390,844],[320,727],[844,390],[768,1024]]){
+    const v=setup(w,h,index),[x,z]=v.b.map.village
+    const shot=lenses(index).indexOf('yard')
+    assert.equal(shot,lenses(index).indexOf('field')-1)
+    for(const phase of [0,1.57,3.14,4.71]){
+      frameValley(v,cam,shot,false,0,phase)
+      cam.updateMatrixWorld()
+      for(const [u,y,d] of [[-2.65,.12,.98],[-1.45,.12,.98],[-2.63,1.18,.31],[-1.09,1.18,.31]]){
+        const p=new Vector3(x+Math.sign(x)*u,y,z+d).project(cam)
+        assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1)
+      }
+    }
+  }
+})
+
 test('Аул остаётся рядом с меню, а после перелёта вид совпадает с картой',()=>{
   for(const index of [0,1,2])for(const [w,h] of [[1440,900],[390,844],[844,390],[320,568],[768,1024]]){
     const v=setup(w,h,index),lens=new PerspectiveCamera(41,1,.12,240)

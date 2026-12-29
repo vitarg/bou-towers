@@ -3,20 +3,23 @@ import { createVillager } from './units.js'
 
 const { clamp, smoothstep } = THREE.MathUtils
 
-// Each trip is sampled from the clock, including the pose at the instant of alarm.
-// The only cached values are for skipping identical frames and shadow updates.
-export function residents(root, door, lowerDoor) {
+export function household(root) {
   // The scenery is disposed on map changes. Keep the fighters' material separate.
   const skin = new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
-  function resident(name) {
-    const person = createVillager(name==='potter')
+  return (name, apron=false) => {
+    const person = createVillager(apron)
     person.root.name = name
     person.root.traverse(node => { if (node.isMesh) node.material = skin })
     root.add(person.root)
     return person
   }
+}
+
+// Each trip is sampled from the clock, including the pose at the instant of alarm.
+// The only cached values are for skipping identical frames and shadow updates.
+export function residents(root, door, lowerDoor, resident=household(root)) {
   const water = door ? waterTrip(resident('water-carrier'), door) : null
-  const pots = tendPots(resident('potter'), lowerDoor)
+  const pots = tendPots(resident('potter',true), lowerDoor)
   let lastTime, lastStart, lastEnd, previousEnd
   return (time, alarm, sound) => {
     if (time < alarm?.start) alarm = undefined
@@ -44,7 +47,7 @@ function threshold(root, door, visible, opening, sound) {
 function waterTrip({root, animate}, door) {
   // Follow the landing behind the washing, then the centres of the six treads.
   const path = new THREE.CatmullRomCurve3([
-    [-1.66, -1.16], [-1.62, -.4], [-1.49, -.126], [-1.18, -.085],
+    [-1.66, -1.16], [-1.62, -.48], [-1.49, -.22], [-1.18, -.169], [-.91, -.11],
     [-.64, -.085], [-.412, -.041], [-.368, .217], [-.44, .96], [-.44, 1.174],
   ].map(([x,z]) => new THREE.Vector3(x,0,z)))
   const tangent = new THREE.Vector3()
@@ -79,9 +82,10 @@ function waterTrip({root, animate}, door) {
     const slope = .093/.195
     pos.y = clamp(.592 - (pos.z+.085)*slope, .037,.595)
     root.rotation.y = Math.atan2(tangent.x,tangent.z) + turn*Math.PI
-    const walking = 1-smoothstep(leg,6.2,6.5)
-    // Clear the coping before tipping the lip of the jug into the water.
-    const lift = smoothstep(leg,5.45,6.18) + dip*(.2-.28*dip)
+    // Take small steps and lift the jug when turning beside the tower plinth.
+    const pivot = Math.sin(turn*Math.PI)*(1-smoothstep(pos.z,-.1,.1))
+    const walking = (1-smoothstep(leg,6.2,6.5))*(1-.65*pivot)
+    const lift = .17*pivot + smoothstep(leg,5.45,6.18) + dip*(.2-.28*dip)
     const incline = pos.z > -.085 && pos.z < 1.085 ? -Math.cos(turn*Math.PI)*slope : 0
     animate((t-1+elapsed*2.4)*Math.PI*18/5.5,walking,incline,lift,dip,t>=7.35)
     return true

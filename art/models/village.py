@@ -287,6 +287,25 @@ def textiles():
 
 
 def stores():
+    # The origin sits between the porter's hands. The two woven bands follow
+    # the bulge of the grain so the sacks stay distinct even under the awning.
+    for name, linen, stripe in [('teal',0xE5CC8D,lake), ('red',0xF3E7CB,brick)]:
+        p = part('sack-'+name)
+        p.profile(linen,(0,0,0),[
+            (-.142,.073,.066),(-.108,.097,.088),(-.052,.099,.09),
+            (.012,.079,.072),(.04,.075,.068),(.087,.046,.042,.002),
+            (.096,.029,.026),(.135,.049,.043,.004,-.007),(.126,.015,.014),
+        ],n=12)
+        for y in (-.088,-.061):
+            def band(i,h):
+                a=i*tau/12
+                r=.101-max(0,h+.052)*.32
+                return (r*sin(a),h,r*.91*cos(a))
+            for i in range(12):
+                p.quad(stripe,band(i,y),band(i+1,y),band(i+1,y+.014),band(i,y+.014))
+        p.taper(bark,(0,.098,0),.037,.035,.017,.93)
+        p.link(oak,(0,.098,.032),(.027,.071,.053),.007,.005,n=5)
+
     p = part('woodpile')
     for row in range(3):
         for i in range(4-row):
@@ -509,6 +528,8 @@ def exhibit():
         pieces['wall'].place((-2.332+i*1.075,0,.14),'Terraces',scale=(1.075,1,1))
         pieces['wall'].place((.8375+i*1.335,0,-.2),'Terraces',scale=(1.335,1,1))
     pieces['clothesline'].place((-2,.003,.388),'Courtyard')
+    pieces['sack-teal'].place((-1.84,.212,1),'Courtyard')
+    pieces['sack-red'].place((-1.49,.212,1),'Courtyard')
     for i in range(4):
         pieces['linen'].place((-2.545+i*.36,1.07,.388),'Courtyard')
     pieces['ladder'].place((1.962,0,1.78),'Courtyard')

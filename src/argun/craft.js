@@ -1,4 +1,4 @@
-import {brush,paint} from './surfaces.js'
+import {brush,cloudShadow,paint} from './surfaces.js'
 import {windGLSL} from './wind.js'
 
 // A treatment belongs to the triangles composing a piece. The roof tiles,
@@ -123,6 +123,7 @@ export function craft(material,kind='building') {
         float warm=.10+.14*max(0.,dot(facade,normalize(vec3(-.69,.55,.3))));
         outgoingLight+=diffuseColor.rgb*warm*vec3(1.,.817,.57)*(1.-sunHeight);
         #include <opaque_fragment>`)
+    cloudShadow(shader,'court')
   }
   return material
 }

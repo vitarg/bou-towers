@@ -36,8 +36,27 @@ function pigments() {
 export const paint={
   surfaceAtlas:{value:null},
   mountainKey:{value:new T.Vector3()},sunHeight:{value:0},breeze:{value:0},
+  cloudLayer:{value:new T.Vector4()},
   field:{value:pigments()},climate:{value:new T.Vector2()},wetness:{value:0},
 }
+
+// Project every surface along the sun onto the same moving patch of shade.
+// The low mip softens its edge, while a second layer slowly reshapes it.
+export function cloudShadow(shader,point,sampler='field'){
+  shader.uniforms.cloudLayer=paint.cloudLayer
+  shader.fragmentShader='uniform vec4 cloudLayer;\n'+shader.fragmentShader
+    .replace('#include <opaque_fragment>',`
+      vec3 receiver=${point};
+      vec2 foot=receiver.xz-receiver.y*cloudLayer.xy;
+      vec2 uvCloud=(foot-cloudLayer.z*vec2(.91,.28))*vec2(.0115,.009)+vec2(.688,.328);
+      float mass=textureLod(${sampler},uvCloud,2.).r;
+      float wisp=textureLod(${sampler},uvCloud*2.13+vec2(.43,.04+cloudLayer.z*.00053),2.).r;
+      float cover=smoothstep(.467,.691,mix(mass,wisp,.22));
+      vec3 daylight=mix(vec3(1.075,1.048,1.018),vec3(.39,.55,.75),cover);
+      outgoingLight*=mix(vec3(1.),daylight,cloudLayer.w);
+      #include <opaque_fragment>`)
+}
+
 export async function prepareSurfaces(url){
   // Keep the four materials in separate layers. They wrap and mip
   // independently even under grazing views of the ground, without bleed.
