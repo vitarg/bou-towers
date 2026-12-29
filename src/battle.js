@@ -8,6 +8,7 @@ export const kinds = Object.keys(towers)
 export const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z)
 export const cooldowns = [24,16]
 export const heroRange = 4
+export const heroDelay = 32*step
 export const onMap = p => Number.isFinite(p?.x) && Number.isFinite(p.z) && Math.abs(p.x)<=16 && Math.abs(p.z)<=8
 const decay = (time,dt) => time<=dt+1e-8 ? 0 : time-dt
 
@@ -155,7 +156,7 @@ export class Battle {
       if (left<nearest) { nearest=left; target=e }
     }
     if (!target) return
-    origin.cd = 32*step
+    origin.cd = heroDelay
     if (!origin.speed) origin.yaw = Math.atan2(target.x-origin.x,target.z-origin.z)
     origin.lastAction = this.time
     this.emit('assist',{origin,target})
@@ -219,7 +220,7 @@ export class Battle {
     if (!this.wave) {
       // Copy the layout before the first shot, without live cooldowns or kills.
       const sites = this.pads.filter(p=>p.tower).map(({id,tower})=>({id,kind:tower.kind,level:tower.level}))
-      if (sites.length) this.opening = {map:this.map,sites,cost:this.map.coins-this.gold}
+      this.opening = sites.length ? {map:this.map,sites,cost:this.map.coins-this.gold} : undefined
     }
     this.state = 'active'
     this.started = this.time

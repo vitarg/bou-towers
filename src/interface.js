@@ -16,7 +16,8 @@ export function titleScreen(resume,defending=false){
   $('menu').innerHTML=`
     <h1>${t('Горные','Mountain')} <span>${t('башни','Towers')}</span></h1>
     <div class="choices">
-      <button id="play" class="primary banded">${i('start')}${resume?t('Продолжить','Resume'):t('Играть','Play')}</button>
+      <button id="play" class="primary banded" ${resume?'aria-describedby="run-info"':''}>${i('start')}${resume?t('Продолжить','Resume'):t('Играть','Play')}</button>
+      ${resume?`<span id="run-info">${t('Глава','Chapter')} ${resume.map.numeral} · ${t('Волна','Wave')} ${resume.wave+1}</span>`:''}
       <button id="chapters" data-open="campaign" aria-haspopup="dialog">${i('pass')}${t('Выбор главы','Select chapter')}</button>
       <button id="settings" data-open="graphics" aria-haspopup="dialog">${i('tune')}${t('Настройки','Settings')}</button>
       <button id="instructions" data-open="help" aria-haspopup="dialog">${i('book')}${t('Как играть','How to play')}</button>

@@ -9,6 +9,7 @@ import './argun/panorama.css'
 import './menu.css'
 import { createAul } from './aul/game.js'
 import { Battle, step, onMap, dist } from './battle.js'
+import { runStorage } from './run-save.js'
 import { towers, units, heroKinds, readProgress } from './campaign.js'
 import atlas from '../art/argun/valley.webp?url'
 import { prepareSurfaces } from './argun/surfaces.js'
@@ -97,6 +98,7 @@ function save(key,n) {
   catch {notify(t('Браузер заблокировал сохранение прогресса', 'Your browser blocked progress saving'),true)}
 }
 let {done,hero:heroChoice,index:startIndex}=readProgress(loadSetting('done'),loadSetting('hero'))
+const runs=runStorage()
 const tutorials=['tutorial','heroTutorial','idrisTutorial']
 const ui={muted:!!loadNumber('muted'),speed:1,modal:null}
 const learned={
@@ -230,7 +232,7 @@ function home(resume){
   clear()
   ui.home=resume?'resume':'new'
   $('hud').classList.add('at-home')
-  titleScreen(resume,aul?.canResume)
+  titleScreen(resume && battle,aul?.canResume)
   view.showBattle(false)
   menuFrame=0
   modal(null)
@@ -246,6 +248,7 @@ function leaveHome(){
 }
 
 function play(){
+  if(ui.home==='new')runs.save(battle)
   introduced.add(battle.index)
   if(ui.modal)modal(null)
   if(departure||ui.home==='resume'||!view.painted||reduced.matches)return leaveHome()
@@ -255,6 +258,10 @@ function play(){
 }
 
 function load(index,opening,menu=false) {
+  // Only restore at startup. Returning to the menu keeps the live battle.
+  const saved=!battle && runs.load(done,onBattle,!graphics.classic)
+  if(saved)index=saved.index
+  if(!menu)runs.clear()
   if(ui.home)leaveHome()
   clear()
   ui.speed=1
@@ -264,16 +271,18 @@ function load(index,opening,menu=false) {
   ui.practice=index>0?{moved:index===1 && learned.moved,found:learned.found}:null
   if(battle)climates[battle.index]=graphics.weather
   graphics.weather=climates[index]
-  battle=new Battle(index,onBattle,!graphics.classic)
-  if(battle.hero) battle.selectHero(heroChoice)
+  battle=saved || new Battle(index,onBattle,!graphics.classic)
+  if(!saved && battle.hero) battle.selectHero(heroChoice)
   mountHud()
   view.load(battle)
+  if(saved) for(const pad of battle.pads) if(pad.tower)view.event('build',pad)
   if(opening) battle.restore(opening)
   if(view.director)view.director.phase=battle.wave/(battle.map.waves.length-1)
   mapTitle(battle)
   audio.resetAmbience(battle)
   elapsed=0
-  if(menu)return home(false)
+  if(menu)return home(!!saved)
+  runs.save(battle)
   modal(null)
   if(view.director && !introduced.has(index) && !opening){
     introduced.add(index)
@@ -282,6 +291,7 @@ function load(index,opening,menu=false) {
 }
 
 function onBattle(event,data) {
+  runs.save(battle,event)
   const effect=view.event(event,data)
   if(ui.practice && battle.wave<2 && trackHeroAction(battle,ui.practice,event,data)) statsDirty=true
   if(event==='fire') {
@@ -456,7 +466,7 @@ function clickAction(id) {
     refresh()
   }
   switch(id) {
-    case 'home': home(true);break
+    case 'home': runs.save(battle);home(true);break
     case 'panorama':
     case 'pauseReplay':
     case 'replay':
@@ -488,7 +498,7 @@ function clickAction(id) {
       resetInput()
       setLanguage(language === 'ru' ? 'en' : 'ru')
       mountHud()
-      if(ui.home)titleScreen(ui.home==='resume',aul?.canResume)
+      if(ui.home)titleScreen(ui.home==='resume' && battle,aul?.canResume)
       mapTitle(battle)
       view.resize()
       save('language',language)
@@ -533,7 +543,7 @@ function requestMap(target) {
   ui.back=ui.modal
   ui.next=target
   if(target===battle.index && battle.opening) modal('restore')
-  else if(battle.ended || (!battle.wave && battle.state==='ready' && !battle.pads.some(p=>p.tower))) load(target)
+  else if(battle.ended || ui.home==='new') load(target)
   else modal('confirm')
 }
 
@@ -551,6 +561,7 @@ function clickDialog(btn) {
       heroChoice=battle.hero.kind
       ui.practice={chosen:true,found:learned.found}
       save('hero',heroChoice)
+      runs.save(battle)
       modal(null)
     }
     return
@@ -762,7 +773,12 @@ function controls() {
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{resetInput();refresh()})
+  function savePreparation(){
+    if(!ui.home && battle.state==='ready')runs.save(battle)
+  }
+  window.addEventListener('pagehide',savePreparation)
   document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)savePreparation()
     if(document.hidden && aul?.active)aul.pause()
     if(document.hidden && battle.state==='active' && !battle.paused && !ui.modal && !ui.home) pause()
     resetClock()
@@ -821,7 +837,10 @@ function frame(now) {
       ui.speedUntil=0
       statsDirty=true
     }
-    if(moving && !battle.hero.speed && battle.hero.kind==='idris' && ui.idrisTutorial && !battle.wave) statsDirty=true
+    if(moving && !battle.hero.speed){
+      if(battle.state==='ready')runs.save(battle)
+      if(battle.hero.kind==='idris' && ui.idrisTutorial && !battle.wave) statsDirty=true
+    }
     if(advanced && battle.hero && battle.state==='active' && !statsDirty) skillTimers(battle)
     // Keep combat at 60 ticks/s and sample the motion at the display's refresh rate.
     dirty=true

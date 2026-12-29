@@ -28,6 +28,7 @@
 }
 #play {font-size:1.27em;min-height:2.18em;margin-bottom:.6em;gap:.45em;padding:0 .5em}
 #play .i {width:.82em}
+#run-info {margin:-.46em 0 .45em;text-align:center;color:var(--gold);font-size:.86em}
 #aul-play {
   position:absolute;right:max(3vw,env(safe-area-inset-right));bottom:max(4vh,env(safe-area-inset-bottom));
   gap:.65em;padding:.6em 1em;text-align:left;
